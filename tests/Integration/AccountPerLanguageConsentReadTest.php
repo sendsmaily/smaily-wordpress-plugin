@@ -16,7 +16,6 @@ use PHPUnit\Framework\TestCase;
 use Smaily\Connect\Bootstrap;
 use Smaily\Connect\Integrations\WooCommerce\HookHandler;
 use Smaily\Connect\Multilingual\Router;
-use Smaily\Connect\Smaily\BackfillJobInterface;
 use Smaily\Connect\Smaily\ContactAudience;
 use Smaily\Connect\Smaily\ContactReconciler;
 use Smaily\Connect\Smaily\ContactSyncMode;
@@ -25,8 +24,8 @@ use Smaily\Connect\Support\ContactLanguageResolver;
 use Smaily\Connect\Tests\Integration\Support\EnvScrub;
 
 /**
- * The unsubscribe sync-back runs through the REAL daily contact-sync tick on
- * its Action Scheduler hook, the REAL ContactReconciler and the REAL hooks
+ * The unsubscribe sync-back runs through its REAL 15-minute action on its
+ * Action Scheduler hook (CON-511), the REAL ContactReconciler and the REAL hooks
  * and Flusher for the later profile change; the profiling read through the
  * REAL ProfilingConsent Bootstrap builds. The language comes from the
  * REAL ContactLanguageResolver — its final filter gives each test user a
@@ -84,9 +83,6 @@ final class AccountPerLanguageConsentReadTest extends TestCase {
 			wp_delete_user( $user_id );
 		}
 		$this->created_users = array();
-
-		// The tick also starts the daily contact refresh.
-		as_unschedule_all_actions( BackfillJobInterface::TICK_HOOK, array(), EventQueue::AS_GROUP );
 
 		HookHandler::reset_seen();
 		update_option( ContactSyncMode::OPTION_MODE, ContactSyncMode::DEFAULT_MODE );
@@ -316,7 +312,7 @@ final class AccountPerLanguageConsentReadTest extends TestCase {
 	}
 
 	/**
-	 * Run the real daily contact-sync tick.
+	 * Run the real unsubscribe sync-back action (CON-511).
 	 *
 	 * @param array<string, array<int, array<string, mixed>>|int> $logs Subdomain => its action log, or an HTTP status it fails with.
 	 *
@@ -326,7 +322,7 @@ final class AccountPerLanguageConsentReadTest extends TestCase {
 		return $this->record(
 			$logs,
 			static function (): void {
-				do_action( 'smly_plus_contact_sync' );
+				do_action( ContactReconciler::HOOK );
 			}
 		);
 	}
