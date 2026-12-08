@@ -21,15 +21,17 @@ use Smaily\Connect\Smaily\TransactionalPayloadBuilder;
  * Four triggers, each once-per-order-per-email-type (an order-meta guard —
  * design point 1):
  *
- *   - order_confirmation: `woocommerce_checkout_order_processed` — a
- *     one-shot hook (deliberately NOT `woocommerce_thank_you`, which
- *     re-fires on every thank-you-page revisit). This NEVER fires for a
- *     WooCommerce Blocks / Store-API checkout (WC default since 8.3), so
- *     `on_block_checkout_order_processed()` is its Store-API twin on
- *     `woocommerce_store_api_checkout_order_processed` — same F3-46 gap
- *     shape (HookHandler::on_block_checkout_order_processed), fixed here
- *     for PRO-1518. The once-per-order-per-type meta guard in `attempt()`
- *     makes it safe if both hooks somehow fired for one order.
+ *   - order_confirmation (CON-500): `woocommerce_order_status_changed`,
+ *     on the order's first arrival in a CONFIRMATION_STATUSES status —
+ *     paid (processing, completed) or on hold (bank transfer, cheque) —
+ *     never at "Place order", when the payment is not taken yet. The
+ *     status change is made on the server, so a payment the provider
+ *     confirms after the shopper closed the browser counts too. Only for an
+ *     order placed at the store's own checkout (`created_via` checkout or
+ *     store-api, PaymentReminderCheck::placed_at_checkout()), as when the
+ *     checkout hooks sent it. The meta guard in `attempt()` keeps it to one
+ *     per order — also for an order whose confirmation went out at "Place
+ *     order" before CON-500.
  *   - shipping_confirmation: `woocommerce_order_status_changed`, firing
  *     when the NEW status (bare slug) is in the merchant's
  *     `smly_plus_shipped_order_statuses` set. Repeated flips into the
@@ -60,6 +62,9 @@ class TransactionalEmailHookHandler {
 
 	/** The oldest order a change into `failed` starts the payment reminder's wait for (audit L3). */
 	public const PAYMENT_REMINDER_FAILED_MAX_ORDER_AGE_SECONDS = DAY_IN_SECONDS;
+
+	/** Statuses whose first arrival sends the order confirmation: paid, or on hold for a bank transfer or cheque (CON-500). */
+	public const CONFIRMATION_STATUSES = array( 'processing', 'completed', 'on-hold' );
 
 	/** @var array<int, true> Orders whose status a person changed in this request (on_order_edit_status()). */
 	private array $staff_status_changes = array();
@@ -92,20 +97,15 @@ class TransactionalEmailHookHandler {
 			return;
 		}
 
-		$this->attempt( TransactionalGate::TRIGGER_ORDER_CONFIRMATION, $order );
 		$this->maybe_payment_reminder( $order );
 	}
 
 	/**
 	 * `woocommerce_store_api_checkout_order_processed` ($order) — the
 	 * Store-API twin of on_order_processed() (PRO-1518). Block checkout
-	 * never fires `woocommerce_checkout_order_processed`, so without this a
-	 * block-checkout order got no order-confirmation send at all. The
-	 * once-per-order-per-type meta guard in `attempt()` keeps this safe even
-	 * if a third party's setup somehow fires both hooks for one order.
+	 * never fires `woocommerce_checkout_order_processed`.
 	 */
 	public function on_block_checkout_order_processed( \WC_Order $order ): void {
-		$this->attempt( TransactionalGate::TRIGGER_ORDER_CONFIRMATION, $order );
 		$this->maybe_payment_reminder( $order );
 	}
 
@@ -120,13 +120,13 @@ class TransactionalEmailHookHandler {
 	 * @param string     $to_status
 	 */
 	public function on_order_status_changed( $order_id, $from_status = '', $to_status = '', ?\WC_Order $order = null ): void {
-		unset( $from_status );
-
 		$to        = OrderBackfillJob::bare_status( (string) $to_status );
+		$confirm   = in_array( $to, self::CONFIRMATION_STATUSES, true )
+			&& ! in_array( OrderBackfillJob::bare_status( (string) $from_status ), self::CONFIRMATION_STATUSES, true );
 		$shipped   = in_array( $to, TransactionalGate::shipped_statuses(), true );
 		$follow_up = in_array( $to, TransactionalGate::follow_up_statuses(), true );
 		$failed    = $to === 'failed';
-		if ( ! $shipped && ! $follow_up && ! $failed ) {
+		if ( ! $confirm && ! $shipped && ! $follow_up && ! $failed ) {
 			return;
 		}
 
@@ -135,6 +135,9 @@ class TransactionalEmailHookHandler {
 			return;
 		}
 
+		if ( $confirm && PaymentReminderCheck::placed_at_checkout( $order ) ) {
+			$this->attempt( TransactionalGate::TRIGGER_ORDER_CONFIRMATION, $order, $to );
+		}
 		if ( $shipped ) {
 			$this->attempt( TransactionalGate::TRIGGER_SHIPPING_CONFIRMATION, $order, $to );
 		}

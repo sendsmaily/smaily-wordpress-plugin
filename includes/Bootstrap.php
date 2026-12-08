@@ -856,9 +856,10 @@ final class Bootstrap {
 		);
 		add_action( 'woocommerce_checkout_order_processed', array( $transactional, 'on_order_processed' ), 10, 3 );
 		// Block checkout (Store API, WC default since 8.3) never fires
-		// woocommerce_checkout_order_processed — same F3-46 gap shape,
-		// fixed here for order confirmation (PRO-1518).
+		// woocommerce_checkout_order_processed — same F3-46 gap shape
+		// (PRO-1518). The checkout hooks start the payment reminder's wait.
 		add_action( 'woocommerce_store_api_checkout_order_processed', array( $transactional, 'on_block_checkout_order_processed' ), 10, 1 );
+		// The order confirmation goes out once the order is paid or on hold (CON-500).
 		add_action( 'woocommerce_order_status_changed', array( $transactional, 'on_order_status_changed' ), 10, 4 );
 		// A status change a person made in wp-admin starts no payment reminder (audit L3).
 		add_action( 'woocommerce_order_edit_status', array( $transactional, 'on_order_edit_status' ), 10, 2 );

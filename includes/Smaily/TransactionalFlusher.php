@@ -227,9 +227,9 @@ class TransactionalFlusher {
 	 * @param WorkflowMatch        $match      The resolved workflow + account.
 	 * @param array<string, mixed> $context    The merge-tag payload (TransactionalPayloadBuilder).
 	 * @param string                $to_status  The order status that triggered this
-	 *                                          (shipping_confirmation only — decides
+	 *                                          (for shipping_confirmation it decides
 	 *                                          whether fail-open has a native email
-	 *                                          to re-fire; '' for order_confirmation).
+	 *                                          to re-fire).
 	 */
 	public function send_now( string $trigger_type, \WC_Order $order, WorkflowMatch $match, array $context, string $to_status = '' ): void {
 		$payload = self::build_payload( $order, $match, $context, $to_status );
