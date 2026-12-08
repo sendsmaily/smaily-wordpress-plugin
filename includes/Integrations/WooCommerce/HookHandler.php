@@ -21,6 +21,7 @@ use Smaily\Connect\Smaily\ContactAccount;
 use Smaily\Connect\Smaily\ContactAudience;
 use Smaily\Connect\Smaily\ContactReconciler;
 use Smaily\Connect\Smaily\ContactSyncMode;
+use Smaily\Connect\Smaily\EmailParameters;
 use Smaily\Connect\Smaily\EventQueue;
 use Smaily\Connect\Smaily\RecEngine\Support\AttributionShape;
 use Smaily\Connect\Support\ContactLanguageResolver;
@@ -300,7 +301,11 @@ class HookHandler {
 		}
 
 		$payload           = $this->build_guest_payload( $order );
-		$payload['fields'] = array_merge( $payload['fields'], AutomationMarker::stamp( 'welcome' ) );
+		$payload['fields'] = array_merge(
+			$payload['fields'],
+			self::order_names( $order ),
+			EmailParameters::automation( 'welcome' )
+		);
 
 		$this->enqueue_welcome( 'order:' . $order->get_id(), $payload );
 	}
@@ -608,16 +613,23 @@ class HookHandler {
 			return;
 		}
 
+		// The common email parameters (CON-495) beside the older names, which
+		// keep their values: `order_id`, `order_currency`.
 		$order_id = (string) $order->get_id();
+		$currency = (string) $order->get_currency();
 		$payload  = array(
 			'email'   => $email,
 			'fields'  => array_merge(
 				array(
 					'order_id'       => $order_id,
-					'order_total'    => (string) $order->get_total(),
-					'order_currency' => $order->get_currency(),
+					'order_total'    => EmailParameters::amount( (float) $order->get_total(), $currency ),
+					'order_currency' => $currency,
+					'is_first_order' => 'true',
+					'order_number'   => (string) $order->get_order_number(),
+					'currency'       => $currency,
 				),
-				AutomationMarker::stamp( 'first_order' )
+				self::order_names( $order ),
+				EmailParameters::automation( 'first_order' )
 			),
 			'user_id' => (int) $order->get_customer_id(),
 		);
@@ -700,6 +712,19 @@ class HookHandler {
 		}
 
 		return $payload;
+	}
+
+	/**
+	 * The order's billing name as an automation email sends it (CON-495):
+	 * both names always, a missing one as ''.
+	 *
+	 * @return array{first_name: string, last_name: string}
+	 */
+	private static function order_names( \WC_Order $order ): array {
+		return array(
+			'first_name' => trim( (string) $order->get_billing_first_name() ),
+			'last_name'  => trim( (string) $order->get_billing_last_name() ),
+		);
 	}
 
 	/**
@@ -793,6 +818,10 @@ class HookHandler {
 	}
 
 	/**
+	 * The contact sync's fields plus the common email parameters (CON-495):
+	 * the names ride the email whatever the merchant's field selection, a
+	 * name the account lacks as ''.
+	 *
 	 * @param string $trigger AutomationRouter trigger slug — also picks the
 	 *                        PRO-1681 marker field recording this run.
 	 *
@@ -803,7 +832,11 @@ class HookHandler {
 			'email'  => (string) $user->user_email,
 			'fields' => array_merge(
 				$this->payload_builder()->build_fields( $user ),
-				AutomationMarker::stamp( $trigger )
+				array(
+					'first_name' => trim( (string) $user->first_name ),
+					'last_name'  => trim( (string) $user->last_name ),
+				),
+				EmailParameters::automation( $trigger )
 			),
 		);
 
