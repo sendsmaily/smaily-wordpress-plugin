@@ -43,22 +43,11 @@ final class TransactionalOrderFields {
 	/** How many recent checkout orders discovery reads. */
 	public const SAMPLE_ORDERS = 50;
 
-	/** An order placed at the shop's own checkout (classic, or the block checkout's Store API). */
-	public const CREATED_VIA = array( 'checkout', 'store-api' );
-
 	/** The longest example the settings show before it is shortened with "…". */
 	public const EXAMPLE_LENGTH = 60;
 
 	/** A field with a longer value in any sampled order is never offered. */
 	public const MAX_VALUE_LENGTH = 500;
-
-	/** The merge-tag rule TransactionalPayloadBuilder also holds its filter's keys to. */
-	private const TAG_PATTERN = '/^[a-z][a-z0-9_]{0,63}$/';
-
-	private const COMPANY_TAGS = array(
-		self::BILLING_COMPANY  => 'order_billing_company',
-		self::SHIPPING_COMPANY => 'order_shipping_company',
-	);
 
 	/**
 	 * Words that mark a secret, payment data or an identity number,
@@ -170,14 +159,15 @@ final class TransactionalOrderFields {
 	 * stripped, every run of other characters than a–z and 0–9 one `_`.
 	 */
 	public static function tag( string $id ): string {
-		if ( isset( self::COMPANY_TAGS[ $id ] ) ) {
-			return self::COMPANY_TAGS[ $id ];
+		$company = self::companies()[ $id ] ?? null;
+		if ( $company !== null ) {
+			return $company['tag'];
 		}
 		if ( strpos( $id, self::META_PREFIX ) !== 0 ) {
 			return '';
 		}
 
-		$key = substr( $id, strlen( self::META_PREFIX ) );
+		$key = self::meta_key( $id );
 		if ( ! self::is_offered_key( $key ) ) {
 			return '';
 		}
@@ -185,7 +175,7 @@ final class TransactionalOrderFields {
 		$slug = trim( (string) preg_replace( '/[^a-z0-9]+/', '_', strtolower( $key ) ), '_' );
 		$tag  = 'order_meta_' . $slug;
 
-		return ( $slug !== '' && preg_match( self::TAG_PATTERN, $tag ) === 1 ) ? $tag : '';
+		return ( $slug !== '' && preg_match( TransactionalPayloadBuilder::EXTRA_KEY_PATTERN, $tag ) === 1 ) ? $tag : '';
 	}
 
 	/**
@@ -207,16 +197,20 @@ final class TransactionalOrderFields {
 	/**
 	 * The shop's most recent checkout orders, newest first — discovery's
 	 * sample. Through the WooCommerce order API, so it reads either order
-	 * storage.
+	 * storage. None without WooCommerce.
 	 *
 	 * @return array<int, \WC_Order>
 	 */
 	public static function recent_orders(): array {
+		if ( ! function_exists( 'wc_get_orders' ) ) {
+			return array();
+		}
+
 		$orders = wc_get_orders(
 			array(
 				'limit'       => self::SAMPLE_ORDERS,
 				'type'        => 'shop_order',
-				'created_via' => self::CREATED_VIA,
+				'created_via' => PaymentReminderCheck::CHECKOUT_CREATED_VIA,
 				// The order id breaks a tie of two orders placed in one second.
 				'orderby'     => array(
 					'date' => 'DESC',
@@ -239,21 +233,24 @@ final class TransactionalOrderFields {
 	 * goes to the more common one.
 	 *
 	 * @param array<int, \WC_Order> $orders Newest first.
-	 * @param string[]              $ticked The saved ids.
+	 * @param string[]              $ticked The saved ids, sanitized (selected()).
 	 *
 	 * @return array<int, array{id: string, name: string, tag: string, example: string, count: int, ticked: bool}>
 	 */
 	public static function discover( array $orders, array $ticked ): array {
 		/** @var array<string, array{count: int, example: string, refused: bool}> $seen */
 		$seen = array();
+		/** @var array<string, string> $tags Id => merge tag, worked out once per id. */
+		$tags = array();
 		foreach ( $orders as $order ) {
-			$fields = array(
-				self::BILLING_COMPANY  => $order->get_billing_company(),
-				self::SHIPPING_COMPANY => $order->get_shipping_company(),
-			);
+			$fields = array();
+			foreach ( array_keys( self::companies() ) as $id ) {
+				$fields[ $id ] = self::raw_value( $order, $id );
+			}
 			foreach ( $order->get_meta_data() as $meta ) {
-				$id = self::META_PREFIX . (string) $meta->key;
-				if ( ! array_key_exists( $id, $fields ) && self::tag( $id ) !== '' ) {
+				$id            = self::META_PREFIX . (string) $meta->key;
+				$tags[ $id ] ??= self::tag( $id );
+				if ( ! array_key_exists( $id, $fields ) && $tags[ $id ] !== '' ) {
 					$fields[ $id ] = $meta->value;
 				}
 			}
@@ -277,16 +274,16 @@ final class TransactionalOrderFields {
 			}
 		}
 
-		$ticked = self::sanitize( $ticked );
-		$list   = array();
+		$list = array();
 		foreach ( $ticked as $id ) {
 			$offered = isset( $seen[ $id ] ) && ! $seen[ $id ]['refused'];
-			$list[]  = self::entry( $id, $offered ? $seen[ $id ]['count'] : 0, $offered ? $seen[ $id ]['example'] : '', true );
+			$list[]  = self::entry( $id, $tags[ $id ] ?? self::tag( $id ), $offered ? $seen[ $id ]['count'] : 0, $offered ? $seen[ $id ]['example'] : '', true );
 		}
 		$offers = array();
 		foreach ( $seen as $id => $entry ) {
+			$id = (string) $id;
 			if ( ! $entry['refused'] && $entry['count'] > 0 && ! in_array( $id, $ticked, true ) ) {
-				$offers[] = self::entry( (string) $id, $entry['count'], $entry['example'], false );
+				$offers[] = self::entry( $id, $tags[ $id ] ?? self::tag( $id ), $entry['count'], $entry['example'], false );
 			}
 		}
 
@@ -310,7 +307,7 @@ final class TransactionalOrderFields {
 	/**
 	 * @return array{id: string, name: string, tag: string, example: string, count: int, ticked: bool}
 	 */
-	private static function entry( string $id, int $count, string $example, bool $ticked ): array {
+	private static function entry( string $id, string $tag, int $count, string $example, bool $ticked ): array {
 		if ( mb_strlen( $example ) > self::EXAMPLE_LENGTH ) {
 			$example = mb_substr( $example, 0, self::EXAMPLE_LENGTH ) . '…';
 		}
@@ -318,7 +315,7 @@ final class TransactionalOrderFields {
 		return array(
 			'id'      => $id,
 			'name'    => self::name( $id ),
-			'tag'     => self::tag( $id ),
+			'tag'     => $tag,
 			'example' => $example,
 			'count'   => $count,
 			'ticked'  => $ticked,
@@ -327,13 +324,35 @@ final class TransactionalOrderFields {
 
 	/** What the settings call a field: the meta key as stored, or the company name's label. */
 	private static function name( string $id ): string {
-		if ( $id === self::BILLING_COMPANY ) {
-			return __( 'Billing company', 'smaily-connect' );
-		}
-		if ( $id === self::SHIPPING_COMPANY ) {
-			return __( 'Delivery company', 'smaily-connect' );
-		}
+		$company = self::companies()[ $id ] ?? null;
 
+		return $company !== null ? ( $company['label'] )() : self::meta_key( $id );
+	}
+
+	/**
+	 * The billing and delivery company names, by id: the merge tag, the
+	 * label the settings show and how an order gives the value. The label
+	 * is translated only when the settings ask for it, never on the send path.
+	 *
+	 * @return array<string, array{tag: string, label: callable(): string, value: callable(\WC_Order): string}>
+	 */
+	private static function companies(): array {
+		return array(
+			self::BILLING_COMPANY  => array(
+				'tag'   => 'order_billing_company',
+				'label' => static fn (): string => __( 'Billing company', 'smaily-connect' ),
+				'value' => static fn ( \WC_Order $order ): string => $order->get_billing_company(),
+			),
+			self::SHIPPING_COMPANY => array(
+				'tag'   => 'order_shipping_company',
+				'label' => static fn (): string => __( 'Delivery company', 'smaily-connect' ),
+				'value' => static fn ( \WC_Order $order ): string => $order->get_shipping_company(),
+			),
+		);
+	}
+
+	/** The order meta key a META_PREFIX id names. */
+	private static function meta_key( string $id ): string {
 		return substr( $id, strlen( self::META_PREFIX ) );
 	}
 
@@ -359,14 +378,12 @@ final class TransactionalOrderFields {
 	 * @return mixed
 	 */
 	private static function raw_value( \WC_Order $order, string $id ) {
-		if ( $id === self::BILLING_COMPANY ) {
-			return $order->get_billing_company();
-		}
-		if ( $id === self::SHIPPING_COMPANY ) {
-			return $order->get_shipping_company();
+		$company = self::companies()[ $id ] ?? null;
+		if ( $company !== null ) {
+			return ( $company['value'] )( $order );
 		}
 
-		return $order->get_meta( substr( $id, strlen( self::META_PREFIX ) ), true );
+		return $order->get_meta( self::meta_key( $id ), true );
 	}
 
 	/**

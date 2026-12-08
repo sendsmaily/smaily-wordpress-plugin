@@ -52,10 +52,8 @@ class TransactionalOrderFieldsEndpoint {
 	}
 
 	public function fields( WP_REST_Request $request ): WP_REST_Response {
-		$orders = function_exists( 'wc_get_orders' ) ? TransactionalOrderFields::recent_orders() : array();
-
 		return new WP_REST_Response(
-			array( 'fields' => TransactionalOrderFields::discover( $orders, TransactionalOrderFields::selected() ) )
+			array( 'fields' => TransactionalOrderFields::discover( TransactionalOrderFields::recent_orders(), TransactionalOrderFields::selected() ) )
 		);
 	}
 }
