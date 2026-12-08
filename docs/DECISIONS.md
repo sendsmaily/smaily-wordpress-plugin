@@ -13216,6 +13216,8 @@ of the guarantees above hold only against anonymous requests. Changes:
   shape, so a run PHP stops counts too); then never scheduled again. The
   Elementor data is read as ids first and then 20 values a query
   (`ELEMENTOR_BATCH`), never up to 1,000 blobs at once.
+- **Post content the same way (after 3.28.0):** ids first (the same `LIKE`
+  scan, the same 1,000-post cap), then 50 values a query (`CONTENT_BATCH`).
 **Relationships:** pinned by `tests/Unit/REST/RequestThrottleTest.php`,
 `tests/Unit/REST/SignupEndpointTest.php`,
 `tests/Integration/NewsletterSignupTest.php` (the code cap, the row name after
