@@ -252,7 +252,43 @@ final class RecEngineOrderBackfillTest extends TestCase {
 		self::assertSame( 4, (int) $row['processed_count'] );
 	}
 
+	public function test_a_cancelled_order_never_paid_is_skipped_and_a_paid_one_is_sent(): void {
+		// CON-329: the import reads every cancelled order (its SQL cannot see
+		// the payment); the flusher's one rule skips the one never paid, and
+		// the run counts only the order the engine stored (CON-248).
+		$never_paid = $this->make_order( 'cancelled' );
+		$paid       = $this->make_order( 'processing' );
+		$order      = wc_get_order( $paid );
+		$order->set_status( 'cancelled' );
+		$order->save();
+		self::assertNull( wc_get_order( $never_paid )->get_date_paid(), 'Precondition: never paid.' );
+		self::assertNotNull( wc_get_order( $paid )->get_date_paid(), 'Precondition: paid, then cancelled.' );
+		$this->truncate_queue(); // The live sync's rows: only the import's are asserted.
+
+		$job = $this->job();
+		$job->start();
+		$this->run_to_end( $job );
+
+		$received = self::$engine->state()['last_orders_payload'] ?? array();
+		self::assertSame( array( (string) $paid ), array_column( $received, 'external_order_id' ), 'Only the paid order reached the engine.' );
+		self::assertSame( 'cancelled', $received[0]['status'] );
+		self::assertSame( 'skipped', json_decode( $this->last_response( $never_paid ), true )['outcome'] ?? null );
+		self::assertSame( 1, (int) $this->read_backfill_row()['sent_count'], 'The skipped order is not counted as sent.' );
+	}
+
 	// --- helpers --------------------------------------------------------
+
+	private function last_response( int $order_id ): string {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		return (string) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT last_response FROM {$wpdb->prefix}smly_rec_event_queue WHERE event_type = %s AND entity_id = %s",
+				OrderFlusher::EVENT_ORDER_UPSERT,
+				(string) $order_id
+			)
+		);
+	}
 
 	/**
 	 * Connect to the mock engine, with a stored setup-exchange history block.
