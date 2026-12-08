@@ -125,6 +125,30 @@ final class SmailyQueuePrivacyTest extends TestCase {
 		self::assertCount( 2, $result['messages'] );
 	}
 
+	public function test_a_sent_first_order_email_carries_no_name_after_the_erasure(): void {
+		// CON-495: the first-order and welcome emails carry the shopper's name
+		// whatever the contact sync's field selection; the eraser clears it.
+		$id = $this->enqueue_for(
+			self::SUBJECT,
+			'automation.first_order',
+			array(
+				'fields' => array(
+					'first_name'   => 'Given',
+					'last_name'    => 'Family',
+					'order_number' => '58922',
+				),
+			)
+		);
+		$this->set_status( $id, EventQueue::STATUS_SENT );
+
+		$this->run_eraser( self::SUBJECT );
+
+		$stored = (string) $this->row( $id )['payload'];
+		self::assertStringNotContainsString( 'Given', $stored );
+		self::assertStringNotContainsString( 'Family', $stored );
+		self::assertStringNotContainsString( '58922', $stored );
+	}
+
 	public function test_a_redacted_row_still_lists_in_the_event_log(): void {
 		$id = $this->enqueue_for( self::SUBJECT, 'contact.sync' );
 		$this->set_status( $id, EventQueue::STATUS_SENT );

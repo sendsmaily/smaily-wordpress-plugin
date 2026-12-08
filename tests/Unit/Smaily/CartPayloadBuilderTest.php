@@ -37,6 +37,12 @@ final class CartPayloadBuilderTest extends TestCase {
 
 		Functions\when( 'get_locale' )->justReturn( 'et_EE' );
 		Functions\when( 'get_site_url' )->justReturn( 'https://shop.example.test' );
+		Functions\when( 'get_bloginfo' )->justReturn( 'Kass &amp; Koer' );
+		Functions\when( 'home_url' )->justReturn( 'https://shop.example.test/' );
+		Functions\when( 'untrailingslashit' )->alias( static fn ( string $value ): string => rtrim( $value, '/\\' ) );
+		Functions\when( 'wp_strip_all_tags' )->alias( static fn ( string $value ): string => trim( strip_tags( $value ) ) );
+		Functions\when( 'wc_get_price_decimals' )->justReturn( 2 );
+		Functions\when( 'get_woocommerce_currency' )->justReturn( 'EUR' );
 		Functions\when( 'get_user_meta' )->justReturn( '' );
 		Functions\when( 'get_userdata' )->justReturn( false );
 
@@ -112,10 +118,10 @@ final class CartPayloadBuilderTest extends TestCase {
 		self::assertNotNull( $payload );
 		self::assertSame( 'Koera &amp; kassi toit', $payload['fields']['product_name_1'], 'Values are htmlspecialchars-escaped — legacy parity.' );
 		self::assertSame( '3', $payload['fields']['product_quantity_1'] );
-		self::assertSame( '12.40 €', $payload['fields']['product_price_1'], 'Price rides the stubbed display-price seam.' );
-		self::assertSame( '15.00 €', $payload['fields']['product_base_price_1'] );
+		self::assertSame( '12.40 EUR', $payload['fields']['product_price_1'], 'The common amount format (CON-495): a dot, the store\'s decimals, the currency code.' );
+		self::assertSame( '15.00 EUR', $payload['fields']['product_base_price_1'] );
 		self::assertSame( 'SKU-1', $payload['fields']['product_sku_1'] );
-		self::assertSame( 'desc', $payload['fields']['product_description_1'] );
+		self::assertSame( 'Soft &amp; warm', $payload['fields']['product_description_1'], 'The description is plain text (CON-495), escaped like the other values.' );
 		self::assertSame( '', $payload['fields']['product_name_2'], 'Unused slots still ride the wire empty — that is what clears the previous cart.' );
 	}
 
@@ -167,7 +173,7 @@ final class CartPayloadBuilderTest extends TestCase {
 		self::assertNotNull( $payload );
 		self::assertSame( 'SKU-1', $payload['fields']['product_sku_1'] );
 		self::assertSame( 'Toode', $payload['fields']['product_name_1'], 'An unticked field is sent anyway — there is no merchant-facing choice.' );
-		self::assertSame( '12.40 €', $payload['fields']['product_price_1'] );
+		self::assertSame( '12.40 EUR', $payload['fields']['product_price_1'] );
 	}
 
 	public function test_more_than_ten_products_sets_the_over_10_flag(): void {
@@ -254,15 +260,38 @@ final class CartPayloadBuilderTest extends TestCase {
 	}
 
 	public function test_an_unknown_name_is_omitted_rather_than_sent_empty(): void {
-		// Contact-level omit rule (F3-47): Smaily leaves an ABSENT field intact
-		// and WIPES an empty one, so a shopper we have no name for must not
-		// clear the name their contact already carries. (The opposite of the
-		// product slots, which are deliberately overwritten empty.)
+		// Contact-level omit rule (F3-47, kept by CON-495): Smaily leaves an
+		// ABSENT field intact and WIPES an empty one, so a shopper we have no
+		// name for must not clear the name their contact already carries. (The
+		// opposite of the product slots, which are deliberately overwritten
+		// empty.)
 		$payload = $this->builder()->build( $this->row() );
 
 		self::assertNotNull( $payload );
 		self::assertArrayNotHasKey( 'first_name', $payload['fields'] );
 		self::assertArrayNotHasKey( 'last_name', $payload['fields'] );
+	}
+
+	public function test_the_reminder_carries_the_common_email_parameters(): void {
+		$payload = $this->builder()->build( $this->row() );
+
+		self::assertNotNull( $payload );
+		self::assertSame( 'Kass & Koer', $payload['fields']['store_name'] );
+		self::assertSame( 'https://shop.example.test', $payload['fields']['store_url'] );
+		self::assertSame( 'EUR', $payload['fields']['currency'] );
+		self::assertSame( '', $payload['fields']['abandoned_cart_url'], 'No restore link is built: sent empty.' );
+		self::assertSame( '', $payload['fields']['abandoned_cart_coupon_code'], 'Empty until the flusher issues a code.' );
+		self::assertSame( '', $payload['fields']['abandoned_cart_coupon_expires_at'] );
+		self::assertSame( 'https://shop.example.test', $payload['fields']['store'], 'The older store field keeps its value.' );
+	}
+
+	public function test_a_product_link_with_a_query_is_not_html_escaped(): void {
+		$this->products[11] = $this->product( 'Dog food', 'https://shop.example.test/product/dog-food/?attribute_pa_size=m&attribute_pa_colour=red' );
+
+		$payload = $this->builder()->build( $this->row() );
+
+		self::assertNotNull( $payload );
+		self::assertSame( 'https://shop.example.test/product/dog-food/?attribute_pa_size=m&attribute_pa_colour=red', $payload['fields']['product_url_1'] );
 	}
 
 	public function test_an_upgraded_stores_name_field_selection_is_ignored(): void {
@@ -427,12 +456,12 @@ final class CartPayloadBuilderTest extends TestCase {
 	 */
 	private function builder( ?ContactLanguageResolver $resolver = null ): CartPayloadBuilder {
 		return new class( $resolver ) extends CartPayloadBuilder {
-			protected function sale_price_display( $product ): string {
-				return '12.40 €';
+			protected function sale_price( $product ): float {
+				return 12.4;
 			}
 
-			protected function base_price_display( $product ): string {
-				return '15.00 €';
+			protected function base_price( $product ): float {
+				return 15.0;
 			}
 
 			protected function product_image_url( $product ): string {
@@ -458,7 +487,7 @@ final class CartPayloadBuilderTest extends TestCase {
 			}
 
 			public function get_description( $context = 'view' ): string {
-				return 'desc';
+				return '<p>Soft &amp; warm</p>';
 			}
 
 			public function get_sku( $context = 'view' ): string {

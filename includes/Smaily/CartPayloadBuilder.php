@@ -36,11 +36,14 @@ use Smaily\Connect\Support\ContactLanguageResolver;
  * the previous cart's details from the contact (every slot is overwritten,
  * unused ones with '').
  *
- * The names differ from the products in ONE respect: they are CONTACT-level
- * fields, so the F3-47 omit rule applies — a name we don't know is OMITTED,
- * never sent empty, or the reminder would wipe a name the Smaily contact
- * already has. (A product slot is the opposite on purpose: sending it empty
- * IS the mechanism that clears the previous cart.)
+ * CON-495 adds the common email parameters every Connect plugin sends, so
+ * one Smaily template serves every shop platform: `store_name`, `store_url`,
+ * `currency`, `abandoned_cart_url` ('' — no restore link is built), the
+ * discount code fields ('' until the flusher issues a code), amounts as
+ * `99.99 EUR` with tax, the description as plain text and the links
+ * unescaped. Every email-only field is always sent, a value the store
+ * cannot give as ''. A contact field the store does not know — a name, the
+ * language — stays left out (F3-47), so the reminder never wipes it.
  *
  * Differences from the legacy `Cron::prepare_*` pair (removed, CON-182), by design:
  *   - input is the tracker row's own JSON shape (scalars), never a
@@ -64,6 +67,9 @@ use Smaily\Connect\Support\ContactLanguageResolver;
  * need a real WC pricing stack).
  */
 class CartPayloadBuilder {
+
+	/** Product keys whose value is a link: sent as it is, never HTML-escaped (CON-495). */
+	private const URL_KEYS = array( 'product_image_url', 'product_url' );
 
 	/** Legacy parity: every product key is prefilled '' for slots 1..10 (cap: ProductMatrixBuilder::MAX_PRODUCTS). */
 	private const PRODUCT_KEYS = array(
@@ -127,8 +133,9 @@ class CartPayloadBuilder {
 			? $this->resolver()->for_user( $user, $content['language'] )
 			: $this->resolver()->for_guest( $content['language'] );
 
-		$fields = $this->contact_fields( $row, $user, $sync_fields, $language )
-			+ $this->product_fields( $items );
+		$currency = (string) get_woocommerce_currency();
+		$fields   = $this->contact_fields( $row, $user, $sync_fields, $language, $currency )
+			+ $this->product_fields( $items, $currency );
 
 		$payload = array(
 			'email'  => $email,
@@ -157,21 +164,26 @@ class CartPayloadBuilder {
 	 * The non-product address fields, mirroring the legacy
 	 * `Cron::prepare_user_data()` (removed, CON-182) selection semantics for
 	 * `store`/`language`;
-	 * the names are unconditional (PRO-1729).
+	 * the names and the common email parameters are unconditional (PRO-1729,
+	 * CON-495).
 	 *
 	 * @param array<string, mixed> $row
 	 * @param array<string, mixed> $sync_fields
 	 *
 	 * @return array<string, mixed>
 	 */
-	private function contact_fields( array $row, ?\WP_User $user, array $sync_fields, string $language ): array {
+	private function contact_fields( array $row, ?\WP_User $user, array $sync_fields, string $language, string $currency ): array {
 		// Business requirement carried over verbatim: distinguishes
 		// abandoned-cart contacts from marketing contacts on shared accounts.
 		// The PRO-1681 run marker rides ALONGSIDE it — `is_abandoned_cart`
 		// keeps its template meaning untouched.
 		$fields = array_merge(
 			array( 'is_abandoned_cart' => 'true' ),
-			AutomationMarker::stamp( 'abandoned_cart' )
+			EmailParameters::automation( 'abandoned_cart' ),
+			array(
+				'abandoned_cart_url' => '',
+				'currency'           => $currency,
+			)
 		);
 
 		$first = $user instanceof \WP_User && (string) $user->first_name !== ''
@@ -183,16 +195,9 @@ class CartPayloadBuilder {
 
 		// The shopper's name always rides the reminder (PRO-1729) — the
 		// selection's first_name/last_name keys default to false and no UI
-		// writes them, so a fresh install sent a reminder a template's
-		// first-name merge tag rendered nothing from. Omitted when we don't
-		// know it: Smaily leaves an absent field intact and WIPES an empty one
-		// (F3-47), so a nameless shopper must not clear the contact's name.
-		if ( $first !== '' ) {
-			$fields['first_name'] = $first;
-		}
-		if ( $last !== '' ) {
-			$fields['last_name'] = $last;
-		}
+		// writes them. Left out when we don't know it: Smaily leaves an
+		// absent field intact and WIPES an empty one (F3-47, CON-495).
+		$fields += EmailParameters::names( $first, $last );
 
 		foreach ( $sync_fields as $field => $enabled ) {
 			if ( ! $enabled ) {
@@ -235,7 +240,7 @@ class CartPayloadBuilder {
 	 *
 	 * @return array<string, string>
 	 */
-	private function product_fields( array $items ): array {
+	private function product_fields( array $items, string $currency ): array {
 		$fields = ProductMatrixBuilder::prefill( self::PRODUCT_KEYS ) + array( 'over_10_products' => '' );
 
 		if ( ! function_exists( 'wc_get_product' ) ) {
@@ -245,16 +250,18 @@ class CartPayloadBuilder {
 		return ProductMatrixBuilder::fill(
 			$fields,
 			$this->valid_cart_items( $items ),
-			function ( array $pair ): array {
+			function ( array $pair ) use ( $currency ): array {
 				[ $product, $item ] = $pair;
 
 				$slot_fields = array();
 				foreach ( self::PRODUCT_KEYS as $field ) {
-					$value = $this->product_field_value( $field, $product, $item );
+					$value = $this->product_field_value( $field, $product, $item, $currency );
 					if ( $value === null ) {
 						continue;
 					}
-					$slot_fields[ $field ] = htmlspecialchars( $value, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 );
+					$slot_fields[ $field ] = in_array( $field, self::URL_KEYS, true )
+						? $value
+						: htmlspecialchars( $value, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 );
 				}
 				return $slot_fields;
 			}
@@ -294,12 +301,12 @@ class CartPayloadBuilder {
 	 * @param \WC_Product          $product
 	 * @param array<string, mixed> $item
 	 */
-	private function product_field_value( string $field, $product, array $item ): ?string {
+	private function product_field_value( string $field, $product, array $item, string $currency ): ?string {
 		switch ( $field ) {
 			case 'product_name':
 				return (string) $product->get_name();
 			case 'product_description':
-				return (string) $product->get_description();
+				return EmailParameters::plain_text( (string) $product->get_description() );
 			case 'product_sku':
 				return (string) $product->get_sku();
 			case 'product_quantity':
@@ -307,9 +314,9 @@ class CartPayloadBuilder {
 					? (string) $item['quantity']
 					: '';
 			case 'product_price':
-				return $this->sale_price_display( $product );
+				return EmailParameters::amount( $this->sale_price( $product ), $currency );
 			case 'product_base_price':
-				return $this->base_price_display( $product );
+				return EmailParameters::amount( $this->base_price( $product ), $currency );
 			case 'product_image_url':
 				$url = $this->product_image_url( $product );
 				return $url !== '' ? $url : null; // Legacy parity: empty image URL keeps the '' prefill.
@@ -335,31 +342,33 @@ class CartPayloadBuilder {
 	}
 
 	/**
-	 * Sale display price without HTML tags — same formatting chain as the
-	 * legacy pass (Helper price incl. tax → wc_price → strip). Protected
-	 * seam: needs a real WC pricing stack, so unit tests stub it.
+	 * The current price of one unit, tax included whatever the store shows
+	 * in its shop (CON-495); the caller formats it. A reduction the
+	 * Discount Rules for WooCommerce plugin reports is applied under the
+	 * same check as the legacy Helper. Protected seam: needs a real WC pricing stack, so
+	 * unit tests stub it.
 	 *
 	 * @param \WC_Product $product
 	 */
-	protected function sale_price_display( $product ): string {
-		$price = wc_price(
-			\Smaily_Connect\Integrations\WooCommerce\Helper::get_current_price_with_tax( $product )
-		);
+	protected function sale_price( $product ): float {
+		$price = (float) wc_get_price_including_tax( $product, array( 'price' => $product->get_price() ) );
+		if ( ! function_exists( 'is_plugin_active' ) || ! is_plugin_active( 'woo-discount-rules/woo-discount-rules.php' ) ) {
+			return $price;
+		}
 
-		return wp_strip_all_tags( html_entity_decode( $price, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 ) );
+		$percent = (float) apply_filters( 'advanced_woo_discount_rules_get_product_discount_percentage', 0, $product );
+
+		return $percent > 0 ? round( $price * ( 1 - $percent / 100 ), wc_get_price_decimals() ) : $price;
 	}
 
 	/**
-	 * Regular display price without HTML tags (see sale_price_display).
+	 * The regular price of one unit, before any reduction, tax included
+	 * (see sale_price).
 	 *
 	 * @param \WC_Product $product
 	 */
-	protected function base_price_display( $product ): string {
-		$price = wc_price(
-			\Smaily_Connect\Integrations\WooCommerce\Helper::get_regular_price_with_tax( $product )
-		);
-
-		return wp_strip_all_tags( html_entity_decode( $price, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 ) );
+	protected function base_price( $product ): float {
+		return (float) wc_get_price_including_tax( $product, array( 'price' => $product->get_regular_price() ) );
 	}
 
 	/**

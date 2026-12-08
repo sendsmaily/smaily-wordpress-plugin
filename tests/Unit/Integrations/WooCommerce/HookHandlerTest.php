@@ -23,6 +23,7 @@ use Smaily\Connect\Smaily\CartFlusher;
 use Smaily\Connect\Smaily\ContactReconciler;
 use Smaily\Connect\Smaily\ContactSyncMode;
 use Smaily\Connect\Smaily\EventQueue;
+use Smaily\Connect\Smaily\SubscriberPayloadBuilder;
 use Smaily\Connect\Tests\Unit\Support\FakeRecEngineSettings;
 use Smaily_Connect\Includes\Options;
 use Smaily_Connect\Integrations\WooCommerce\Profile_Settings;
@@ -110,6 +111,12 @@ final class HookHandlerTest extends TestCase {
 		);
 		Functions\when( 'sanitize_text_field' )->returnArg( 1 );
 		Functions\when( 'wp_unslash' )->returnArg( 1 );
+		// The store the automation emails name (CON-495).
+		Functions\when( 'get_bloginfo' )->justReturn( 'Kass &amp; Koer' );
+		Functions\when( 'home_url' )->justReturn( 'https://shop.example.test/' );
+		Functions\when( 'untrailingslashit' )->alias( static fn ( string $value ): string => rtrim( $value, '/\\' ) );
+		Functions\when( 'wp_strip_all_tags' )->alias( static fn ( string $value ): string => trim( strip_tags( $value ) ) );
+		Functions\when( 'wc_get_price_decimals' )->justReturn( 2 );
 		// No account behind an order unless a case says so — the order paths
 		// look the buyer's account address up (PRO-1723).
 		Functions\when( 'get_userdata' )->justReturn( false );
@@ -521,6 +528,31 @@ final class HookHandlerTest extends TestCase {
 		// tick when the box was left empty.
 		self::assertSame( 9, $this->enqueued[0]['payload']['user_id'] );
 		self::assertArrayNotHasKey( 'newsletter_optin', $this->enqueued[0]['payload'] );
+	}
+
+	public function test_the_first_order_email_carries_the_common_email_parameters(): void {
+		// CON-495: the common names, with the amount in the common format; the
+		// names sent before keep their earlier values.
+		$this->enable_first_order();
+		Functions\when( 'wc_get_order' )->justReturn( $this->fake_order( 100, 'buyer@example.test', 9, 25 ) );
+		Functions\when( 'wc_get_customer_order_count' )->justReturn( 1 );
+
+		( new HookHandler( $this->queue ) )->on_checkout_order_processed( 100 );
+
+		$fields = $this->enqueued[0]['payload']['fields'];
+		self::assertSame( 'true', $fields['is_first_order'] );
+		self::assertSame( 'A-100', $fields['order_number'], 'The number the customer sees, not the id.' );
+		self::assertSame( '25.00 EUR', $fields['order_total'] );
+		self::assertSame( 'EUR', $fields['currency'] );
+		self::assertSame( 'Guest', $fields['first_name'] );
+		self::assertSame( 'Buyer', $fields['last_name'] );
+		self::assertSame( 'Kass & Koer', $fields['store_name'] );
+		self::assertSame( 'https://shop.example.test', $fields['store_url'] );
+		self::assertMatchesRegularExpression( '/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $fields['first_order_automation_at'] );
+		self::assertSame( '', $fields['first_order_coupon_code'] );
+		self::assertSame( '', $fields['first_order_coupon_expires_at'] );
+		self::assertSame( '100', $fields['order_id'], 'An older name keeps its value.' );
+		self::assertSame( 'EUR', $fields['order_currency'] );
 	}
 
 	/**
@@ -1549,6 +1581,45 @@ final class HookHandlerTest extends TestCase {
 		self::assertArrayNotHasKey( 'welcome_automation_at', $this->find_enqueued( '44:consent' )['payload']['fields'] );
 	}
 
+	public function test_the_welcome_carries_the_common_email_parameters_whatever_the_field_selection(): void {
+		// CON-495: the names ride the welcome even when the merchant's contact
+		// sync selection leaves them out; a name the account lacks is left out,
+		// so Smaily keeps the name it holds.
+		$this->welcome_store( ContactSyncMode::MODE_CONSENT, array( SubscriberPayloadBuilder::OPTION_SYNC_FIELDS => array( 'customer_id' ) ) );
+		$handler = new HookHandler( $this->queue );
+		$this->wire_user_meta( $handler );
+		$this->known_users( $this->fake_user( 44, 'registrant@example.test', 'Mari', '' ) );
+
+		$this->drive_registration( $handler, 44 );
+
+		$fields = $this->welcomes()[0]['payload']['fields'];
+		self::assertSame( 'Mari', $fields['first_name'] );
+		self::assertArrayNotHasKey( 'last_name', $fields, 'A contact field the store does not know is left out.' );
+		self::assertSame( 'Kass & Koer', $fields['store_name'] );
+		self::assertSame( 'https://shop.example.test', $fields['store_url'] );
+		self::assertSame( '', $fields['welcome_coupon_code'], 'Empty until the flusher issues a code.' );
+		self::assertSame( '', $fields['welcome_coupon_expires_at'] );
+		self::assertSame( '44', $fields['customer_id'], 'The merchant\'s selected fields still ride along.' );
+		self::assertArrayNotHasKey( 'first_name', $this->find_enqueued( '44:consent' )['payload']['fields'], 'Contact sync itself keeps the merchant\'s selection.' );
+	}
+
+	public function test_a_guests_welcome_carries_the_common_email_parameters(): void {
+		$this->welcome_store( ContactSyncMode::MODE_CONSENT );
+		$handler = new HookHandler( $this->queue );
+		Functions\when( 'wc_get_order' )->justReturn( $this->fake_order( 110, 'guest@example.test', 0, 1 ) );
+
+		$handler->on_checkout_order_processed( 110, $this->posted( 'guest@example.test', 1 ), $this->fake_order( 110, 'guest@example.test', 0, 1 ) );
+
+		$fields = $this->welcomes()[0]['payload']['fields'];
+		self::assertSame( 'Guest', $fields['first_name'] );
+		self::assertSame( 'Buyer', $fields['last_name'] );
+		self::assertSame( 'Kass & Koer', $fields['store_name'] );
+		self::assertSame( 'https://shop.example.test', $fields['store_url'] );
+		self::assertMatchesRegularExpression( '/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $fields['welcome_automation_at'] );
+		self::assertSame( '', $fields['welcome_coupon_code'] );
+		self::assertSame( '', $fields['welcome_coupon_expires_at'] );
+	}
+
 	/** Every storefront opt-in path, in every mode — none may start the welcome. */
 	private function assert_no_storefront_optin_welcomes(): void {
 		$handler = new HookHandler( $this->queue );
@@ -1910,6 +1981,10 @@ final class HookHandlerTest extends TestCase {
 
 			public function get_currency( $context = 'view' ): string {
 				return 'EUR';
+			}
+
+			public function get_order_number(): string {
+				return 'A-' . $this->id;
 			}
 
 			public function update_meta_data( $key, $value, $unique_id = 0 ): void {

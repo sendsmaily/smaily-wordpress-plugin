@@ -676,6 +676,24 @@ engine rejects it. This bug shipped twice (customer `first_seen_at`, catalog
 `IsoDate` helper (F3-21) — every builder uses it so the bug can't recur. Any new
 datetime field goes through IsoDate.
 
+### An email amount goes through `EmailParameters` — never `wc_price()` (CON-495)
+Smaily's four Connect plugins send their automated emails with common
+parameters, the same name meaning the same thing, so one Smaily template
+serves every shop platform. An amount in a Smaily email payload reads
+`99.99 EUR` (`EmailParameters::amount()`: a dot, the store's decimals, the
+currency code); the store is `EmailParameters::store()`; an automation's
+store, run marker and empty discount code fields are
+`EmailParameters::automation()`. An email-only field (a discount code,
+a product slot, `abandoned_cart_url`, `over_10_products`) is always sent,
+`''` when empty; a field that lives on the Smaily contact (the names —
+`EmailParameters::names()` —, `language`, the purchase marker) is left
+out when unknown, because Smaily wipes a field sent empty (F3-47). Text
+stays HTML-escaped (PRO-1537, a security fix); links are not. A new email
+field with a common name keeps that name's meaning; a name that means
+something else keeps its value beside the common one (`store`,
+`order_currency`, `order_id`). Change a common name or format only with
+the other plugins (DECISIONS "CON-495").
+
 ### The "Sync contacts to Smaily" switch is `ContactSyncMode::sync_enabled()` — one accessor, one key (PRO-1742)
 The master contact-sync switch lives in `smaily_connect_subscriber_sync_enabled`
 (the legacy name — the wizard's save route writes it, and the pre-wizard
