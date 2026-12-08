@@ -2521,6 +2521,18 @@ msgstr ""
 msgid "Minimum days between two fires of this automation for the same customer (1–365)."
 msgstr ""
 
+#. translators: %d is a number of days, e.g. 30.
+#: admin/src/components/steps/EngineAutomationsSection.tsx:535
+#, js-format
+msgid "Campaign Intelligence waits at least %d days between two of these emails to the same customer."
+msgstr ""
+
+#. translators: 1: the cooldown the store set, 2: the minimum that applies instead, both in days.
+#: admin/src/components/steps/EngineAutomationsSection.tsx:544
+#, js-format
+msgid "Not applied: %1$d days is below the minimum, so Campaign Intelligence waits %2$d days."
+msgstr ""
+
 #: admin/src/components/steps/EngineAutomationsSection.tsx:345
 msgid "Smaily workflow"
 msgstr ""

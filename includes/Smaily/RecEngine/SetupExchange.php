@@ -11,6 +11,8 @@ namespace Smaily\Connect\Smaily\RecEngine;
 
 use Smaily\Connect\Settings\Credentials;
 use Smaily\Connect\Settings\RecEngineSettings;
+use Smaily\Connect\Support\DebugLog;
+use Throwable;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -132,6 +134,29 @@ class SetupExchange {
 		$own = $this->credentials->subdomains();
 
 		return $own === array() || in_array( $smaily_subdomain, $own, true );
+	}
+
+	/**
+	 * End the connection the exchange created for a link this store refuses
+	 * (contract v1.37.3 §1 → §16, CON-503), so the engine does not keep a
+	 * connection nothing uses. Authenticated with that connection's own key,
+	 * which lives only in this request and is never stored. Called only for a
+	 * reply that passed is_allowed_reply(), so no other host is ever called.
+	 * One attempt of at most Client::BROWSE_TIMEOUT_SECONDS, no redirect
+	 * (store_uninstall()). It is not the store's connection, so its answer
+	 * never reaches ConnectionHealth. A failure is logged by code and place
+	 * and swallowed: the merchant's refusal stays the same.
+	 */
+	private function release_connection( ExchangeResult $result ): void {
+		try {
+			( new Client( $result->api_key, $result->engine_base_url, $result->endpoints, 1, $this->settings ) )
+				->without_result_announcements()
+				->store_uninstall();
+		} catch ( ApiException $e ) {
+			DebugLog::write( '[smaily-connect rec-engine] Releasing a refused connection (§16) failed: ' . $e->summary() );
+		} catch ( Throwable $e ) {
+			DebugLog::write( '[smaily-connect rec-engine] Releasing a refused connection (§16) failed: ' . DebugLog::where( $e ) );
+		}
 	}
 
 	/**
@@ -284,6 +309,7 @@ class SetupExchange {
 				// A link to another Smaily account's engine store is refused
 				// before the caller stores the key or starts an import (§1).
 				if ( ! $this->is_store_account( $result->smaily_subdomain ) ) {
+					$this->release_connection( $result );
 					return ExchangeResult::account_mismatch( $result->smaily_subdomain );
 				}
 				// Never store a prefix of the wrong shape: every key sent

@@ -102,6 +102,17 @@ final class RecEngineAutomationsTest extends TestCase {
 		self::assertIsString( $body['docs'] );
 		self::assertNotSame( '', $body['docs'], 'The docs help URL comes from the response — the UI must link it, not hardcode it.' );
 
+		// The engine rules reach the admin as the engine sent them: the
+		// settings read the §11 min_cooldown minimum from them (CON-504).
+		$rules = array();
+		foreach ( $body['triggers'] as $trigger ) {
+			foreach ( $trigger['engine_rules'] ?? array() as $rule ) {
+				$rules[ $rule['key'] ] = $rule;
+			}
+		}
+		self::assertArrayHasKey( 'min_cooldown', $rules, 'The mock serves a §11 min_cooldown rule.' );
+		self::assertSame( array( 'cooldown_days' => 30 ), $rules['min_cooldown']['params'] );
+
 		// The proxy forwards the engine body only — never the Bearer key.
 		$decoded_api_key = ( new RecEngineSettings() )->api_key();
 		$serialised      = (string) wp_json_encode( $body );
@@ -138,15 +149,15 @@ final class RecEngineAutomationsTest extends TestCase {
 
 	public function test_a_real_sends_request_never_reaches_the_engine_and_a_live_trigger_stays_live(): void {
 		$this->connect( 'tok_automations_real_sends' );
-		// Real sends for winback_risk were switched on outside the plugin
+		// Real sends for winback_rescue were switched on outside the plugin
 		// (the setup page's go-live, or a Smaily operator).
-		$live              = $this->valid_row( 'winback_risk' );
+		$live              = $this->valid_row( 'winback_rescue' );
 		$live['test_mode'] = false;
 		self::$engine->set_automations_configs( array( $live ) );
 
 		$requested              = $this->valid_row();
 		$requested['test_mode'] = false;
-		$resaved                = $this->valid_row( 'winback_risk' );
+		$resaved                = $this->valid_row( 'winback_rescue' );
 		$resaved['test_mode']   = false;
 
 		$put = RestRequestHelper::put(
@@ -169,7 +180,7 @@ final class RecEngineAutomationsTest extends TestCase {
 		);
 		self::assertTrue( $configs['replenish_due']['test_mode'], 'A new row is stored in test mode (§13).' );
 		self::assertTrue( $configs['replenish_due']['enabled'], 'Every other field is stored as sent.' );
-		self::assertFalse( $configs['winback_risk']['test_mode'], 'A trigger whose real sends are on keeps them on a re-save.' );
+		self::assertFalse( $configs['winback_rescue']['test_mode'], 'A trigger whose real sends are on keeps them on a re-save.' );
 	}
 
 	public function test_a_save_keeps_the_workflow_test_mode_and_test_addresses_the_setup_page_stored(): void {
@@ -228,7 +239,7 @@ final class RecEngineAutomationsTest extends TestCase {
 
 		// Row 0 is valid; row 1 violates the enabled=true + single binding
 		// rule (automation_map without `id`).
-		$invalid                   = $this->valid_row( 'winback_risk' );
+		$invalid                   = $this->valid_row( 'winback_rescue' );
 		$invalid['automation_map'] = array();
 
 		$put = RestRequestHelper::put(
@@ -241,7 +252,7 @@ final class RecEngineAutomationsTest extends TestCase {
 		self::assertSame( 'validation_failed', $body['error'] );
 		self::assertCount( 1, $body['errors'] );
 		self::assertSame( 1, $body['errors'][0]['index'], 'The error is bound to the offending row.' );
-		self::assertSame( 'winback_risk', $body['errors'][0]['trigger_key'] );
+		self::assertSame( 'winback_rescue', $body['errors'][0]['trigger_key'] );
 		self::assertSame( 'automation_map', $body['errors'][0]['field'] );
 		self::assertStringContainsString( 'automation_map.id', $body['errors'][0]['message'] );
 
