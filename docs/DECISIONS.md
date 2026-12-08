@@ -8295,6 +8295,21 @@ get-uri is a major under puppeteer's proxy agent). The estree packages call
 only the named `minimatch()` export, which 11 keeps; get-uri uses the same
 basic-ftp `Client` methods in 6. Admin, storefront and block bundles stayed
 byte-identical.
+**Addendum (2026-12-08, after 3.28.0):** three more overrides. The root gets
+`flat-cache@3 → rimraf ^6.1.4`: glob is patched only in 14.0.6
+(GHSA-c6wh-w8c3-cv3g), rimraf 3 asks for glob 7, and rimraf 6 brings glob 14;
+flat-cache calls only `require('rimraf').sync( file, { glob: false } )`, which
+rimraf 6 keeps. `blocks/` gets `@wordpress/scripts@27 → cross-spawn@5 ^6.0.8`
+(two Windows command-injection advisories; wp-scripts asks for `^5.1.0` and
+calls only `spawn()` and `.sync()`, which 6 keeps; the `cross-spawn` 7 copies
+under ESLint, execa and webpack-cli are already patched) and
+`sockjs@0.3 → websocket-driver ^0.8.0` (sockjs asks for `^0.7.4`; its
+faye-websocket calls `http()`, `client()`, `isWebSocket()`,
+`validateOptions()` and the `driver/headers` module, which 0.8 keeps). Not
+fixed: glob 7 in `blocks/` — test-exclude, npm-packlist and three rimraf
+copies call glob 7's callback form, which glob 14 removed, and Jest 29,
+markdownlint-cli and globby 6 pass glob 7 options; glob 7 builds its ignore
+patterns without the root path the advisory is about. Admin, storefront and block bundles stayed byte-identical.
 
 ### PRO-3996 — An order or a login removes the buyer's carts, not an accented address's (2026-10-09)
 
