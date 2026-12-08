@@ -13467,3 +13467,26 @@ box renders and ticks on the 7.2 block checkout. `wp-scripts start` and
 **Relationships:** PRO-3858 (the overrides), PRO-3444 (this major), the
 earlier CON-56 entry (kept 27), CLAUDE.md "The blocks build with
 `@wordpress/scripts` 37".
+
+### CON-70 — The upgrade lock's stale takeover is one conditional UPDATE (2026-12-09)
+
+**Context:** `Support\UpgradeLock` (PRO-2434) took a lock older than 15 minutes
+by `delete_option()` and then `add_option()`. Two requests that both read the
+same stale value could both do that: the second one's delete removed the lock
+the first had just added, its add then succeeded, and both requests ran
+`Activation::run()` — the parallel migration the lock exists to prevent.
+**Decision:** the takeover is one compare-and-set, `UPDATE … SET option_value =
+<now> WHERE option_name = <lock> AND option_value = <the value this request
+read>`; one changed row means this request holds the lock, and the key's
+object cache entry is deleted after it. Of two requests that read the same
+stale value, only the first write still matches. Unchanged: `add_option()`
+for a free lock (now also when the row disappeared between the failed insert
+and the read), the 15-minute rule, an unreadable value treated as abandoned,
+release in `finally`, the version stamp last.
+**Not covered:** `release()` still deletes the row whoever holds it, so a
+holder that outlives the 15 minutes and is taken over removes the new
+holder's lock when it finishes.
+**Relationships:** PRO-2434 (the lock). Pinned by
+`tests/Integration/UpgradeLockTakeoverTest.php` (two takeovers of one stale
+value; a second `acquire()` that read the same stale value, which acquired on
+the old code) and `tests/Unit/Support/UpgradeLockTest.php`.
