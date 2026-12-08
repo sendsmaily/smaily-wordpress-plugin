@@ -108,8 +108,15 @@ final class StorefrontBeaconTest extends TestCase {
 		self::assertTrue( wp_script_is( StorefrontBeacon::HANDLE_LANDING, 'enqueued' ), 'The attribution writer must load with browse tracking off.' );
 		self::assertFalse( wp_script_is( StorefrontBeacon::HANDLE, 'enqueued' ), 'The browse runtime stays behind its own toggle.' );
 
-		$boot = (string) wp_scripts()->get_data( StorefrontBeacon::HANDLE_LANDING, 'before' )[1];
-		self::assertStringContainsString( 'window.smailyConnectLanding', $boot );
+		// The printed tags, not the stored data: WordPress 7.2 stores an inline
+		// script's 'before' list without 7.1's leading `false`.
+		ob_start();
+		wp_scripts()->do_item( StorefrontBeacon::HANDLE_LANDING );
+		$printed = (string) ob_get_clean();
+		$at      = strpos( $printed, '<script id="' . StorefrontBeacon::HANDLE_LANDING . '-js"' );
+		self::assertNotFalse( $at, 'The attribution writer\'s script tag is printed.' );
+		$boot = substr( $printed, 0, $at );
+		self::assertStringContainsString( 'window.smailyConnectLanding', $boot, 'The boot blob is printed before the script tag.' );
 		self::assertStringContainsString( 'smaily_rec_id', $boot, 'The writer needs the cookie names.' );
 		self::assertStringNotContainsString( 'relay', $boot, 'No proxy URL — this bundle sends nothing to the engine.' );
 		self::assertStringContainsString( 'smaily-connect\\/v1\\/land', $boot, 'The store route that sets the cookies (CON-250).' );
