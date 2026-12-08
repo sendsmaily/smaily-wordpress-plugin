@@ -6,7 +6,7 @@ Requires at least: 6.6
 Tested up to: 7.1
 WC requires at least: 6.9
 WC tested up to: 10.7
-Stable tag: 3.27.0
+Stable tag: 3.28.0
 License: GPLv3 or later
 
 Connect WordPress and WooCommerce to Smaily to collect subscribers, automate emails and add optional personalized product recommendations.
@@ -197,6 +197,22 @@ Use the [Smaily Connect documentation](https://smaily.com/connect-woo/) for setu
 
 The latest releases are listed here. Earlier releases are listed at https://github.com/sendsmaily/smaily-wordpress-plugin/releases
 
+= 3.28.0 =
+* Changed: the Smaily order confirmation goes out once the order is paid (Processing or Completed) or put on hold for a bank transfer or cheque, never when the shopper presses "Place order". An unpaid or failed order gets none, and a paid On hold order gets no second one.
+* Changed: while the Smaily order confirmation is on, it also replaces WooCommerce's own "Order on hold" email, so a bank-transfer shopper gets one confirmation. This applies to orders placed at the store's checkout; an order made in wp-admin or through the REST API keeps WooCommerce's own emails.
+* Changed: amounts in Smaily emails read like "24.90 EUR", with tax. This changes how amounts look in emails you have already set up. The first-order email's `order_total` is now text with a currency code, and it is saved on the Smaily contact that way, so a segment that uses it as a number stops matching.
+* Changed: the newsletter block, shortcode, widget and Elementor form send each signup through your store, which subscribes the contact in Smaily and starts the store's welcome email. The forms no longer choose a workflow of their own. On the update, if the welcome email has no workflow and your forms used exactly one, that workflow becomes the welcome email's and the welcome email is switched on — for every signup it covers (checkout, registration, My Account and the forms). The admin says so once.
+* Changed: when the welcome email sends a discount code, a form signup gets one too, but at most three a day from one connection address; later welcomes from that address go out without a code.
+* Changed: the invitation notice in the WordPress admin opens with "Smaily Connect: connect your store to Smaily …".
+* New: every automated email carries Smaily's common email fields, such as the store name and address, the order number and the currency.
+* New: the transactional emails list each fee of the order (`order_fee_name_N`, `order_fee_N`), and their tax and shipping are added up from the order's lines, so subtotal, fees and shipping add up to the total.
+* New: in the transactional email settings, you can tick extra order fields (for example a company name or a field another plugin adds) to send in the transactional emails.
+* New: on a TranslatePress store, the language a customer picked in their profile becomes their preferred language in Smaily.
+* New: the Campaign Intelligence email settings show the shortest wait Campaign Intelligence keeps between two emails of a kind.
+* Fixed: a one-cent error in the order subtotal on stores that enter prices with tax.
+* Fixed: a refused Campaign Intelligence link to another Smaily account's store no longer leaves a connection behind in Campaign Intelligence.
+* Updated to the Smaily Campaign Intelligence API contract v1.40.3.
+
 = 3.27.0 =
 * New: a Dashboard opens from the Smaily Connect menu. It shows the state of Smaily, Campaign Intelligence, browse tracking and background tasks, your automations, the latest events, and links to Settings, the Log, the setup and the User Guide.
 * New: with one Smaily account per language, each contact goes to the Smaily account of its language, in the live sync and in the contact import. A contact whose language has no account goes to the fallback language's account.
@@ -292,6 +308,9 @@ The latest releases are listed here. Earlier releases are listed at https://gith
 * Updated to the Smaily Campaign Intelligence API contract v1.29.0.
 
 == Upgrade Notice ==
+
+= 3.28.0 =
+The order confirmation now goes out once the order is paid or put on hold, not at "Place order". Amounts in Smaily emails now read like "24.90 EUR". The newsletter forms lose their own workflow and start the store's welcome email instead.
 
 = 3.27.0 =
 Adds a Dashboard, which the Smaily Connect menu now opens; the Event Log is now the Log page. With a separate Smaily account per language, contacts now go to their language's account, and an unsubscribe holds in every account.
