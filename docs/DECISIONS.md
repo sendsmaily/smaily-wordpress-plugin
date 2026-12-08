@@ -11691,6 +11691,7 @@ screens — rejected: the same invitation twice on one screen.
 **Relationships:** CON-321 (the invitation notice), CON-324 (Tanel's text),
 INT-298 / CON-175 (the start window), GMS-52 (the design).
 **Update (Erkki, 20 Nov):** the Campaign Intelligence banner's **Contact Smaily** button opens Smaily's consultation page, `https://smaily.com/consultation/` (`SMAILY_CONSULTATION_URL`), instead of the support link; every other support link keeps `https://smaily.com/help/`.
+**Update (Erkki, 1 Dec; CON-324):** the Smaily invitation carries Tanel Rand's approved copy, the same as the Shopify app: the notice text opens with "Smaily Connect:" in the one-line notice and in both banner copies (ET "Smaily Connect: ühenda oma pood, …"); the action labels, Dismiss and the API-credentials line were already the approved words. Links unchanged: Connect → Settings → Connection, Create → `Constants::SIGNUP_URL` (`https://www.sendsmaily.net`).
 
 ### CON-175 — "Try Intelligence free" starts Campaign Intelligence from the plugin (Erkki, 2026-10-26 / 2026-11-20)
 
