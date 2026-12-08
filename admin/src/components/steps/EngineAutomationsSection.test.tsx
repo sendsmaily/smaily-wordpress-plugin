@@ -582,6 +582,15 @@ describe('EngineAutomationsSection', () => {
       ).toBeInTheDocument();
     });
 
+    it('opens a never-configured card at the minimum, so it never starts as not applied', async () => {
+      catalogMock.mockResolvedValue(withMinimum);
+      render(<Harness initial={connectedState()} />);
+      await switchOn();
+
+      expect(await screen.findByLabelText(/cooldown/i)).toHaveValue(30);
+      expect(screen.queryByText(/not applied/i)).not.toBeInTheDocument();
+    });
+
     it('shows the cooldown as before when the email has no minimum', async () => {
       catalogMock.mockResolvedValue({
         ...CATALOG,

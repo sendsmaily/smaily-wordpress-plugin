@@ -206,7 +206,7 @@ function automations_catalog_triggers(): array {
 			'recipe_en'      => 'Build a Smaily automation with a "form submitted" trigger; the email uses rec_replenish_sku plus the recommendation slots.',
 		),
 		array(
-			'key'            => 'winback_risk',
+			'key'            => 'winback_rescue',
 			'name_et'        => 'Lahkumisohus klient',
 			'name_en'        => 'Win-back risk',
 			'description_et' => 'Käivitub, kui klient on ennustuse järgi lahkumas (ostumuster katkenud).',

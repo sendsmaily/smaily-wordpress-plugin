@@ -56,17 +56,21 @@ export function deriveLanguageMode(
 /**
  * Default row for a trigger that has never been configured: fail-closed
  * (§11) — off, test mode ON, UI cooldown default, no cap, no addresses.
+ * The cooldown starts at the engine's minimum when that is longer than
+ * the UI default (§11 v1.38.0, CON-504), so a new card never opens with
+ * a cooldown that does not apply.
  */
 export function defaultRow(
   triggerKey: string,
   languageMode: EngineAutomationRow['language_mode'],
+  minimumCooldown: number | null = null,
 ): EngineAutomationRow {
   return {
     trigger_key: triggerKey,
     enabled: false,
     language_mode: languageMode,
     automation_map: {},
-    cooldown_days: COOLDOWN_DEFAULT,
+    cooldown_days: Math.min(COOLDOWN_MAX, Math.max(COOLDOWN_DEFAULT, minimumCooldown ?? COOLDOWN_MIN)),
     daily_cap: null,
     test_mode: true,
     test_emails: [],
@@ -163,7 +167,7 @@ export function buildRows(
         test_emails: [...server.test_emails],
       };
     }
-    return defaultRow(trigger.key, languageMode);
+    return defaultRow(trigger.key, languageMode, minCooldownDays(trigger));
   });
 
   return { rows, mapConverted };
