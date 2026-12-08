@@ -18,7 +18,8 @@ use Smaily\Connect\Support\UpgradeLock;
  * The lock rides on add_option()'s INSERT IGNORE atomicity. These tests
  * drive it against an in-memory options table: a second acquire while the
  * first holder is alive fails; an abandoned holder (older than TTL) is taken
- * over; release clears the row.
+ * over by a conditional UPDATE on the value read (CON-70); release clears the
+ * row.
  */
 final class UpgradeLockTest extends TestCase {
 
@@ -50,9 +51,42 @@ final class UpgradeLockTest extends TestCase {
 				return true;
 			}
 		);
+		Functions\when( 'wp_cache_delete' )->justReturn( true );
+
+		// The takeover's conditional UPDATE (CON-70), applied to the same table.
+		$GLOBALS['wpdb'] = new class( $options ) {
+			public string $options = 'wp_options';
+
+			/** @var array<string, string> */
+			private array $table;
+
+			/** @var array<int, string> */
+			private array $args = array();
+
+			/** @param array<string, string> $table */
+			public function __construct( array &$table ) {
+				$this->table =& $table;
+			}
+
+			/** @param mixed ...$args */
+			public function prepare( string $sql, ...$args ): string {
+				$this->args = array_map( 'strval', $args );
+				return $sql;
+			}
+
+			public function query( string $sql ): int {
+				list( $value, $key, $seen ) = $this->args;
+				if ( ( $this->table[ $key ] ?? null ) !== $seen ) {
+					return 0;
+				}
+				$this->table[ $key ] = $value;
+				return 1;
+			}
+		};
 	}
 
 	protected function tearDown(): void {
+		unset( $GLOBALS['wpdb'] );
 		Monkey\tearDown();
 		parent::tearDown();
 	}

@@ -25,7 +25,9 @@ defined( 'ABSPATH' ) || exit;
  *
  * `add_option()` is the atomic primitive (INSERT IGNORE on the unique
  * option_name): the second caller gets false. A lock older than TTL is
- * treated as abandoned (the holder died mid-DDL) and taken over.
+ * treated as abandoned (the holder died mid-DDL) and taken over by ONE
+ * conditional UPDATE on the value this request read (CON-70): of two
+ * requests that read the same stale value, only the first write matches.
  */
 class UpgradeLock {
 
@@ -42,15 +44,44 @@ class UpgradeLock {
 			return true;
 		}
 
-		$held_since = (int) get_option( self::OPTION, 0 );
+		$seen = get_option( self::OPTION, false );
+		if ( false === $seen ) {
+			// Released since the insert failed: try exactly once more.
+			return (bool) add_option( self::OPTION, (string) time(), '', false );
+		}
+
+		$held_since = (int) $seen;
 		if ( $held_since > 0 && ( time() - $held_since ) < self::TTL ) {
 			return false;
 		}
 
-		// Abandoned (or unreadable) lock: clear it and try exactly once more.
-		delete_option( self::OPTION );
+		// Abandoned (or unreadable) lock.
+		return $this->take_over( (string) $seen );
+	}
 
-		return (bool) add_option( self::OPTION, (string) time(), '', false );
+	/**
+	 * Restamp the lock only if it still holds the value this request read.
+	 * A delete followed by add_option() let two requests that both read the
+	 * stale value both come away holding the lock (CON-70).
+	 *
+	 * @param string $seen The stored value this request judged abandoned.
+	 * @return bool True when this request's UPDATE changed the row.
+	 */
+	protected function take_over( string $seen ): bool {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- A compare-and-set the options API has no call for; the cache is cleared below.
+		$changed = $wpdb->query(
+			$wpdb->prepare(
+				"UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value = %s",
+				(string) time(),
+				self::OPTION,
+				$seen
+			)
+		);
+		wp_cache_delete( self::OPTION, 'options' );
+
+		return 1 === $changed;
 	}
 
 	public function release(): void {
