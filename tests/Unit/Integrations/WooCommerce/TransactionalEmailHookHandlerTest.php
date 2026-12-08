@@ -17,6 +17,7 @@ use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
 use Smaily\Connect\Integrations\WooCommerce\TransactionalEmailHookHandler;
 use Smaily\Connect\Smaily\PaymentReminderCheck;
+use Smaily\Connect\Smaily\RecEngine\Backfill\OrderBackfillJob;
 use Smaily\Connect\Smaily\TransactionalFlusher;
 use Smaily\Connect\Smaily\TransactionalGate;
 use Smaily\Connect\Smaily\TransactionalPayloadBuilder;
@@ -66,83 +67,147 @@ final class TransactionalEmailHookHandlerTest extends TestCase {
 		parent::tearDown();
 	}
 
-	public function test_order_processed_calls_the_flusher_when_the_gate_is_open(): void {
-		$order              = $this->fake_order( 1, '' );
-		$this->orders[1]    = $order;
-		$builder            = $this->builder_returning( array( 'order_number' => '1' ) );
-		$flusher = $this->recording_flusher();
+	// --- order confirmation once the order is paid (CON-500) -----------------
 
-		$handler = new TransactionalEmailHookHandler(
-			$this->gate_open_for( TransactionalGate::TRIGGER_ORDER_CONFIRMATION ),
-			$builder,
-			$flusher
-		);
-		$handler->on_order_processed( 1 );
+	/**
+	 * @dataProvider store_checkouts
+	 */
+	public function test_placing_the_order_sends_no_confirmation( string $created_via, string $hook ): void {
+		$order            = $this->fake_order( 1, 'buyer@example.test', $created_via, 'pending' );
+		$this->orders[1]  = $order;
+		$flusher          = $this->recording_flusher();
+		$handler          = new TransactionalEmailHookHandler( $this->gate_open_for( TransactionalGate::TRIGGER_ORDER_CONFIRMATION ), $this->builder_returning( array() ), $flusher );
+
+		if ( $hook === 'block' ) {
+			$handler->on_block_checkout_order_processed( $order );
+		} else {
+			$handler->on_order_processed( 1, array(), $order );
+		}
+
+		self::assertSame( array(), $flusher->calls, 'The order is not paid yet.' );
+		self::assertSame( array(), $flusher->skips );
+	}
+
+	/**
+	 * @dataProvider first_arrivals
+	 */
+	public function test_the_first_arrival_in_a_paid_or_on_hold_status_sends_the_confirmation( string $created_via, string $from, string $to ): void {
+		$order           = $this->fake_order( 2, 'buyer@example.test', $created_via );
+		$this->orders[2] = $order;
+		$flusher         = $this->recording_flusher();
+
+		( new TransactionalEmailHookHandler( $this->gate_open_for( TransactionalGate::TRIGGER_ORDER_CONFIRMATION ), $this->builder_returning( array( 'order_number' => '2' ) ), $flusher ) )
+			->on_order_status_changed( 2, $from, $to );
 
 		self::assertCount( 1, $flusher->calls );
 		self::assertSame( TransactionalGate::TRIGGER_ORDER_CONFIRMATION, $flusher->calls[0]['trigger_type'] );
-		self::assertSame( array( 'order_number' => '1' ), $flusher->calls[0]['context'] );
+		self::assertSame( array( 'order_number' => '2' ), $flusher->calls[0]['context'] );
+		self::assertSame( OrderBackfillJob::bare_status( $to ), $flusher->calls[0]['to_status'] );
 	}
 
-	public function test_order_processed_does_nothing_when_the_gate_is_closed(): void {
-		$order           = $this->fake_order( 2, '' );
-		$this->orders[2] = $order;
-		$flusher = $this->recording_flusher();
-
-		$handler = new TransactionalEmailHookHandler(
-			$this->gate_open_for( '' ),
-			$this->builder_returning( array() ),
-			$flusher
+	/**
+	 * @return array<string, array{0: string, 1: string, 2: string}>
+	 */
+	public static function first_arrivals(): array {
+		return array(
+			'classic checkout, paid'         => array( 'checkout', 'pending', 'processing' ),
+			'block checkout, paid'           => array( 'store-api', 'pending', 'processing' ),
+			'straight to completed'          => array( 'checkout', 'pending', 'completed' ),
+			'bank transfer on hold'          => array( 'checkout', 'pending', 'on-hold' ),
+			'paid after a failed payment'    => array( 'store-api', 'failed', 'wc-processing' ),
+			'paid from a block-checkout draft' => array( 'store-api', 'checkout-draft', 'processing' ),
 		);
-		$handler->on_order_processed( 2 );
+	}
+
+	/**
+	 * @dataProvider later_changes
+	 */
+	public function test_a_change_after_the_first_arrival_sends_no_confirmation( string $from, string $to ): void {
+		$order           = $this->fake_order( 3, 'buyer@example.test', 'checkout' );
+		$this->orders[3] = $order;
+		$flusher         = $this->recording_flusher();
+
+		( new TransactionalEmailHookHandler( $this->gate_open_for( TransactionalGate::TRIGGER_ORDER_CONFIRMATION ), $this->builder_returning( array() ), $flusher ) )
+			->on_order_status_changed( 3, $from, $to );
+
+		self::assertSame( array(), $flusher->calls );
+		self::assertSame( array(), $flusher->skips );
+	}
+
+	/**
+	 * @return array<string, array{0: string, 1: string}>
+	 */
+	public static function later_changes(): array {
+		return array(
+			'on-hold order paid'    => array( 'on-hold', 'processing' ),
+			'paid order completed'  => array( 'processing', 'completed' ),
+			'paid order put on hold' => array( 'processing', 'on-hold' ),
+			'never paid'            => array( 'pending', 'failed' ),
+			'cancelled'             => array( 'pending', 'cancelled' ),
+		);
+	}
+
+	/**
+	 * @dataProvider orders_not_placed_at_the_checkout
+	 */
+	public function test_an_order_not_placed_at_the_checkout_gets_no_confirmation( string $created_via ): void {
+		$order           = $this->fake_order( 4, 'buyer@example.test', $created_via );
+		$this->orders[4] = $order;
+		$flusher         = $this->recording_flusher();
+
+		( new TransactionalEmailHookHandler( $this->gate_open_for( TransactionalGate::TRIGGER_ORDER_CONFIRMATION ), $this->builder_returning( array() ), $flusher ) )
+			->on_order_status_changed( 4, 'pending', 'processing' );
+
+		self::assertSame( array(), $flusher->calls );
+		self::assertSame( array(), $flusher->skips );
+	}
+
+	/**
+	 * @return array<string, array{0: string}>
+	 */
+	public static function orders_not_placed_at_the_checkout(): array {
+		return array(
+			'wp-admin'     => array( 'admin' ),
+			'REST API'     => array( 'rest-api' ),
+			'unrecorded'   => array( '' ),
+		);
+	}
+
+	public function test_the_confirmation_does_nothing_when_the_gate_is_closed(): void {
+		$order           = $this->fake_order( 5, 'buyer@example.test', 'checkout' );
+		$this->orders[5] = $order;
+		$flusher         = $this->recording_flusher();
+
+		( new TransactionalEmailHookHandler( $this->gate_open_for( '' ), $this->builder_returning( array() ), $flusher ) )
+			->on_order_status_changed( 5, 'pending', 'processing' );
 
 		self::assertCount( 0, $flusher->calls, 'Everything off → zero behavior change: nothing enqueued, no meta written.' );
 		self::assertSame( '', $order->get_meta( TransactionalFlusher::meta_key_for( TransactionalGate::TRIGGER_ORDER_CONFIRMATION ) ) );
 	}
 
-	public function test_order_processed_is_a_noop_when_the_meta_guard_is_already_set(): void {
-		$order = $this->fake_order( 3, '' );
+	public function test_an_order_already_confirmed_is_not_confirmed_again(): void {
+		// The marker is set by an earlier send — also one made at "Place
+		// order" before CON-500, so an order placed then and paid now gets
+		// no second confirmation.
+		$order = $this->fake_order( 6, 'buyer@example.test', 'checkout' );
 		$order->update_meta_data( TransactionalFlusher::meta_key_for( TransactionalGate::TRIGGER_ORDER_CONFIRMATION ), TransactionalFlusher::META_STATUS_SENT );
-		$this->orders[3] = $order;
-		$flusher = $this->recording_flusher();
+		$this->orders[6] = $order;
+		$flusher         = $this->recording_flusher();
 
-		$handler = new TransactionalEmailHookHandler(
-			$this->gate_open_for( TransactionalGate::TRIGGER_ORDER_CONFIRMATION ),
-			$this->builder_returning( array() ),
-			$flusher
-		);
-		$handler->on_order_processed( 3 );
+		( new TransactionalEmailHookHandler( $this->gate_open_for( TransactionalGate::TRIGGER_ORDER_CONFIRMATION ), $this->builder_returning( array() ), $flusher ) )
+			->on_order_status_changed( 6, 'pending', 'processing' );
 
 		self::assertCount( 0, $flusher->calls, 'Once-per-order-per-type: already sent, never re-attempted.' );
 	}
 
-	public function test_block_checkout_order_processed_calls_the_flusher_when_the_gate_is_open(): void {
-		// PRO-1518: the Store-API twin of on_order_processed() — block
-		// checkout never fires woocommerce_checkout_order_processed.
-		$order = $this->fake_order( 20, '' );
-		$flusher = $this->recording_flusher();
-
-		$handler = new TransactionalEmailHookHandler(
-			$this->gate_open_for( TransactionalGate::TRIGGER_ORDER_CONFIRMATION ),
-			$this->builder_returning( array( 'order_number' => '20' ) ),
-			$flusher
-		);
-		$handler->on_block_checkout_order_processed( $order );
-
-		self::assertCount( 1, $flusher->calls );
-		self::assertSame( TransactionalGate::TRIGGER_ORDER_CONFIRMATION, $flusher->calls[0]['trigger_type'] );
-	}
-
-	public function test_order_confirmation_is_idempotent_across_both_checkout_hooks(): void {
-		// PRO-1518: if a store somehow fired BOTH the classic and Store-API
-		// hooks for the same order, the once-per-order-per-type meta guard
-		// must still cap it at exactly one send. The real TransactionalFlusher
-		// stamps the meta guard as part of send_now() (see TransactionalFlusherTest);
-		// this double mimics that so the guard is actually exercised here,
-		// not just re-asserting the double got called once.
-		$order = $this->fake_order( 21, '' );
-		$meta_key = TransactionalFlusher::meta_key_for( TransactionalGate::TRIGGER_ORDER_CONFIRMATION );
-		$flusher = new class( $meta_key ) extends TransactionalFlusher {
+	public function test_an_order_moved_back_and_forth_is_confirmed_once(): void {
+		// The real TransactionalFlusher stamps the marker as part of
+		// send_now() (see TransactionalFlusherTest); this double does the
+		// same, so the marker is what stops the second send here.
+		$order           = $this->fake_order( 21, 'buyer@example.test', 'checkout' );
+		$this->orders[21] = $order;
+		$meta_key        = TransactionalFlusher::meta_key_for( TransactionalGate::TRIGGER_ORDER_CONFIRMATION );
+		$flusher         = new class( $meta_key ) extends TransactionalFlusher {
 			public array $calls = array();
 			private string $meta_key;
 			public function __construct( string $meta_key ) {
@@ -154,16 +219,16 @@ final class TransactionalEmailHookHandlerTest extends TestCase {
 			}
 		};
 
-		$handler = new TransactionalEmailHookHandler(
-			$this->gate_open_for( TransactionalGate::TRIGGER_ORDER_CONFIRMATION ),
-			$this->builder_returning( array() ),
-			$flusher
-		);
-		$handler->on_order_processed( 21, array(), $order );
-		$handler->on_block_checkout_order_processed( $order );
+		$handler = new TransactionalEmailHookHandler( $this->gate_open_for( TransactionalGate::TRIGGER_ORDER_CONFIRMATION ), $this->builder_returning( array() ), $flusher );
+		$handler->on_order_status_changed( 21, 'pending', 'processing' );
+		$handler->on_order_status_changed( 21, 'processing', 'pending' );
+		$handler->on_order_status_changed( 21, 'pending', 'processing' );
+		$handler->on_order_status_changed( 21, 'processing', 'failed' );
+		$handler->on_order_status_changed( 21, 'failed', 'on-hold' );
 
-		self::assertCount( 1, $flusher->calls, 'The meta guard blocks the second hook once the first has attempted.' );
+		self::assertCount( 1, $flusher->calls );
 	}
+
 
 	public function test_status_changed_into_a_shipped_status_calls_the_flusher(): void {
 		$order           = $this->fake_order( 4, '' );
@@ -254,7 +319,7 @@ final class TransactionalEmailHookHandlerTest extends TestCase {
 		$builder         = $this->real_builder();
 
 		( new TransactionalEmailHookHandler( $this->gate_open_for( TransactionalGate::TRIGGER_ORDER_CONFIRMATION ), $builder, $flusher ) )
-			->on_order_processed( 9 );
+			->on_order_status_changed( 9, 'pending', 'processing' );
 		( new TransactionalEmailHookHandler( $this->gate_open_for( TransactionalGate::TRIGGER_SHIPPING_CONFIRMATION ), $builder, $flusher ) )
 			->on_order_status_changed( 9, 'processing', 'completed' );
 
@@ -287,7 +352,7 @@ final class TransactionalEmailHookHandlerTest extends TestCase {
 		$flusher          = $this->recording_flusher();
 
 		( new TransactionalEmailHookHandler( $this->gate_open_for( TransactionalGate::TRIGGER_ORDER_CONFIRMATION ), $this->real_builder(), $flusher ) )
-			->on_order_processed( 10 );
+			->on_order_status_changed( 10, 'pending', 'processing' );
 
 		self::assertSame( TransactionalGate::TRIGGER_ORDER_CONFIRMATION, $seen_trigger, 'The filter is told which email it is building.' );
 		self::assertCount( 1, $flusher->calls, 'The confirmation is still sent.' );
@@ -323,12 +388,12 @@ final class TransactionalEmailHookHandlerTest extends TestCase {
 		);
 	}
 
-	public function test_a_new_order_that_cannot_send_its_confirmation_leaves_a_skipped_row(): void {
-		$order   = $this->fake_order( 31, 'buyer@example.test' );
+	public function test_a_paid_order_that_cannot_send_its_confirmation_leaves_a_skipped_row(): void {
+		$order   = $this->fake_order( 31, 'buyer@example.test', 'store-api' );
 		$flusher = $this->recording_flusher();
 
 		( new TransactionalEmailHookHandler( $this->gate_closed_because( TransactionalGate::REASON_NO_WORKFLOW ), $this->builder_returning( array() ), $flusher ) )
-			->on_block_checkout_order_processed( $order );
+			->on_order_status_changed( 31, 'pending', 'processing', $order );
 
 		self::assertSame( array( array( TransactionalGate::TRIGGER_ORDER_CONFIRMATION, 31, TransactionalGate::REASON_NO_WORKFLOW ) ), $flusher->skips );
 	}
@@ -901,7 +966,7 @@ final class TransactionalEmailHookHandlerTest extends TestCase {
 			}
 
 			public function get_created_via( $context = 'view' ) {
-				return '';
+				return 'checkout';
 			}
 
 			public function get_payment_method( $context = 'view' ) {
