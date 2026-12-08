@@ -981,6 +981,9 @@ td code{white-space:nowrap}
       <p>A shopper never gets both an abandoned‑cart reminder and a payment reminder for the same purchase: placing the order withdraws a cart reminder that is still waiting, and the payment reminder takes over from there. Like the other transactional emails, it is a service email: it needs no marketing consent and carries no discount code. It replaces no WooCommerce email, so a send Smaily refuses shows as <strong>failed</strong> in the Event Log, and you can retry it there. The card shows no <strong>Edit design</strong> button yet: Campaign Intelligence offers no design for this email so far, and the button appears by itself once it does.</p>
       <h3>Customer details</h3>
       <p>Below the sections, <strong>Customer details → Include addresses, phone and order note</strong> adds the delivery name, the billing and delivery address, the phone number and the customer's order note to the transactional emails. It's <strong>off by default</strong> — this is personal data, so switch it on only if your template shows it. The fields are listed under <a href="#set-merge-tags">Merge tags</a>.</p>
+      <h3>Order fields</h3>
+      <p>Below Customer details, <strong>Order fields</strong> lists the fields that the last 50 orders placed at your store's checkout carry beyond the ones the emails already send — say, the delivery time or the parcel's tracking code a delivery plugin keeps on the order, and the billing and the delivery company name. Each field has its own checkbox and is <strong>off until you tick it</strong>. Beside each field you see an example value from one of your recent orders and its merge tag, e.g. <code>{{order_meta_delivery_time}}</code>; <strong>Copy</strong> copies the tag for your Smaily template. A ticked field goes out with all four transactional emails. An order without it sends the tag empty, and the email still goes out. A field you ticked stays ticked, and listed, when your orders stop carrying it.</p>
+      <p>The ticked fields show first, then the 15 that most of your orders carry; <strong>Show all</strong> lists the rest, and the search box filters the list by field name. A field whose name suggests a password, a key, a token or payment data is never offered, and neither is a field whose value is HTML or longer than 500 characters.</p>
       <p>If Smaily can't be reached, or briefly rejects an order or shipping confirmation, WooCommerce's own email for that order fires automatically as a fallback — a customer is never left without a confirmation. A send that keeps failing is retried for up to about an hour before this fallback kicks in, so a longer Smaily outage doesn't leave the customer waiting indefinitely. The attempt is recorded in your <a href="#err-retry">Event Log</a> either way.</p>
       <h3>Is it sending? The status line</h3>
       <p>Each confirmation card on the WooCommerce tab has a status line, worked out from the same checks the plugin runs before every send. It names the first thing that stops the email:</p>
@@ -1026,6 +1029,9 @@ td code{white-space:nowrap}
       <p>Ostja ei saa sama ostu kohta kunagi nii ostukorvi meeldetuletust kui ka maksemeeldetuletust: tellimuse esitamine võtab veel ootel ostukorvi meeldetuletuse tagasi ja sealt edasi on ootel maksemeeldetuletus. Nagu teisedki tehingu‑e‑kirjad, on see teeninduskiri: see ei vaja turundusnõusolekut ega sisalda sooduskoodi. See ei asenda ühtegi WooCommerce'i kirja, seega on saatmine, millest Smaily keeldub, Event Log'is olekuga <strong>failed</strong> ja seal saad seda uuesti proovida. Kaardil pole veel nuppu <strong>Edit design</strong>: Campaign Intelligence ei paku selle kirja jaoks veel kujundust ja nupp ilmub iseenesest, kui see seda pakub.</p>
       <h3>Kliendi andmed</h3>
       <p>Jaotiste all olev <strong>Kliendi andmed → Lisa aadressid, telefon ja tellimuse märkus</strong> lisab tehingu‑e‑kirjadele saaja nime, arveldus‑ ja tarneaadressi, telefoninumbri ja kliendi märkuse tellimusele. See on <strong>vaikimisi väljas</strong> — need on isikuandmed, nii et lülita see sisse ainult siis, kui su kirjapõhi neid näitab. Väljad leiad jaotisest <a href="#set-merge-tags">Kirjapõhja märgendid</a>.</p>
+      <h3>Tellimuse väljad</h3>
+      <p>Kliendi andmete all olev <strong>Tellimuse väljad</strong> loetleb väljad, mis on su poe kassas esitatud viimasel 50 tellimusel lisaks neile, mida kirjad juba saadavad — näiteks tarneaeg või paki jälgimiskood, mida tarneplugin tellimusele salvestab, ning arve saaja ja tarne saaja ettevõtte nimi. Igal väljal on oma märkeruut ja see on <strong>väljas, kuni sa selle märgid</strong>. Iga välja kõrval on näidisväärtus mõnest su hiljutisest tellimusest ja välja märgend, nt <code>{{order_meta_delivery_time}}</code>; <strong>Kopeeri</strong> kopeerib märgendi su Smaily kirjapõhja jaoks. Märgitud väli läheb välja kõigi nelja tehingu‑e‑kirjaga. Tellimus, millel seda välja pole, saadab märgendi tühjana ja kiri läheb ikkagi välja. Märgitud väli jääb märgituks ja nimekirja ka siis, kui su tellimustel seda enam pole.</p>
+      <p>Märgitud väljad on eespool, seejärel 15 välja, mis on kõige rohkematel tellimustel; <strong>Näita kõiki</strong> loetleb ülejäänud ja otsingukast filtreerib nimekirja välja nime järgi. Välja, mille nimi viitab paroolile, võtmele, tokenile või makseandmetele, ei pakuta kunagi, samuti mitte välja, mille väärtus on HTML või pikem kui 500 märki.</p>
       <p>Kui Smailyni ei jõuta või see lükkab ostu kinnituskirja või tarne kinnituskirja korraks tagasi, käivitub varuvariandina automaatselt WooCommerce'i enda e‑kiri selle tellimuse jaoks — klient ei jää kunagi kinnituseta. Pidevalt ebaõnnestuvat saatmist proovitakse uuesti kuni umbes tund aega, enne kui see varuvariant käivitub, nii et pikem Smaily katkestus ei jäta klienti lõputult ootama. Katse jääb mõlemal juhul kirja su <a href="#err-retry">Event Log'i</a>.</p>
       <h3>Kas kiri läheb välja? Olekurida</h3>
       <p>Igal kinnituskirja kaardil WooCommerce vahekaardil on olekurida, mis leitakse samade kontrollidega, mida plugin teeb enne iga saatmist. See nimetab esimese asja, mis kirja saatmist takistab:</p>
@@ -1151,6 +1157,16 @@ td code{white-space:nowrap}
           </tbody>
         </table>
       </div>
+      <p>Only for the fields ticked under <a href="#set-transactional">Order fields</a> — each is sent, empty when the order lacks it:</p>
+      <div class="tw">
+        <table>
+          <thead><tr><th>Merge tag</th><th>Value</th></tr></thead>
+          <tbody>
+            <tr><td><code>order_meta_</code> + the field's name</td><td>A field a plugin keeps on the order. The name is lowercased, its leading underscores are dropped, and every run of other characters than a–z and 0–9 becomes one <code>_</code>: <code>_delivery_time</code> is <code>{{order_meta_delivery_time}}</code>. The settings show each field's tag. A list is sent as its items, separated by commas.</td></tr>
+            <tr><td><code>order_billing_company</code>, <code>order_shipping_company</code></td><td>The billing and the delivery company name.</td></tr>
+          </tbody>
+        </table>
+      </div>
       <h3>Moving an existing order‑confirmation template</h3>
       <ul>
         <li><strong>Map the fields.</strong> The names follow WooCommerce's own (<code>billing_city</code>, <code>payment_method</code>…); each product has its own set ending in <code>_1</code>…<code>_10</code>, and order amounts start with <code>order_</code>.</li>
@@ -1158,7 +1174,7 @@ td code{white-space:nowrap}
         <li><strong>Don't add a currency sign.</strong> <code>order_total</code>, <code>product_price_N</code> and the other formatted amounts already carry it. To format money yourself, use the <code>_raw</code> fields.</li>
         <li>If the template shows an address, the phone or the order note, switch on <a href="#set-transactional">Customer details</a>. Place a test order and check the email before switching WooCommerce's own email off.</li>
       </ul>
-      <p><strong>For developers:</strong> two filters add your own fields. <code>smaily_connect_transactional_email_fields</code> (<code>$fields</code>, the order, and which email — <code>order_confirmation</code>, <code>shipping_confirmation</code> or <code>follow_up</code>) adds order‑level fields; <code>smaily_connect_transactional_email_product_fields</code> (<code>$fields</code>, the order line, the order) adds per‑product fields whose names start with <code>product_</code> and get the <code>_N</code> ending. A built‑in field can't be overwritten; names are lowercase letters, digits and <code>_</code> (up to 64); values are plain text or numbers, cut at 1,000 characters; at most 20 fields per filter. Anything else is skipped (logged when <code>WP_DEBUG</code> is on), and a filter that fails never stops the email.</p>
+      <p><strong>For developers:</strong> two filters add your own fields. <code>smaily_connect_transactional_email_fields</code> (<code>$fields</code>, the order, and which email — <code>order_confirmation</code>, <code>shipping_confirmation</code> or <code>follow_up</code>) adds order‑level fields; <code>smaily_connect_transactional_email_product_fields</code> (<code>$fields</code>, the order line, the order) adds per‑product fields whose names start with <code>product_</code> and get the <code>_N</code> ending. A built‑in field and a ticked <a href="#set-transactional">order field</a> can't be overwritten; names are lowercase letters, digits and <code>_</code> (up to 64); values are plain text or numbers, cut at 1,000 characters; at most 20 fields per filter. Anything else is skipped (logged when <code>WP_DEBUG</code> is on), and a filter that fails never stops the email.</p>
       <p>The transactional emails carry <strong>no language field</strong>. On a multilingual store, map a separate workflow per language instead (see <a href="#set-transactional">Transactional emails</a>).</p>
     </div>
     <div data-lang="et">
@@ -1261,6 +1277,16 @@ td code{white-space:nowrap}
           </tbody>
         </table>
       </div>
+      <p>Ainult jaotises <a href="#set-transactional">Tellimuse väljad</a> märgitud väljad — igaüks saadetakse, tühjana, kui tellimusel seda pole:</p>
+      <div class="tw">
+        <table>
+          <thead><tr><th>Märgend</th><th>Väärtus</th></tr></thead>
+          <tbody>
+            <tr><td><code>order_meta_</code> + välja nimi</td><td>Väli, mida mõni plugin tellimusele salvestab. Nimi kirjutatakse väiketähtedega, alguse alakriipsud jäetakse ära ja iga muude märkide kui a–z ja 0–9 jada asendatakse ühe <code>_</code> märgiga: <code>_delivery_time</code> on <code>{{order_meta_delivery_time}}</code>. Seaded näitavad iga välja märgendit. Loend saadetakse selle elementidena, komadega eraldatult.</td></tr>
+            <tr><td><code>order_billing_company</code>, <code>order_shipping_company</code></td><td>Arve saaja ja tarne saaja ettevõtte nimi.</td></tr>
+          </tbody>
+        </table>
+      </div>
       <h3>Olemasoleva ostu kinnituskirja põhja üleviimine</h3>
       <ul>
         <li><strong>Vii väljad vastavusse.</strong> Nimed järgivad WooCommerce'i enda nimesid (<code>billing_city</code>, <code>payment_method</code>…); igal tootel on oma komplekt lõpuga <code>_1</code>…<code>_10</code> ja tellimuse summad algavad <code>order_</code>.</li>
@@ -1268,7 +1294,7 @@ td code{white-space:nowrap}
         <li><strong>Ära lisa valuutamärki.</strong> <code>order_total</code>, <code>product_price_N</code> ja teised vormindatud summad sisaldavad seda juba. Kui tahad summasid ise vormindada, kasuta <code>_raw</code> välju.</li>
         <li>Kui kirjapõhi näitab aadressi, telefoni või tellimuse märkust, lülita sisse <a href="#set-transactional">Kliendi andmed</a>. Tee proovitellimus ja vaata kiri üle, enne kui WooCommerce'i enda kirja välja lülitad.</li>
       </ul>
-      <p><strong>Arendajatele:</strong> kaks filtrit lisavad sinu enda välju. <code>smaily_connect_transactional_email_fields</code> (<code>$fields</code>, tellimus ja millise kirjaga on tegu — <code>order_confirmation</code>, <code>shipping_confirmation</code> või <code>follow_up</code>) lisab tellimuse taseme välju; <code>smaily_connect_transactional_email_product_fields</code> (<code>$fields</code>, tellimuse rida, tellimus) lisab tootepõhiseid välju, mille nimi algab <code>product_</code> ja saab lõpu <code>_N</code>. Sisseehitatud välja üle kirjutada ei saa; nimes on väiketähed, numbrid ja <code>_</code> (kuni 64); väärtus on tekst või arv, mis lõigatakse 1000 märgi juurest; filtri kohta kuni 20 välja. Muu jäetakse vahele (sisselülitatud <code>WP_DEBUG</code> korral logitakse) ja ebaõnnestuv filter ei peata kunagi kirja saatmist.</p>
+      <p><strong>Arendajatele:</strong> kaks filtrit lisavad sinu enda välju. <code>smaily_connect_transactional_email_fields</code> (<code>$fields</code>, tellimus ja millise kirjaga on tegu — <code>order_confirmation</code>, <code>shipping_confirmation</code> või <code>follow_up</code>) lisab tellimuse taseme välju; <code>smaily_connect_transactional_email_product_fields</code> (<code>$fields</code>, tellimuse rida, tellimus) lisab tootepõhiseid välju, mille nimi algab <code>product_</code> ja saab lõpu <code>_N</code>. Sisseehitatud välja ega märgitud <a href="#set-transactional">tellimuse välja</a> üle kirjutada ei saa; nimes on väiketähed, numbrid ja <code>_</code> (kuni 64); väärtus on tekst või arv, mis lõigatakse 1000 märgi juurest; filtri kohta kuni 20 välja. Muu jäetakse vahele (sisselülitatud <code>WP_DEBUG</code> korral logitakse) ja ebaõnnestuv filter ei peata kunagi kirja saatmist.</p>
       <p>Tehingu‑e‑kirjadel <strong>keelevälja pole</strong>. Mitmekeelses poes määra selle asemel iga keele jaoks eraldi töövoog (vt <a href="#set-transactional">Tehingu‑e‑kirjad</a>).</p>
     </div>
   </div>

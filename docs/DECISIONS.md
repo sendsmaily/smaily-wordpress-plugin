@@ -12751,3 +12751,65 @@ workflow) is not retried when the order moves on, e.g. from Processing to
 Completed — as at checkout before.
 **Relationships:** PRO-1504 (transactional emails), PRO-1518 (block
 checkout hook), CON-328 (payment reminder, `created_via` scope), NOC-226.
+
+### CON-501 — The merchant ticks extra order fields for the transactional emails, one by one (Erkki, 2026-12-08)
+
+**Context:** the transactional emails (order confirmation, shipping
+confirmation, follow-up, payment reminder) carry a fixed set of order
+fields; anything else only through the PHP filter
+`smaily_connect_transactional_email_fields` (PRO-3190), which most
+merchants cannot write. The pilot merchant Prike needs the delivery time
+and the tracking code a delivery plugin keeps on the order, and the
+company names.
+**Decision (Erkki, 2026-12-08):** the plugin finds which fields the shop's
+own orders carry and offers each with its own checkbox; nothing is
+switched on in bulk; generic, not built for one shop; each field shows an
+example value and its merge tag. Details (`Smaily\TransactionalOrderFields`):
+- **Sample:** the last 50 orders with `created_via` `checkout` or
+  `store-api`, newest first (date, then id), through `wc_get_orders()` —
+  either order storage. Read only by the admin route
+  `GET /transactional/order-fields` (admin session, nonce,
+  `manage_options`) when the settings card opens, never on a shopper's
+  request and never in the boot payload (the examples are customer data,
+  shown to the admin only; never logged).
+- **Offered:** every order meta key (`get_meta_data()`, which already
+  leaves out WooCommerce's internal keys) with a non-empty value in at
+  least one sampled order, plus the billing and the delivery company name
+  (core props, ids `billing_company` / `shipping_company`). Never offered
+  and never saved: a key whose lowercased name contains a secret, payment
+  or identity word (`SECRET_PATTERN` — deliberately broad: a field hidden by
+  mistake costs one field, one let through could show a secret), the
+  bookkeeping of WooCommerce, WordPress and this plugin (`_wc_`, `_wp_`,
+  `_edit_`, `_smly`, `_smaily`, … and a list of WooCommerce keys), a copy of
+  an order prop the emails already send, and — discovery only — a field
+  whose value in any sampled order is HTML, longer than 500 characters, or
+  neither a scalar nor a list of scalars.
+- **Merge tag:** `order_meta_` + the key lowercased, leading underscores
+  stripped, every run of other characters than `a–z0–9` one `_`, trailing
+  `_` trimmed; at most 64 characters. Company names: `order_billing_company`,
+  `order_shipping_company`. Two keys with one tag: only the more common is
+  offered, and the save keeps the first id of a tag. No built-in tag starts
+  with these prefixes, and a ticked tag is reserved against the PHP filter.
+- **Stored:** option `smly_plus_transactional_order_fields`, the ticked ids
+  (`meta:<key>` or the company ids), saved with the WooCommerce tab, empty
+  by default; a save without the list leaves it as stored.
+- **Sent:** every ticked field in all four emails, escaped and cut at
+  1,000 characters like a filter's extras, a list as its non-empty items
+  joined with `, `, `''` when the order lacks it or holds another shape —
+  the email still goes out. A ticked field the shop stopped using stays
+  ticked and listed (count 0, no example) and sends empty.
+- **List:** ticked first, then by how many sampled orders carry the
+  field, then by name; the 15 most common unticked show at once, the rest
+  behind "Show all (N)" (N = every listed field), and a search box filters
+  by field name. An example over 60 characters ends in "…".
+- **Personal data:** the values ride the transactional queue row's
+  `payload.context` and stored exchange like every built-in merge tag, so
+  the existing eraser (PRO-2383) deletes a sendable row and blanks a sent
+  one — pinned by `SmailyQueuePrivacyTest`.
+- **Not built yet:** the installation report naming each ticked field's
+  merge tag waits for the installation-report contract's next minor
+  version (SUB-253).
+- **Out of scope:** product-line fields, customer profile fields, computed
+  values (sums, formatted dates).
+**Relationships:** PRO-3190 (the filter and Customer details), PRO-2383
+(queue erasure), CON-500 (confirmation after payment), SUB-253.
