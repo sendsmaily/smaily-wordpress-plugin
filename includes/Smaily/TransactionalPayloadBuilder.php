@@ -78,7 +78,9 @@ class TransactionalPayloadBuilder {
 	public const FILTER_FIELDS         = 'smaily_connect_transactional_email_fields';
 	public const FILTER_PRODUCT_FIELDS = 'smaily_connect_transactional_email_product_fields';
 
-	private const EXTRA_KEY_PATTERN  = '/^[a-z][a-z0-9_]{0,63}$/';
+	/** The merge-tag rule: a filter's keys and a ticked order field's tag (TransactionalOrderFields) both meet it. */
+	public const EXTRA_KEY_PATTERN = '/^[a-z][a-z0-9_]{0,63}$/';
+
 	private const EXTRA_MAX_KEYS     = 20;
 	private const EXTRA_VALUE_LENGTH = 1000;
 
