@@ -38,7 +38,8 @@ defined( 'ABSPATH' ) || exit;
  *   - 4xx (non-429) → no retry, throw ApiException with the body's
  *     error_code so the caller can branch on `api_key_revoked` etc.
  *   - Exception: ingest_browse() (the storefront `/relay` forward),
- *     store_uninstall() (Disconnect / uninstall, CON-219) and
+ *     store_uninstall() (Disconnect / uninstall, CON-219; a refused setup
+ *     link, CON-503) and
  *     console_entry() (the "Open Campaign Intelligence" button, CON-228)
  *     make ONE short attempt and never retry or wait (PRO-3620).
  *
@@ -680,7 +681,8 @@ class Client {
 	 * is paused — no recommendations, no writes to Smaily, no engine emails —
 	 * never deleted, and a new setup exchange resumes it. No request body.
 	 *
-	 * Sent from Disconnect and from uninstall while the admin waits, so it is
+	 * Sent from Disconnect, from uninstall and for a setup link the store
+	 * refuses (CON-503) while the admin waits, so it is
 	 * ONE attempt bounded by BROWSE_TIMEOUT_SECONDS (the whole request,
 	 * connect included), no redirect, no retry and no Retry-After wait.
 	 *

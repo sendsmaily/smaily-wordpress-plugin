@@ -2208,6 +2208,12 @@ the store holds (`Credentials::subdomains()`, Mode A languages and the
 transactional account included). The mock answers `smaily_subdomain: null`
 unless a test calls `RecEngineMockServer::set_setup_smaily_subdomain()`, so a
 test that seeds Smaily credentials and connects is never refused by chance.
+**The refused link's connection is released (CON-503, contract v1.37.3 §1):**
+the engine created it before the plugin refuses, so `exchange()` sends §16
+(`Client::store_uninstall()`, single attempt) with the REPLY's key, base URL
+and map before it returns `account_mismatch` — only after the host check, the
+key never stored, a failure swallowed (code + where). No other refusal sends
+anything.
 
 ### "Try Intelligence free" — the Smaily password stays on the server; tests build the endpoint on the mock (CON-175)
 `REST\OnboardingEndpoint` calls contract §21 (`/api/v1/onboarding/status`,

@@ -308,12 +308,58 @@ final class SetupExchangeTest extends TestCase {
 	 */
 	public function test_a_reply_for_another_smaily_account_is_refused(): void {
 		$this->engine_replies( $this->reply( 'otherstore' ) );
+		$this->engine_releases();
 
 		$result = ( new SetupExchange( $this->store_accounts( array( 'mystore' ) ) ) )->exchange( 'tok_abc', self::BASE );
 
 		self::assertSame( ExchangeResult::KIND_ACCOUNT_MISMATCH, $result->kind );
 		self::assertSame( 'otherstore', $result->smaily_subdomain );
 		self::assertSame( '', $result->api_key, 'A refused reply must not carry the API key to the caller.' );
+	}
+
+	/**
+	 * Contract v1.37.3 §1 (CON-503): the exchange has already created the
+	 * refused connection, so the plugin releases it with §16 — once, with
+	 * that connection's own key, on the reply's engine, no redirect.
+	 */
+	public function test_a_reply_for_another_smaily_account_releases_the_new_connection(): void {
+		$this->engine_replies( $this->reply( 'otherstore' ) );
+		$sent = $this->engine_releases();
+
+		( new SetupExchange( $this->store_accounts( array( 'mystore' ) ) ) )->exchange( 'tok_abc', self::BASE );
+
+		self::assertCount( 1, $sent );
+		self::assertSame( self::BASE . '/api/v1/store/uninstall', $sent[0]['url'] );
+		self::assertSame( 'POST', $sent[0]['args']['method'] );
+		self::assertSame( 'Bearer sk_test_1', $sent[0]['args']['headers']['Authorization'] );
+		self::assertArrayNotHasKey( 'body', $sent[0]['args'] );
+		self::assertSame( 0, $sent[0]['args']['redirection'] );
+		self::assertSame( 3, $sent[0]['args']['timeout'] );
+	}
+
+	public function test_a_reply_for_another_smaily_account_is_refused_when_the_release_throws(): void {
+		$this->engine_replies( $this->reply( 'otherstore' ) );
+		Functions\expect( 'wp_remote_request' )->once()->andThrow( new \RuntimeException( 'transport broke' ) );
+
+		$result = ( new SetupExchange( $this->store_accounts( array( 'mystore' ) ) ) )->exchange( 'tok_abc', self::BASE );
+
+		self::assertSame( ExchangeResult::KIND_ACCOUNT_MISMATCH, $result->kind );
+		self::assertSame( 'otherstore', $result->smaily_subdomain );
+	}
+
+	/**
+	 * A reply on another host is refused before the account is compared, so
+	 * the release never calls a host the rule does not allow (PRO-3623).
+	 */
+	public function test_a_reply_on_another_host_for_another_account_calls_nothing_more(): void {
+		$reply                    = $this->reply( 'otherstore' );
+		$reply['engine_base_url'] = 'https://evil.example';
+		$this->engine_replies( $reply );
+		Functions\expect( 'wp_remote_request' )->never();
+
+		$result = ( new SetupExchange( $this->store_accounts( array( 'mystore' ) ) ) )->exchange( 'tok_abc', self::BASE );
+
+		self::assertSame( ExchangeResult::KIND_HOST_NOT_ALLOWED, $result->kind );
 	}
 
 	public function test_a_reply_for_the_stores_own_account_connects_whatever_its_case(): void {
@@ -405,6 +451,28 @@ final class SetupExchangeTest extends TestCase {
 			$reply['smaily_subdomain'] = $smaily_subdomain;
 		}
 		return $reply;
+	}
+
+	/**
+	 * The engine answers the §16 release 200; returns what was sent.
+	 *
+	 * @return \ArrayObject<int, array{url: string, args: array<string, mixed>}>
+	 */
+	private function engine_releases(): \ArrayObject {
+		$sent = new \ArrayObject();
+		Functions\expect( 'wp_remote_request' )
+			->once()
+			->andReturnUsing(
+				static function ( string $url, array $args ) use ( $sent ): array {
+					$sent[] = array(
+						'url'  => $url,
+						'args' => $args,
+					);
+					return array( 'release' );
+				}
+			);
+		Functions\when( 'wp_remote_retrieve_header' )->justReturn( '' );
+		return $sent;
 	}
 
 	/**
