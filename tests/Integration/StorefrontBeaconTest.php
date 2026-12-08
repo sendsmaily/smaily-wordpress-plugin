@@ -109,14 +109,25 @@ final class StorefrontBeaconTest extends TestCase {
 		self::assertFalse( wp_script_is( StorefrontBeacon::HANDLE, 'enqueued' ), 'The browse runtime stays behind its own toggle.' );
 
 		// The printed tags, not the stored data: WordPress 7.2 stores an inline
-		// script's 'before' list without 7.1's leading `false`.
+		// script's 'before' list without 7.1's leading `false`. The tags are
+		// read with the tag processor: WordPress 6.6 writes `src` before `id`,
+		// 7.2 the other way round.
 		ob_start();
 		wp_scripts()->do_item( StorefrontBeacon::HANDLE_LANDING );
-		$printed = (string) ob_get_clean();
-		$at      = strpos( $printed, '<script id="' . StorefrontBeacon::HANDLE_LANDING . '-js"' );
-		self::assertNotFalse( $at, 'The attribution writer\'s script tag is printed.' );
-		$boot = substr( $printed, 0, $at );
-		self::assertStringContainsString( 'window.smailyConnectLanding', $boot, 'The boot blob is printed before the script tag.' );
+		$tags   = new \WP_HTML_Tag_Processor( (string) ob_get_clean() );
+		$boot   = null;
+		$bundle = false;
+		while ( $tags->next_tag( 'SCRIPT' ) ) {
+			if ( str_contains( (string) $tags->get_attribute( 'src' ), 'sc-landing' ) ) {
+				$bundle = true;
+				break;
+			}
+			if ( null === $boot && str_contains( (string) $tags->get_modifiable_text(), 'window.smailyConnectLanding' ) ) {
+				$boot = $tags->get_modifiable_text();
+			}
+		}
+		self::assertTrue( $bundle, 'The attribution writer\'s script tag is printed.' );
+		self::assertIsString( $boot, 'The boot blob is printed before the script tag.' );
 		self::assertStringContainsString( 'smaily_rec_id', $boot, 'The writer needs the cookie names.' );
 		self::assertStringNotContainsString( 'relay', $boot, 'No proxy URL — this bundle sends nothing to the engine.' );
 		self::assertStringContainsString( 'smaily-connect\\/v1\\/land', $boot, 'The store route that sets the cookies (CON-250).' );
