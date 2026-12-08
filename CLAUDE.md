@@ -117,11 +117,20 @@ filtered run can clobber the dev site's engine connection, and
 sg docker -c "bash bin/run-integration-tests.sh --filter <TestName>"
 ```
 
-**The wrapper and the snapshot guard take the FIRST running wp-env**
-(`smly_find_cli_container()`, not mount-aware, no override): with several
-agents' envs up, `bin/run-integration-tests.sh` ran in another agent's
-container (CON-502, 2026-12-08). Then `docker exec` into your own
-`…-cli-1` (check its mount with `docker inspect`) and skip the guard.
+**The wrapper and the snapshot guard run in the wp-env that mounts THIS
+checkout** — the dev `…-cli-1` container whose
+`wp-content/plugins/smaily-connect` mount source is the checkout's root
+(`smly_find_cli_container()` in `bin/lib-smly-snapshot.sh`, which
+`bin/build-i18n.sh` uses too); `WP_ENV_CLI_CONTAINER=<name>` overrides it.
+When none mounts the checkout the wrapper exits 2 and lists the running cli
+containers, and the guard's `snapshot`/`restore` warn and do nothing. The
+wrapper also fails a run whose phpunit exits 0 without running a test
+("No tests executed!" from a filter that matches nothing). The scar (8 Dec
+2026, two parallel workers, CON-502 among them): both took the FIRST
+running wp-env, so a filtered run in one worktree ran — snapshot and
+restore included — in another worktree's container, printed no test
+output and exited 0.
+
 If you must hand-roll a `docker exec`, use `phpunit.integration.xml.dist` —
 the default `phpunit.xml.dist` loads the UNIT bootstrap (no wp-load, no
 WooCommerce) and the test then fails with `undefined function

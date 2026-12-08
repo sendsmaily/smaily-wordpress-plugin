@@ -95,29 +95,34 @@ smly_run_docker() {
   fi
 }
 
-# wp-env names its containers wp-env-<project-hash>-wordpress-1. The hash is
-# derived from the project install path; find it dynamically rather than
-# hard-coding so this works across machines. Prints the DEV cli container
-# name (the tests-cli one is a separate WordPress with its own options);
-# returns 1 when wp-env is not running.
+# Prints the wp-env DEV cli container (not the -tests- one, a separate
+# WordPress with its own options) whose plugin mount is THIS checkout. With
+# a second wp-env running — another worktree's — the first `*-cli-1` found
+# can be another checkout's, and a run there tests and restores the wrong
+# site (8 Dec 2026: a filtered run in one worktree ran in another's
+# container, printed no test output and exited 0). WP_ENV_CLI_CONTAINER names
+# the container explicitly. When none mounts the checkout, says so on stderr,
+# lists the running cli containers and returns 1. bin/build-i18n.sh picks its
+# container with this too.
 smly_find_cli_container() {
-  local candidates candidate
-  candidates=$(smly_run_docker "docker ps --filter name=wp-env- --format {{.Names}}" 2>/dev/null || true)
-  for candidate in $candidates; do
-    # The docker filter only narrows to wp-env, so the list also carries the
-    # mysql/cli sidecars: keep only the WordPress containers (or the name
-    # rewrite below is a no-op and we hand back e.g. …-tests-mysql-1, which
-    # has no php), and skip the tests-wordpress one — wp-env spawns a
-    # separate instance for its own automated tests; we want the dev one.
-    if [[ "$candidate" != *-wordpress-1 || "$candidate" == *-tests-wordpress-1 ]]; then
-      continue
-    fi
-    # We exec into the cli sidecar (which shares the WordPress volume
-    # mount) rather than the wordpress container itself, because the
-    # cli image has wp-cli + composer pre-installed.
-    printf '%s\n' "${candidate/-wordpress-1/-cli-1}"
+  local root candidates candidate dest src
+  if [[ -n "${WP_ENV_CLI_CONTAINER:-}" ]]; then
+    printf '%s\n' "$WP_ENV_CLI_CONTAINER"
     return 0
+  fi
+  root="$(cd "$SMLY_LIB_DIR/.." && pwd -P)"
+  candidates=$(smly_run_docker "docker ps --format '{{.Names}}'" 2>/dev/null | grep -E 'wp-env.*-cli-1$' | grep -v -- '-tests-cli-1$' || true)
+  for candidate in $candidates; do
+    while IFS='|' read -r dest src; do
+      if [[ "$dest" == "$SMLY_PLUGIN_PATH_IN_CONTAINER" && "$src" == "$root" ]]; then
+        printf '%s\n' "$candidate"
+        return 0
+      fi
+    done < <(smly_run_docker "docker inspect '$candidate' --format '{{range .Mounts}}{{.Destination}}|{{.Source}}{{println}}{{end}}'" 2>/dev/null || true)
   done
+  echo "No running wp-env CLI container mounts this checkout ($root) as the plugin." >&2
+  echo "Running wp-env CLI containers: $(printf '%s ' ${candidates:-none})" >&2
+  echo "Start this checkout's env (npx @wordpress/env start) or name the container in WP_ENV_CLI_CONTAINER." >&2
   return 1
 }
 
@@ -475,12 +480,10 @@ if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
 
   if ! SMLY_CLI_CONTAINER=$(smly_find_cli_container); then
     if [[ "$sub" == "restore-only" ]]; then
-      echo "wp-env does not appear to be running. Start it first:" >&2
-      echo "  npx @wordpress/env start" >&2
       exit 2
     fi
     # Guard modes never fail the guarded run.
-    echo "WARNING: wp-env not running — smly_rec_* $sub step skipped." >&2
+    echo "WARNING: no wp-env of this checkout — smly_rec_* $sub step skipped." >&2
     exit 0
   fi
 
