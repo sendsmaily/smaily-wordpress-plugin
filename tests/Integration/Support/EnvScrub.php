@@ -46,6 +46,18 @@ final class EnvScrub {
 				\Smaily\Connect\Constants::OPTION_SCHEMA_VERSION
 			)
 		);
+		// CON-478: the newsletter-form welcome window is a transient per
+		// address (`_transient_smly_form_welcome_*`), which the sweep above
+		// does not match; delete_transient() also drops its cached value.
+		$form_welcome = $wpdb->get_col(
+			$wpdb->prepare(
+				"SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s",
+				$wpdb->esc_like( '_transient_' . \Smaily\Connect\Integrations\WooCommerce\HookHandler::FORM_WELCOME_COOLDOWN_PREFIX ) . '%'
+			)
+		);
+		foreach ( (array) $form_welcome as $name ) {
+			delete_transient( substr( (string) $name, strlen( '_transient_' ) ) );
+		}
 		$legacy_options = array(
 			'smaily_connect_api_credentials',
 			'smaily_connect_subscriber_sync_enabled',

@@ -138,6 +138,35 @@ final class NewsletterSignupTest extends TestCase {
 		self::assertLessThan( $welcome['index'], $contact['index'], 'The language reaches the contact before the welcome starts.' );
 	}
 
+	/**
+	 * One welcome per address per 24 hours through the forms, across
+	 * requests: a sender with many addresses cannot make the store's Smaily
+	 * account mail one victim again and again. Each signup still subscribes.
+	 */
+	public function test_a_second_form_signup_of_one_address_within_a_day_subscribes_but_starts_no_second_welcome(): void {
+		$this->enable_welcome();
+		$form = $this->shortcode_form();
+
+		$this->submit( $form, array( 'email' => self::EMAIL ) );
+		HookHandler::reset_seen(); // A new request.
+		$this->submit( $form, array( 'email' => strtoupper( self::EMAIL ) ) );
+		HookHandler::reset_seen();
+		$this->submit( $form, array( 'email' => 'another-signup@example.test' ) );
+
+		$requests  = $this->flush();
+		$contacts  = array_values( array_filter( $requests, static fn ( array $r ): bool => $r['endpoint'] === 'contact' ) );
+		$welcomed  = array();
+		foreach ( $requests as $request ) {
+			if ( $request['endpoint'] === 'autoresponder' ) {
+				$welcomed[] = strtolower( (string) $request['body']['addresses'][0]['email'] );
+			}
+		}
+
+		self::assertCount( 3, $contacts, 'Every signup subscribes.' );
+		self::assertSame( array( self::EMAIL, 'another-signup@example.test' ), $welcomed );
+		self::assertFalse( get_transient( 'smly_form_welcome_' . self::EMAIL ), 'The address is never a key in clear.' );
+	}
+
 	/** Criterion 4. */
 	public function test_with_the_welcome_off_the_shopper_is_subscribed_and_no_email_is_started(): void {
 		$response = $this->submit( $this->shortcode_form(), array( 'email' => self::EMAIL ) );

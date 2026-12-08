@@ -13054,6 +13054,11 @@ block, shortcode and widget are not covered".
   Elementor Pro action (PRO-3806). The welcome then reaches a contact who
   unsubscribed earlier even when its subscribe row has not gone through yet.
   Every other trigger keeps PRO-1716's `false`.
+- **One form welcome per address per 24 h**, across requests (transient
+  `smly_form_welcome_<wp_hash(lower-cased address)>`, finite TTL, never the
+  address in clear): the route is public, so a sender with many addresses
+  could otherwise make the store's Smaily account mail one person again and
+  again. The subscribe is queued on every valid signup.
 - **The forms lose their workflow choice:** the block's Autoresponder
   dropdown, the widget's select, the Elementor control and the shortcode's
   `autoresponder_id` are gone; a saved value is ignored. The partial still

@@ -82,6 +82,12 @@ class HookHandler {
 	public const SOURCE_MY_ACCOUNT     = 'my_account';
 	public const SOURCE_NEWSLETTER     = 'newsletter_form';
 
+	/** At most one newsletter-form welcome per address in this window (CON-478). */
+	public const FORM_WELCOME_COOLDOWN = 86400;
+
+	/** Transient prefix of that window; the rest of the key is wp_hash() of the address. */
+	public const FORM_WELCOME_COOLDOWN_PREFIX = 'smly_form_welcome_';
+
 	public const OPTION_WELCOME_ENABLED     = 'smly_plus_welcome_enabled';
 	public const OPTION_FIRST_ORDER_ENABLED = 'smly_plus_first_order_enabled';
 
@@ -335,7 +341,14 @@ class HookHandler {
 			return false;
 		}
 
-		if ( $this->welcome_allowed( 0, self::SOURCE_NEWSLETTER ) ) {
+		// One form welcome per address per FORM_WELCOME_COOLDOWN, across
+		// requests: the route is public, so someone with many addresses could
+		// otherwise make the store's Smaily account mail one person again and
+		// again. Keyed on a keyed hash, never the address; a finite TTL keeps
+		// the transient out of autoload. The subscribe above is never held.
+		$cooldown = self::FORM_WELCOME_COOLDOWN_PREFIX . wp_hash( strtolower( trim( $email ) ) );
+		if ( get_transient( $cooldown ) === false && $this->welcome_allowed( 0, self::SOURCE_NEWSLETTER ) ) {
+			set_transient( $cooldown, 1, self::FORM_WELCOME_COOLDOWN );
 			$welcome                 = $contact;
 			$welcome['fields']       = array_merge( $fields, EmailParameters::automation( 'welcome' ) );
 			$welcome['force_opt_in'] = true;
