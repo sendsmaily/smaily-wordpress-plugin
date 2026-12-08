@@ -116,9 +116,33 @@ final class InvitationBannersTest extends TestCase {
 		self::assertStringContainsString( 'Log in to Smaily: gear icon', $html );
 		self::assertStringContainsString( 'key=' . NotificationManager::INVITE_KEY, $html, 'The banner closes through the invitation\'s own dismissal.' );
 		self::assertStringNotContainsString( 'notice-info', $html, 'No one-line notice beside the banner.' );
-		self::assertStringContainsString( '<path fill="currentColor" d="M24.2563 0H4.8576', $html, 'The logo passes wp_kses() whole.' );
-		self::assertStringContainsString( '<circle cx="17" cy="19" r="1.5"', $html, 'The panel icons pass wp_kses() whole.' );
-		self::assertStringContainsString( 'stroke-linejoin="round" focusable="false">', $html );
+		// Read the tags, not the markup: WordPress 7.2's wp_kses() writes the
+		// attributes sorted and lower-cased (`viewbox`), 7.1's as given.
+		self::assertTrue( $this->has_tag( $html, 'SVG', array( 'viewBox' => '0 0 30 29', 'focusable' => 'false' ) ), 'The logo passes wp_kses() whole.' );
+		self::assertTrue( $this->has_tag( $html, 'PATH', array( 'fill' => 'currentColor' ), 'M24.2563 0H4.8576' ), 'The logo passes wp_kses() whole.' );
+		self::assertTrue( $this->has_tag( $html, 'CIRCLE', array( 'cx' => '17', 'cy' => '19', 'r' => '1.5' ) ), 'The panel icons pass wp_kses() whole.' );
+		self::assertTrue( $this->has_tag( $html, 'SVG', array( 'stroke-linejoin' => 'round', 'focusable' => 'false' ) ), 'The panel icons keep their attributes.' );
+	}
+
+	/**
+	 * Whether $html holds a $tag carrying every attribute of $attributes, and,
+	 * when $d_prefix is given, a `d` starting with it.
+	 *
+	 * @param array<string, string> $attributes
+	 */
+	private function has_tag( string $html, string $tag, array $attributes, string $d_prefix = '' ): bool {
+		$tags = new \WP_HTML_Tag_Processor( $html );
+		while ( $tags->next_tag( $tag ) ) {
+			foreach ( $attributes as $name => $value ) {
+				if ( $tags->get_attribute( $name ) !== $value ) {
+					continue 2;
+				}
+			}
+			if ( '' === $d_prefix || str_starts_with( (string) $tags->get_attribute( 'd' ), $d_prefix ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	public function test_other_admin_screens_keep_the_one_line_notice(): void {

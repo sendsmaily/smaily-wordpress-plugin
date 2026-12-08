@@ -16,7 +16,7 @@ kept in one place so they can't drift.
 
 Install it from wordpress.org like any other plugin: `Plugins → Add New Plugin`,
 search for **Smaily Connect**, `Install Now`, `Activate`. The slug is
-`smaily-connect` and the current release is **3.27.0**. WP-CLI:
+`smaily-connect` and the current release is **3.28.0**. WP-CLI:
 `wp plugin install smaily-connect --activate`.
 
 The release ZIP attached to each tag in
@@ -28,7 +28,7 @@ file. Then continue with the setup walkthrough in the merchant guide below.
 
 | Component | Minimum | Tested up to |
 |-----------|---------|--------------|
-| WordPress | 6.6 | 7.1 |
+| WordPress | 6.6 | 7.2 |
 | WooCommerce | 6.9 | 10.7 |
 | PHP | 8.0 | 8.3 |
 | HTTPS | required (Smaily + recommendations APIs are HTTPS-only) | — |

@@ -356,7 +356,7 @@ class CartPayloadBuilder {
 			return $price;
 		}
 
-		$percent = (float) apply_filters( 'advanced_woo_discount_rules_get_product_discount_percentage', 0, $product );
+		$percent = (float) apply_filters( 'advanced_woo_discount_rules_get_product_discount_percentage', 0, $product ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Another plugin's filter (Discount Rules for WooCommerce); its name must stay as that plugin defines it.
 
 		return $percent > 0 ? round( $price * ( 1 - $percent / 100 ), wc_get_price_decimals() ) : $price;
 	}
