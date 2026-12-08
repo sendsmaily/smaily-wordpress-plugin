@@ -1314,6 +1314,21 @@ label. If an image update breaks a job and the fix is not quick, pin that
 job to `ubuntu-24.04` (still supported) and file the break as its own issue;
 moving to a newer image is a deliberate change with its own green run.
 
+**WP-CLI 3 keeps PHP's 128M memory limit — `.wp-env.json` sets
+`WP_MEMORY_LIMIT` 256M (2026-12-08).** wp-env builds its cli containers
+`FROM wordpress:cli-php<version>`, unpinned; the image rebuilt on 2026-12-08
+ships WP-CLI 3.0.1, which no longer forces `memory_limit=-1` (wp-cli#6207).
+The two newest legs then died at the first `wp wc hpos status` with "Allowed
+memory size of 134217728 bytes exhausted": under WP-CLI that command peaks at
+~121 MB with WP 7.1 + WooCommerce 10.7 alone, ~126 MB with this plugin's dev
+vendor tree (the plugin adds ~5 MB; a front-page render is ~77 → ~81 MB, far
+from the limit). WordPress raises `memory_limit` to `WP_MEMORY_LIMIT` while it
+loads, in every PHP process of the env, so the one config line covers every
+`wp` command in CI and on the dev site; the suite itself already runs with
+`php -d memory_limit=512M`. The oldest leg's `cli-php8.0` image still carries
+WP-CLI 2.x. A local env picks up the newer image only after `wp-env start
+--update`.
+
 ### Browse beacon ships as `sc-runtime.js` + `/relay` — NOT "beacon" (ad-block lists)
 The storefront beacon's two browser-visible names are deliberately neutral: the
 script is `dist/public/js/sc-runtime.js` (vite entry key `public/js/sc-runtime`,
