@@ -6,10 +6,9 @@ import * as api from '../api/backfill';
 import { useBackfillProgress } from './useBackfillProgress';
 
 /**
- * Polling tests run on REAL timers with short intervals — fake timers
- * + React act() + Promise microtasks interleave in ways that make the
- * assertion sequence brittle. 50 ms is short enough to keep the suite
- * fast, real enough that we don't fight the scheduler.
+ * A test that asserts on a state between two polls steps the polls with
+ * fake timers (CON-71); waitFor on real timers can miss a state that lasts
+ * one interval.
  */
 describe('useBackfillProgress', () => {
   beforeEach(() => {
@@ -94,17 +93,24 @@ describe('useBackfillProgress', () => {
     expect(result.current.progress.status).toBe('cancelled');
   });
 
+  /**
+   * CON-71: on real timers this raced the 50 ms poll — the running answer was
+   * on screen for one interval only, and waitFor, checking on its own 50 ms
+   * interval, could miss it. Fake timers step the polls one at a time, and the
+   * status mock answers by the server's state, not call order, because
+   * <StrictMode> reads the stored run twice on mount.
+   */
   it('polls /status while running and stops after a completed response', async () => {
-    vi.spyOn(api, 'startBackfill').mockResolvedValue({
-      job_id: 42,
-      status: 'running',
-      total: 100,
-    });
-    const statusSpy = vi
-      .spyOn(api, 'getBackfillStatus')
-      // First call is the on-mount snapshot fetch — reports nothing in
-      // flight so start() drives the running → completed sequence below.
-      .mockResolvedValueOnce({
+    vi.useFakeTimers();
+    try {
+      vi.spyOn(api, 'startBackfill').mockResolvedValue({
+        job_id: 42,
+        status: 'running',
+        total: 100,
+      });
+      // On mount nothing is in flight, so start() drives the running →
+      // completed sequence below.
+      let server: api.BackfillStatusResponse = {
         status: 'idle',
         processed: 0,
         synced: 0,
@@ -117,8 +123,21 @@ describe('useBackfillProgress', () => {
         started_at: null,
         completed_at: null,
         audience_estimate: null,
-      })
-      .mockResolvedValueOnce({
+      };
+      const statusSpy = vi.spyOn(api, 'getBackfillStatus').mockImplementation(async () => server);
+
+      const { result } = renderHook(() => useBackfillProgress({ intervalMs: 50 }), { wrapper: StrictMode });
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      await act(async () => {
+        await result.current.start();
+      });
+      expect(result.current.progress.status).toBe('running');
+      const mountReads = statusSpy.mock.calls.length;
+
+      server = {
         status: 'running',
         processed: 50,
         synced: 50,
@@ -131,8 +150,14 @@ describe('useBackfillProgress', () => {
         started_at: '2026-05-21 09:00:00',
         completed_at: null,
         audience_estimate: null,
-      })
-      .mockResolvedValueOnce({
+      };
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(50);
+      });
+      expect(result.current.progress.status).toBe('running');
+      expect(result.current.progress.processed).toBe(50);
+
+      server = {
         status: 'completed',
         processed: 100,
         synced: 100,
@@ -145,29 +170,21 @@ describe('useBackfillProgress', () => {
         started_at: '2026-05-21 09:00:00',
         completed_at: '2026-05-21 09:01:30',
         audience_estimate: null,
+      };
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(50);
       });
+      expect(result.current.progress.status).toBe('completed');
+      expect(result.current.progress.processed).toBe(100);
 
-    const { result } = renderHook(() => useBackfillProgress({ intervalMs: 50 }));
-
-    await act(async () => {
-      await result.current.start();
-    });
-
-    await waitFor(
-      () => {
-        expect(result.current.progress.processed).toBe(50);
-      },
-      { timeout: 1000 },
-    );
-
-    await waitFor(
-      () => {
-        expect(result.current.progress.status).toBe('completed');
-      },
-      { timeout: 1000 },
-    );
-
-    expect(statusSpy).toHaveBeenCalled();
+      // No poll after the completed answer.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(500);
+      });
+      expect(statusSpy).toHaveBeenCalledTimes(mountReads + 2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('records a poll-loop error without crashing the hook', async () => {
