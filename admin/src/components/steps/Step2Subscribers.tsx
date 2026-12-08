@@ -440,7 +440,7 @@ const CONTACT_SYNC_MODES: ReadonlyArray<{ value: ContactSyncMode; label: string;
     value: 'consent',
     label: __( 'Subscribers only (consent)', 'smaily-connect' ),
     description: __(
-      'Only contacts who have subscribed to marketing emails are sent to Smaily. Unsubscribed contacts are synced back daily.',
+      'Only contacts who have subscribed to marketing emails are sent to Smaily. Unsubscribed contacts are synced back every 15 minutes.',
       'smaily-connect',
     ),
   },

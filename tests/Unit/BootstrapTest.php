@@ -19,6 +19,7 @@ use Smaily\Connect\Settings\CredentialSet;
 use Smaily\Connect\Settings\Credentials;
 use Smaily\Connect\Smaily\AutomationRouter;
 use Smaily\Connect\Smaily\Client;
+use Smaily\Connect\Smaily\ContactReconciler;
 use Smaily\Connect\Smaily\EventQueue;
 use Smaily\Connect\Smaily\RecEngine\Backfill\ImportsOnConnect;
 
@@ -104,23 +105,101 @@ final class BootstrapTest extends TestCase {
 	public function test_contact_sync_tick_no_longer_bridges_the_legacy_mass_send(): void {
 		// F3-48.3 regression lock: the daily tick must NOT fire the legacy
 		// Cron::smaily_sync_subscribers mass-send (the site-locale language
-		// clobber, F3-47). With no credentials it is a safe no-op — reconcile
-		// swallows the missing-connection error and the refresh schedule guards
-		// on as_schedule_single_action being absent in the unit context.
+		// clobber, F3-47). The refresh schedule guards on
+		// as_schedule_single_action being absent in the unit context.
 		Actions\expectDone( 'smaily_connect_cron_sync_subscribers' )->never();
 		Functions\when( 'get_option' )->justReturn( true );
 
+		// CON-511: the unsubscribe sync-back left the daily tick for its own
+		// 15-minute action, so the tick builds no Smaily client to read it.
 		$creds = $this->createMock( Credentials::class );
-		// Reconcile builds the Smaily client, so the credentials are read —
-		// this is the seam that tells "the tick ran" from "the tick skipped".
-		$creds->expects( self::atLeastOnce() )->method( 'get' )->willReturn( null );
+		$creds->expects( self::never() )->method( 'get' );
 
 		$bs = Bootstrap::instance();
 		$bs->set_credentials( $creds );
 
 		$bs->on_contact_sync_tick();
 
-		// Reached here without throwing on the unconfigured connection.
+		$this->addToAssertionCount( 1 );
+	}
+
+	/**
+	 * CON-511: the unsubscribe sync-back runs on its own action, every 15
+	 * minutes — only once setup is finished, contact sync is on and the
+	 * mode is "Subscribers only". Reading Smaily needs a client, so a
+	 * credentials read tells a run from a skip.
+	 *
+	 * @dataProvider contact_reconcile_gates
+	 *
+	 * @param array<string, mixed> $options
+	 */
+	public function test_the_contact_reconcile_reads_smaily_only_behind_its_gates( array $options, bool $reads ): void {
+		Functions\when( 'get_option' )->alias(
+			static function ( string $key, $default = null ) use ( $options ) {
+				return array_key_exists( $key, $options ) ? $options[ $key ] : $default;
+			}
+		);
+		Functions\when( 'as_get_scheduled_actions' )->justReturn( array( 11 ) );
+
+		$creds = $this->createMock( Credentials::class );
+		$creds->expects( $reads ? self::atLeastOnce() : self::never() )->method( 'get' )->willReturn( null );
+
+		$bs = Bootstrap::instance();
+		$bs->set_credentials( $creds );
+
+		// A missing connection is swallowed per account.
+		$bs->on_contact_reconcile();
+
+		$this->addToAssertionCount( 1 );
+	}
+
+	/**
+	 * @return array<string, array{0: array<string, mixed>, 1: bool}>
+	 */
+	public function contact_reconcile_gates(): array {
+		$open = array(
+			'smly_plus_setup_completed'              => true,
+			'smaily_connect_subscriber_sync_enabled' => '1',
+			'smly_plus_contact_sync_mode'            => 'consent',
+		);
+
+		return array(
+			'every gate open'           => array( $open, true ),
+			'setup not finished'        => array( array( 'smly_plus_setup_completed' => false ) + $open, false ),
+			'contact sync switched off' => array( array( 'smaily_connect_subscriber_sync_enabled' => '' ) + $open, false ),
+			'all customers mode'        => array( array( 'smly_plus_contact_sync_mode' => 'legitimate_interest' ) + $open, false ),
+			'checkout opt-in mode'      => array( array( 'smly_plus_contact_sync_mode' => 'checkout_optin' ) + $open, false ),
+		);
+	}
+
+	public function test_a_contact_reconcile_skips_while_another_one_runs(): void {
+		Functions\when( 'get_option' )->alias(
+			static function ( string $key, $default = null ) {
+				return $key === 'smly_plus_setup_completed' ? true : $default;
+			}
+		);
+		// This run and an earlier one still in progress.
+		Functions\expect( 'as_get_scheduled_actions' )
+			->once()
+			->with(
+				array(
+					'hook'     => ContactReconciler::HOOK,
+					'group'    => ContactReconciler::AS_GROUP,
+					'status'   => 'in-progress',
+					'per_page' => 2,
+				),
+				'ids'
+			)
+			->andReturn( array( 11, 12 ) );
+
+		$creds = $this->createMock( Credentials::class );
+		$creds->expects( self::never() )->method( 'get' );
+
+		$bs = Bootstrap::instance();
+		$bs->set_credentials( $creds );
+
+		$bs->on_contact_reconcile();
+
 		$this->addToAssertionCount( 1 );
 	}
 
@@ -175,8 +254,8 @@ final class BootstrapTest extends TestCase {
 		);
 		Functions\when( 'wp_timezone' )->justReturn( new \DateTimeZone( 'UTC' ) );
 		// Every recurring job is checked, and the missing ones re-armed.
-		Functions\expect( 'as_has_scheduled_action' )->times( 13 )->andReturn( false );
-		Functions\expect( 'as_schedule_recurring_action' )->times( 13 );
+		Functions\expect( 'as_has_scheduled_action' )->times( 14 )->andReturn( false );
+		Functions\expect( 'as_schedule_recurring_action' )->times( 14 );
 		// CON-247: the one-time import start after an update is still to
 		// decide (its marker is unset), so its check is armed once.
 		Functions\expect( 'as_next_scheduled_action' )

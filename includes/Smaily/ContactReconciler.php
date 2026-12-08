@@ -34,13 +34,25 @@ use Smaily\Connect\Settings\Credentials;
  * Only runs in consent mode (`ContactSyncMode::reconciles()`); legitimate
  * interest doesn't filter by consent and checkout-only has no accounts.
  *
+ * Runs every 15 minutes on its own recurring action (HOOK, CON-511), as
+ * in the other Smaily connectors — no longer inside the daily contact
+ * tick, so an unsubscribe made in Smaily reaches the store within 15
+ * minutes.
+ *
  * One instance reads one Smaily account's action log. In the
- * account-per-language mode the daily tick runs one per account
+ * account-per-language mode each run reads every account
  * (`ContactAccount::distinct_accounts()`, CON-471), each with its own
  * cursor: the main account's stays in OPTION_CURSOR, a language account's
  * in OPTION_ACCOUNT_CURSORS under its account key.
  */
 final class ContactReconciler {
+
+	/** The sync-back's own recurring Action Scheduler action (CON-511). */
+	public const HOOK = 'smly_plus_contact_reconcile';
+
+	public const AS_GROUP = 'smaily-connect-contact-reconcile';
+
+	public const INTERVAL_SECONDS = 15 * MINUTE_IN_SECONDS;
 
 	/** Durable action-log cursor (max processed seq_id). */
 	public const OPTION_CURSOR = 'smly_plus_contact_reconcile_seq';

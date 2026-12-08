@@ -701,11 +701,11 @@ td code{white-space:nowrap}
     <h2><span data-lang="en">Contacts</span><span data-lang="et">Kontaktid</span></h2>
     <div data-lang="en">
       <p>Controls who is copied to your Smaily contact list and which fields are sent.</p>
-      <p><strong>Sync contacts to Smaily</strong> is the master switch. When off, customers are no longer copied to Smaily; existing contacts and Smaily automations are unaffected.</p>
+      <p><strong>Sync contacts to Smaily</strong> is the master switch. When off, customers are no longer copied to Smaily, and unsubscribes made in Smaily are no longer read into your store; existing contacts and Smaily automations are unaffected.</p>
       <h3>Who is synced (consent presets)</h3>
       <p>Choose by your lawful basis for marketing email. The default is the consent‑safe option.</p>
       <ul>
-        <li><strong>Subscribers only (consent)</strong> <em>(default)</em> — only customers who opted in to email marketing are sent: a registered customer who subscribed, and a guest who ticks the newsletter box at checkout. A guest who doesn't tick it is never sent.</li>
+        <li><strong>Subscribers only (consent)</strong> <em>(default)</em> — only customers who opted in to email marketing are sent: a registered customer who subscribed, and a guest who ticks the newsletter box at checkout. A guest who doesn't tick it is never sent. A customer who unsubscribes in Smaily, or subscribes there again, is recorded the same way in your store within 15 minutes.</li>
         <li><strong>All customers (legitimate interest)</strong> — every registered customer is sent regardless of marketing consent, and so is a guest who ticks the newsletter box at checkout. Turn on <strong>Also sync guest buyers who did not tick the newsletter box</strong> to send every other guest buyer too. Requires a lawful basis. This is the EU soft opt‑in: a customer new to Smaily becomes a subscriber, and one who has unsubscribed stays unsubscribed. The newsletter box at checkout is the exception: a shopper who ticks it becomes a subscriber, also one who unsubscribed earlier. Email these customers only about products similar to what they bought, and give them a clear way to refuse marketing when they buy. The legal basis is your responsibility.</li>
         <li><strong>Checkout opt‑in only</strong> — only shoppers who tick the newsletter box at checkout are sent (guests included).</li>
       </ul>
@@ -717,11 +717,11 @@ td code{white-space:nowrap}
     </div>
     <div data-lang="et">
       <p>Määrab, kes kopeeritakse su Smaily kontaktinimekirja ja millised väljad saadetakse.</p>
-      <p><strong>Sync contacts to Smaily</strong> on pealüliti. Väljas olles kliente enam Smailysse ei kopeerita; olemasolevaid kontakte ja Smaily automaatikaid see ei mõjuta.</p>
+      <p><strong>Sync contacts to Smaily</strong> on pealüliti. Väljas olles kliente enam Smailysse ei kopeerita ega loeta Smailys tehtud loobumisi poodi; olemasolevaid kontakte ja Smaily automaatikaid see ei mõjuta.</p>
       <h3>Keda sünkroonitakse (nõusoleku‑eelseaded)</h3>
       <p>Vali oma turunduse‑e‑kirja seadusliku aluse järgi. Vaikeväärtus on nõusoleku‑ohutu variant.</p>
       <ul>
-        <li><strong>Subscribers only (consent)</strong> <em>(vaikimisi)</em> — saadetakse ainult kliendid, kes on turundusele nõusoleku andnud: registreeritud klient, kes on liitunud, ja külaline, kes märgib kassas uudiskirja linnukese. Külalist, kes linnukest ei märgi, ei saadeta kunagi.</li>
+        <li><strong>Subscribers only (consent)</strong> <em>(vaikimisi)</em> — saadetakse ainult kliendid, kes on turundusele nõusoleku andnud: registreeritud klient, kes on liitunud, ja külaline, kes märgib kassas uudiskirja linnukese. Külalist, kes linnukest ei märgi, ei saadeta kunagi. Kui klient loobub Smailys või liitub seal uuesti, märgitakse see 15 minuti jooksul samamoodi ka su poes.</li>
         <li><strong>All customers (legitimate interest)</strong> — iga registreeritud klient saadetakse turundusnõusolekust sõltumata, samuti külaline, kes märgib kassas uudiskirja linnukese. Lülita sisse <strong>Sünkroniseeri ka need külalisostjad, kes ei märkinud kassas uudiskirja linnukest</strong>, et saata ka kõik teised külalisostjad. Nõuab seaduslikku alust. See on ELi pehme nõusolek (soft opt‑in): Smaily jaoks uus klient saab tellijaks ja tellimusest loobunud klient jääb loobunuks. Erand on kassa uudiskirja linnuke: ostja, kes selle märgib, saab tellijaks ka siis, kui ta on varem tellimusest loobunud. Saada neile klientidele turunduskirju ainult ostetuga sarnaste toodete kohta ja anna neile ostu tegemisel selge võimalus turundusest keelduda. Õigusliku aluse eest vastutad sina.</li>
         <li><strong>Checkout opt‑in only</strong> — saadetakse ainult need, kes märgivad kassas uudiskirja linnukese (sh külalised).</li>
       </ul>
@@ -1951,7 +1951,7 @@ td code{white-space:nowrap}
       <p>Smaily Connect works at two speeds:</p>
       <ul>
         <li><strong>Near‑real‑time</strong> — when a customer or order changes, WooCommerce fires a hook and the plugin queues the change straight away. A live edit (e.g. a product price) typically reaches its destination within about a minute.</li>
-        <li><strong>Every 15 minutes (background)</strong> — an <strong>Action Scheduler</strong> job retries anything still queued, processes abandoned carts, and mirrors state back where needed.</li>
+        <li><strong>Every 15 minutes (background)</strong> — an <strong>Action Scheduler</strong> job retries anything still queued, processes abandoned carts, and reads the unsubscribes made in Smaily into your store.</li>
       </ul>
       <p>One‑time imports run when you press <strong>Start import</strong> (Contacts) or <strong>Import now</strong> (Campaign Intelligence) and then continue in the background. The Campaign Intelligence imports — products, then customers, then orders — also start on their own, one after another, when you connect Campaign Intelligence. A Campaign Intelligence import sends in runs of up to 40 seconds, at most five requests a second, with half a minute between runs; when the engine asks it to slow down, the next run waits as long as the engine asks. New orders and other changes keep going out while an import runs.</p>
     </div>
@@ -1959,7 +1959,7 @@ td code{white-space:nowrap}
       <p>Smaily Connect töötab kahel kiirusel:</p>
       <ul>
         <li><strong>Peaaegu reaalajas</strong> — kui klient või tellimus muutub, käivitab WooCommerce hooki ja plugin paneb muudatuse kohe järjekorda. Reaalne muudatus (nt toote hind) jõuab sihtkohta tavaliselt umbes minutiga.</li>
-        <li><strong>Iga 15 minuti järel (taust)</strong> — <strong>Action Scheduleri</strong> töö kordab kõike, mis veel järjekorras, töötleb hüljatud korve ja peegeldab seisu vajadusel tagasi.</li>
+        <li><strong>Iga 15 minuti järel (taust)</strong> — <strong>Action Scheduleri</strong> töö kordab kõike, mis veel järjekorras, töötleb hüljatud korve ja loeb Smailys tehtud loobumised su poodi.</li>
       </ul>
       <p>Ühekordsed impordid käivituvad, kui vajutad <strong>Alusta importi</strong> (kontaktid) või <strong>Impordi kohe</strong> (Campaign Intelligence), ja jätkavad seejärel taustal. Campaign Intelligence'i impordid — tooted, siis kliendid ja siis tellimused — käivituvad ka iseenesest, üksteise järel, kui ühendad Campaign Intelligence'i. Campaign Intelligence'i import saadab andmeid kuni 40 sekundi pikkuste käikudena, kõige rohkem viis päringut sekundis, ja käikude vahel on pool minutit; kui mootor palub aeglasemalt saata, ootab järgmine käik nii kaua, kui mootor palub. Uued tellimused ja muud muudatused lähevad impordi ajal edasi.</p>
     </div>

@@ -2776,8 +2776,8 @@ msgid "Done — %1$d contacts synced (%2$d contacts checked)."
 msgstr "Valmis — %1$d kontakti imporditud (%2$d kontakti kontrollitud)."
 
 #: admin/src/components/steps/Step2Subscribers.tsx:315
-msgid "Only contacts who have subscribed to marketing emails are sent to Smaily. Unsubscribed contacts are synced back daily."
-msgstr "Smailysse edastatakse ainult kontaktid, kes on andnud nõusoleku turunduskirjade saamiseks. Smailys lahkunud kontaktid sünkroniseeritakse iga päev tagasi e-poe kontaktibaasi."
+msgid "Only contacts who have subscribed to marketing emails are sent to Smaily. Unsubscribed contacts are synced back every 15 minutes."
+msgstr "Smailysse edastatakse ainult kontaktid, kes on andnud nõusoleku turunduskirjade saamiseks. Smailys lahkunud kontaktid sünkroniseeritakse iga 15 minuti järel tagasi e-poe kontaktibaasi."
 
 #: admin/src/components/steps/Step2Subscribers.tsx:331
 msgid "Only customers (guests included) who subscribe to marketing emails during the checkout are synced to Smaily."

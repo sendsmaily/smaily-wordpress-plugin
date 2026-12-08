@@ -243,6 +243,8 @@ final class Bootstrap {
 		// abandonment sweeper — the legacy status/email double pass is
 		// retired (PRO-1195). The cart flusher drains on its own hook below.
 		add_action( 'smly_plus_contact_sync', array( $this, 'on_contact_sync_tick' ) );
+		// The unsubscribe sync-back from Smaily, every 15 minutes (CON-511).
+		add_action( ContactReconciler::HOOK, array( $this, 'on_contact_reconcile' ) );
 		add_action( 'smly_plus_abandoned_cart', array( $this, 'on_abandoned_cart_tick' ) );
 		add_action( CartFlusher::FLUSH_HOOK, array( $this, 'on_flush_cart_queue' ) );
 
@@ -645,13 +647,13 @@ final class Bootstrap {
 	 * ~contacts to `en` daily (F3-47). The legacy callback is left registered but
 	 * orphaned (dead, harmless; removed at the upstream merge).
 	 *
-	 * Instead the daily tick now: (1) mirrors Smaily marketing-consent back into
-	 * WP `user_newsletter` (consent mode only — ContactReconciler self-gates),
-	 * and (2) drives a mode-aware, resolver-correct contact refresh (the
-	 * audience-filtered BackfillJob from F3-48.1/.2). The abandoned-cart bridge
-	 * (on_abandoned_cart_tick) is unaffected.
+	 * Instead the daily tick drives a mode-aware, resolver-correct contact
+	 * refresh (the audience-filtered BackfillJob from F3-48.1/.2). The
+	 * Smaily -> WP marketing-consent mirror left this tick for its own
+	 * 15-minute action (on_contact_reconcile, CON-511). The abandoned-cart
+	 * bridge (on_abandoned_cart_tick) is unaffected.
 	 *
-	 * PRO-2287: both steps wait for the setup wizard, the same gate the live
+	 * PRO-2287: the refresh waits for the setup wizard, the same gate the live
 	 * checkout/registration sync uses (HookHandler::gate_closed). On a store
 	 * upgraded from 2.0.0 the legacy credentials carry over, so before the
 	 * wizard is confirmed this tick would otherwise call Smaily on a store the
@@ -665,20 +667,31 @@ final class Bootstrap {
 			return;
 		}
 
-		$this->run_contact_reconcile();
 		$this->maybe_start_contact_refresh();
 	}
 
 	/**
-	 * Pull the Smaily action-log deltas and mirror opt-in/opt-out into WP
-	 * (consent mode only), from every account contact sync keeps contacts in
-	 * — in the account-per-language mode each language's account too
-	 * (CON-471). Swallows API/credential errors per account so neither the
-	 * tick nor the other accounts fail — a missing connection just means
-	 * "nothing to reconcile yet".
+	 * AS callback for ContactReconciler::HOOK, every 15 minutes (CON-511):
+	 * pull the Smaily action-log deltas and mirror opt-in/opt-out into WP,
+	 * from every account contact sync keeps contacts in — in the
+	 * account-per-language mode each language's account too (CON-471).
+	 * Reads nothing before setup is finished, while contact sync is
+	 * switched off, outside the "Subscribers only" mode, or while another
+	 * run of it is still in progress. Swallows API/credential errors per
+	 * account so neither the run nor the other accounts fail — a missing
+	 * connection just means "nothing to reconcile yet"; a failed account
+	 * keeps its cursor and is read again on the next run.
 	 */
-	private function run_contact_reconcile(): void {
+	public function on_contact_reconcile(): void {
+		if ( ! SetupState::completed() || ! ContactSyncMode::sync_enabled() ) {
+			return;
+		}
+
 		$mode = new ContactSyncMode();
+		if ( ! $mode->reconciles() || $this->contact_reconcile_overlaps() ) {
+			return;
+		}
+
 		foreach ( ( new ContactAccount() )->distinct_accounts() as $account_key ) {
 			try {
 				$changed = ( new ContactReconciler( $this->smaily_client( $account_key ), $mode, $account_key ) )->reconcile();
@@ -695,6 +708,36 @@ final class Bootstrap {
 				);
 			}
 		}
+	}
+
+	/**
+	 * True while an earlier run of the sync-back is still in progress beside
+	 * this one (a second recurring copy, or a manual run from the Action
+	 * Scheduler screen): two runs reading from the same cursor could apply
+	 * an older opt-in after a newer opt-out. Action Scheduler sets the
+	 * running action to `in-progress`, so this run is one of them.
+	 */
+	private function contact_reconcile_overlaps(): bool {
+		if ( ! function_exists( 'as_get_scheduled_actions' ) ) {
+			return false;
+		}
+
+		$running = as_get_scheduled_actions(
+			array(
+				'hook'     => ContactReconciler::HOOK,
+				'group'    => ContactReconciler::AS_GROUP,
+				'status'   => 'in-progress', // ActionScheduler_Store::STATUS_RUNNING.
+				'per_page' => 2,
+			),
+			'ids'
+		);
+
+		if ( is_array( $running ) && count( $running ) > 1 ) {
+			\Smaily\Connect\Support\DebugLog::write( '[smaily-connect contact.reconcile] skipped: an earlier run is still in progress' );
+			return true;
+		}
+
+		return false;
 	}
 
 	/**
@@ -1007,6 +1050,14 @@ final class Bootstrap {
 		// (transient failure) retries without a fresh order event.
 		if ( ! as_has_scheduled_action( TransactionalFlusher::FLUSH_HOOK, array(), TransactionalFlusher::AS_GROUP ) ) {
 			as_schedule_recurring_action( time(), 60, TransactionalFlusher::FLUSH_HOOK, array(), TransactionalFlusher::AS_GROUP );
+		}
+
+		// The unsubscribe sync-back from Smaily (CON-511) — every 15 minutes,
+		// as in the other Smaily connectors. A store that updates gets it on
+		// the next `init`: the update runs Activation, which drops the
+		// verified marker.
+		if ( ! as_has_scheduled_action( ContactReconciler::HOOK, array(), ContactReconciler::AS_GROUP ) ) {
+			as_schedule_recurring_action( time(), ContactReconciler::INTERVAL_SECONDS, ContactReconciler::HOOK, array(), ContactReconciler::AS_GROUP );
 		}
 
 		// Abandonment sweep (PRO-1195) — the 15-min cadence Activation seeds;

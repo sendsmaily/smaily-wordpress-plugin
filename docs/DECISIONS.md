@@ -13549,11 +13549,12 @@ the shopper asked, so the welcome goes.
 Account tick would still get no welcome) — rejected, the rule says "not the
 contact sync setting", and the mode is part of it; Magento's welcome-only
 request — not chosen, it leaves an unsubscribed contact unsubscribed.
-**For review:** Erkki approved the direction (the form path's write when
-contact sync is off). Two choices were made in the change and wait for his
-review on the PR: `force_opt_in` true also where contact sync is on, and the
-mode counted as part of "the setting" (the checkout-only registration and My
-Account ticks).
+**Erkki's decisions (2026-12-09):** besides the direction (the form path's
+write where contact sync does not send the contact), Erkki confirmed two
+choices made in the change: (1) `force_opt_in` true on every tick welcome,
+with contact sync on or off; (2) in the "Checkout opt-in only" mode a
+registration or My Account tick is written to Smaily as a subscriber and
+gets the welcome.
 **Relationships:** supersedes PRO-4093's contact-sync gate and its
 `force_opt_in` bullet for the ticks; builds on CON-478 (the form path),
 CON-446 (account routing), CON-442 (the checkout tick's subscribe), CON-395
@@ -13562,3 +13563,48 @@ CON-446 (account routing), CON-442 (the checkout tick's subscribe), CON-395
 classic and block checkout, My Account, no tick, staff / import / sync-back),
 `tests/Integration/ContactSyncToggleTest.php` and the PRO-4093 / CON-510
 cases of `tests/Unit/Integrations/WooCommerce/HookHandlerTest.php`.
+
+### CON-511 — The unsubscribe sync-back runs every 15 minutes on its own action (2026-12-09)
+
+**Context:** `ContactReconciler` (F3-48.2), which mirrors Smaily's
+unsubscribes (and re-subscribes) into the store's `user_newsletter` flag in
+the "Subscribers only" mode, ran inside the daily `smly_plus_contact_sync`
+tick. A contact who unsubscribed in Smaily stayed subscribed in the store for
+up to a day. Magento, PrestaShop and Shopify read the same action log every
+15 minutes (Magento: `smaily_contact_reconcile`, `*/15 * * * *`).
+**Decision:** the sync-back is its own recurring Action Scheduler action,
+`smly_plus_contact_reconcile` in group `smaily-connect-contact-reconcile`,
+every 15 minutes (`ContactReconciler::HOOK` / `AS_GROUP` /
+`INTERVAL_SECONDS`). `register_action_scheduler_jobs()` arms it; an updated
+store gets it on the next `init`, because the update runs `Activation::run()`,
+which drops the hourly verified marker. The group is in
+`Deactivation::AS_GROUPS`. The daily tick no longer calls it, so it never
+runs twice; the daily contact refresh stays daily. Unchanged: the
+per-account loop over `ContactAccount::distinct_accounts()`, each account's
+cursor and try/catch (CON-471), and the cursor rule — it moves only past
+rows that were applied, so a read Smaily does not answer is read again on
+the next run. No `Migrator::schema_ready()` gate: the run touches options
+and user meta only, no table a migration adds.
+**Gates:** setup finished, the "Sync contacts to Smaily" switch on, and the
+"Subscribers only" mode. The switch is new here: the daily tick read Smaily
+whatever the switch said. With contact sync off the store sends no contact,
+so nothing is read either — as Magento (`isContactSyncActive`). The cursor
+does not move meanwhile; when the switch goes on again the next run reads
+from where it stopped, as far back as Smaily's action log keeps (about 30
+days).
+**Overlap:** Action Scheduler 3.9 schedules a recurring action's next copy
+only after the run ends, so the action never overlaps itself. A second copy
+(two registrations racing, or a manual run from the Action Scheduler screen)
+could: a run that finds more than one `in-progress` action of the hook reads
+nothing (two runs from one cursor could apply an older opt-in after a newer
+opt-out). Two runs that start at the same moment may both skip; the next one
+reads 15 minutes later.
+**Relationships:** F3-48.2 / F3-48.3 (the reconciler and its daily wiring),
+CON-471 (every account), PRO-2437 (the verified marker). Pinned by
+`tests/Integration/ContactReconcileScheduleTest.php` (the action is armed
+every 15 minutes; an unsubscribe reaches the store; a failed read keeps the
+cursor; sync off, another mode and an unfinished setup read nothing; the
+daily tick reads nothing; a second running copy reads nothing),
+`tests/Integration/AccountPerLanguageConsentReadTest.php` (each account on
+the new action) and `tests/Unit/BootstrapTest.php` (the gates, the overlap
+guard, the registration count).

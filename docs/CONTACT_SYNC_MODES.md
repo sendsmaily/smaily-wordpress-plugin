@@ -250,9 +250,12 @@ One decision core, consumed by every surface:
 - `HookHandler` live gate → `ContactAudience`.
 - `BackfillJob` audience filter + the SP-D daily refresh → `ContactAudience` +
   `ContactSyncPolicy`.
-- `on_contact_sync_tick` (the SP-D cron takeover) → mode-aware refresh **+**
-  (consent mode) `ContactReconciler`. The buggy legacy `Cron::smaily_sync_subscribers`
-  mass-send is no longer fired in any mode.
+- `on_contact_sync_tick` (the SP-D cron takeover) → mode-aware refresh. The
+  buggy legacy `Cron::smaily_sync_subscribers` mass-send is no longer fired in
+  any mode.
+- `on_contact_reconcile` (its own Action Scheduler action every 15 minutes,
+  CON-511; it was part of the daily tick before) → (consent mode, contact sync
+  on) `ContactReconciler`.
 - `AutomationRouter::trigger_automation` → `ContactSyncPolicy::force_opt_in()`.
 - `LegacyHookBridge` already strips the legacy live hooks post-wizard; unchanged.
 
