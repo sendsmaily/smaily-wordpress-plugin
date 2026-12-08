@@ -61,6 +61,27 @@ final class OrderHookHandlerTest extends TestCase {
 		self::assertCount( 1, $queue->enqueued );
 	}
 
+	public function test_a_never_paid_order_that_is_cancelled_is_not_enqueued(): void {
+		// CON-329: WooCommerce cancels an unpaid order (pending, or a bank
+		// transfer left on-hold) — nothing is sent, like a pending order.
+		foreach ( array( 'pending', 'on-hold' ) as $from ) {
+			OrderHookHandler::reset_seen();
+			$queue = $this->fake_queue();
+
+			$this->handler( $queue, true, false )->on_order_status_changed( 55, $from, 'cancelled' );
+
+			self::assertSame( array(), $queue->enqueued, "{$from} → cancelled, never paid: nothing is queued." );
+		}
+	}
+
+	public function test_a_paid_order_that_is_cancelled_is_enqueued(): void {
+		$queue = $this->fake_queue();
+
+		$this->handler( $queue, true, true )->on_order_status_changed( 55, 'processing', 'cancelled' );
+
+		self::assertCount( 1, $queue->enqueued );
+	}
+
 	public function test_processing_to_pending_skips_non_sale_target(): void {
 		$queue   = $this->fake_queue();
 		$handler = $this->handler( $queue, true );
@@ -209,7 +230,10 @@ final class OrderHookHandlerTest extends TestCase {
 		};
 	}
 
-	private function handler( IngestQueue $queue, bool $connected ): OrderHookHandler {
+	/**
+	 * @param bool|null $paid Whether the loaded order was paid; null = the order cannot be loaded.
+	 */
+	private function handler( IngestQueue $queue, bool $connected, ?bool $paid = null ): OrderHookHandler {
 		$settings = new class( $connected ) extends RecEngineSettings {
 			private bool $connected;
 			public function __construct( bool $connected ) {
@@ -222,7 +246,30 @@ final class OrderHookHandlerTest extends TestCase {
 
 		// Guest orders: the buyer's customer row (CON-246) has its own test,
 		// OrderHookHandlerBuyerTest; here the order seams never load WC.
-		return new class( $queue, new OrderPayloadBuilder(), $settings ) extends OrderHookHandler {
+		$builder = new class( (bool) $paid ) extends OrderPayloadBuilder {
+			private bool $paid;
+			public function __construct( bool $paid ) {
+				$this->paid = $paid;
+			}
+			protected function was_paid( \WC_Order $order ): bool {
+				return $this->paid;
+			}
+		};
+		$order   = null;
+		if ( $paid !== null ) {
+			$order = $this->createMock( \WC_Order::class );
+			$order->method( 'get_status' )->willReturn( 'cancelled' );
+		}
+
+		return new class( $queue, $builder, $settings, $order ) extends OrderHookHandler {
+			private ?\WC_Order $order;
+			public function __construct( IngestQueue $queue, OrderPayloadBuilder $builder, RecEngineSettings $settings, ?\WC_Order $order ) {
+				parent::__construct( $queue, $builder, $settings );
+				$this->order = $order;
+			}
+			protected function load_order( int $order_id ): ?\WC_Order {
+				return $this->order;
+			}
 			protected function order_customer_id( int $order_id ): int {
 				return 0;
 			}

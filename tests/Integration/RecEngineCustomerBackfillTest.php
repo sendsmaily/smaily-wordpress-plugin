@@ -140,6 +140,33 @@ final class RecEngineCustomerBackfillTest extends TestCase {
 		self::assertSame( count( $ids ), (int) $this->read_backfill_row()['total_count'], 'The progress total counts the set the walk reads.' );
 	}
 
+	/**
+	 * CON-329 on the active order storage: a cancelled order that was never
+	 * paid does not put its buyer in scope — not in the import's page query,
+	 * not in the live check; a buyer whose paid order was cancelled later
+	 * stays in scope.
+	 */
+	public function test_a_buyer_whose_only_order_was_cancelled_unpaid_is_out_of_scope(): void {
+		update_option( ContactSyncMode::OPTION_MODE, ContactSyncMode::MODE_CONSENT );
+
+		$never_paid = $this->make_user( 'bf-unpaid@example.test', 'customer' );
+		$paid       = $this->make_user( 'bf-paid-cancelled@example.test', 'customer' );
+		$unpaid_id  = $this->make_order( $never_paid, 'cancelled', strtotime( '-1 month' ) );
+		$order      = wc_get_order( $this->make_order( $paid, 'completed', strtotime( '-1 month' ) ) );
+		$order->set_status( 'cancelled' );
+		$order->save();
+		self::assertNull( wc_get_order( $unpaid_id )->get_date_paid(), 'Precondition: never paid.' );
+		self::assertNotNull( wc_get_order( $order->get_id() )->get_date_paid(), 'Precondition: paid, then cancelled.' );
+
+		$ids   = $this->job()->ids_after( 0, 10000 );
+		$scope = new CustomerScope( new RecEngineSettings() );
+
+		self::assertNotContains( $never_paid, $ids );
+		self::assertContains( $paid, $ids );
+		self::assertFalse( $scope->includes_user( $never_paid ) );
+		self::assertTrue( $scope->includes_user( $paid ) );
+	}
+
 	public function test_with_contact_sync_switched_off_only_buyers_are_imported(): void {
 		update_option( ContactSyncMode::OPTION_SYNC_ENABLED, '' );
 

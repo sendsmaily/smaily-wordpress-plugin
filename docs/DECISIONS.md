@@ -13289,3 +13289,51 @@ worded messages). Pinned by `tests/Unit/REST/ConsoleEntryEndpointTest.php`,
 `tests/Integration/ConsoleEntryTest.php` (mock switch
 `RecEngineMockServer::set_console_entry_link_base()`) and
 `admin/src/components/steps/OpenConsoleButton.test.tsx`.
+
+### CON-329 — A cancelled order that was never paid is not sent to Campaign Intelligence (Erkki, 2026-12-08)
+
+**Context:** when a shopper leaves an online payment unfinished (or a bank
+transfer never arrives), WooCommerce later cancels the unpaid order, and the
+plugin sent it with status `cancelled` — `map_status()` maps `cancelled` to a
+sale-side enum, and pending/on-hold → cancelled is an engine-status change.
+The engine never counts it as a purchase, but it still fed the customer's
+website and the onboarding check: only noise. The engine side asked on
+2026-11-17 that such an order is not sent at all; Erkki confirmed on
+2026-12-08.
+**Decision:** "never paid" is WooCommerce's own payment date:
+`$order->get_date_paid()` is null. WooCommerce sets it in `payment_complete()`
+and when the order first reaches processing or completed
+(`WC_Order::maybe_set_date_paid()`, every release from 3.0, so WC 6.9.4 too),
+and keeps it when the order is cancelled or refunded later. `is_paid()` is no
+signal: it reads the CURRENT status, which is false for every cancelled
+order. The rule is `OrderPayloadBuilder::engine_status( $order )` —
+`map_status()` of the current status, and `''` for a `cancelled` order with
+no payment date — and every path asks it: the live hook
+(`OrderHookHandler`: a transition to cancelled loads the order and queues
+nothing, like a pending one — the record was never going to be ingested, so
+this is not a LESSONS §2.11 drop), and `OrderFlusher::row_to_object()` (a
+retry, and the order import's rows), where it is the existing status
+terminal skip: marked sent, nothing POSTed, `last_response`
+`{outcome: "skipped"}`, no reason code (the status skip never had one), never
+counted in the import's `sent_count` (CON-248). The import's SQL still reads
+every cancelled order — the payment date lives in another table on both
+storages — so its total counts these orders and the flusher skips them.
+**What it does not cover:** only `cancelled`. A custom fulfilment status
+reached without processing has no payment date and still goes through as a
+sale (F3-42); `refunded` is untouched. A cash-on-delivery order reaches
+processing, so WooCommerce stamps a payment date and a later cancel is sent.
+An order already sent stays in the engine (no delete). The registered buyer
+of such an order is not queued by the live hook (no order row).
+**The customer scope follows (same PR):** `CustomerScope::buyers_sql()` — the
+live check and the customer import's page query — counts a cancelled order
+only with a payment date (HPOS `wc_order_operational_data.date_paid_gmt`,
+legacy `_date_paid` / 2.6's `_paid_date` postmeta, as `WC_Order` reads it); the
+orders import's own total (`OrderBackfillJob::count_orders()`) is another
+query and is left as it is.
+**Relationships:** F3-42 (the status denylist), CON-330 (the flusher's terminal
+skips), CON-248 (the import's count). Pinned by
+`tests/Unit/Smaily/RecEngine/OrderPayloadBuilderTest.php`,
+`tests/Unit/Integrations/WooCommerce/OrderHookHandlerTest.php`,
+`tests/Unit/Smaily/RecEngine/OrderFlusherTest.php`,
+`tests/Integration/RecEngineOrdersTest.php` and
+`tests/Integration/RecEngineOrderBackfillTest.php`.

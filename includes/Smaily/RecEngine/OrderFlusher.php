@@ -24,9 +24,10 @@ defined( 'ABSPATH' ) || exit;
  * loads the WC_Order FRESH and builds it. Order-id keying means guest orders
  * work without a payload-carried path — the engine auto-creates the customer
  * from the order's customer_email. Four terminal skips: the order vanished;
- * its CURRENT status is no longer a confirmed purchase (map_status === '' —
- * e.g. it moved back to pending after enqueue; the hook re-enqueues if it
- * becomes mappable again, so skipping is safe); the built payload has an
+ * its CURRENT status is no longer a confirmed purchase (engine_status === ''
+ * — e.g. it moved back to pending after enqueue, the hook re-enqueues if it
+ * becomes mappable again, so skipping is safe; or it is a cancelled order
+ * that was never paid, CON-329); the built payload has an
  * empty items[] (every line dropped — only non-product lines, or product
  * lines with no usable id); OR its customer_email is empty (an order staff
  * created with no billing email, CON-330 — stored with the reason
@@ -97,8 +98,9 @@ class OrderFlusher extends AbstractD6Flusher {
 		}
 		// Status may have changed since enqueue; read it fresh. If it's no
 		// longer mappable (e.g. moved to pending), don't send — the hook
-		// re-enqueues when it returns to a confirmed-purchase status.
-		if ( $this->builder->map_status( (string) $order->get_status() ) === '' ) {
+		// re-enqueues when it returns to a confirmed-purchase status. A
+		// cancelled order that was never paid is not sent either (CON-329).
+		if ( $this->builder->engine_status( $order ) === '' ) {
 			return null;
 		}
 		$payload = $this->builder->build( $order, (string) ( $row['event_uuid'] ?? '' ) );
