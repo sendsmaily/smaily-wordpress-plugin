@@ -10237,7 +10237,8 @@ reason.
 **The engine key of a refused link is not revoked:** the engine issued a key
 for a connection to the other account's store; sending §16 with it could pause
 that store when it has no other connection. The key is never stored here, and
-the token is used up.
+the token is used up. *Superseded by CON-503 (2026-12-08): contract v1.37.3
+§1 asks the connector to call §16 with that key, and the plugin now does.*
 **Mock:** the mock's setup exchange answers `smaily_subdomain: null` unless a
 test sets an account (`RecEngineMockServer::set_setup_smaily_subdomain()`), so
 a test that seeds Smaily credentials and connects is never refused by chance.
@@ -13087,3 +13088,40 @@ routing), CON-250 (the public-route guards). Pinned by
 `tests/Unit/REST/SignupEndpointTest.php`, `tests/Unit/Smaily/SignupFormTest.php`,
 `tests/Integration/NewsletterSignupTest.php` and
 `tests/Integration/FormWorkflowAdoptionTest.php`.
+
+### CON-503 — A refused link to another Smaily account's engine store releases the engine's new connection (2026-12-08)
+
+**Context:** the setup exchange refuses a link whose engine store belongs to
+another Smaily account (CON-289). By then the engine has already created the
+connection and its key, and the plugin dropped the key, so the engine kept a
+connection that nothing uses. Contract v1.37.3 §1 (INT-332/INT-333) says the
+connector then calls §16 with the key the exchange returned. CON-289 had
+decided not to, because §16 could pause the other account's store. §16 pauses
+a store only when the calling connection was its last active one, and this
+connection is the one the exchange itself created: releasing it puts the
+store back as it was before the link was used (a store with another
+connection answers `connection_removed`; a store that was paused, or was
+never connected, is so again).
+**Decision:** `SetupExchange::exchange()` calls `release_connection()` in the
+`account_mismatch` branch, before it returns the refusal:
+- one `Client::store_uninstall()` call (§16) with the reply's `api_key`,
+  `engine_base_url` and endpoints map — the same single-attempt mode as
+  Disconnect (CON-219): one attempt of at most 3 s, no redirect, no retry;
+- only for a reply that passed `is_allowed_reply()` — the mismatch check runs
+  after the PRO-3623 host check, so no other host is ever called;
+- the key lives only in the request's memory: the refusal does not carry it
+  and nothing stores it;
+- a failure is swallowed with a debug line of the error code (`http=… error=…`)
+  or the error class and `file:line`, never a message (CON-301); the merchant
+  sees the same refusal whether or not the call succeeds.
+- the call announces no result on `Client::RESULT_HOOK`
+  (`without_result_announcements()`), like the key-less §21 calls: it is
+  not the store's connection, so a failed release never marks a connected
+  store's engine connection failing in ConnectionHealth.
+Every other refusal of the exchange sends nothing (out of scope).
+**Mock:** no change needed — the mock's §16 route already records every call
+with its key and plays a failing engine (`set_store_uninstall_fails()`).
+**Relationships:** supersedes the "not revoked" paragraph of CON-289; CON-219
+(§16 from Disconnect and uninstall). Pinned by
+`tests/Unit/Smaily/RecEngine/SetupExchangeTest.php` and
+`tests/Integration/RecEngineSetupExchangeTest.php`.

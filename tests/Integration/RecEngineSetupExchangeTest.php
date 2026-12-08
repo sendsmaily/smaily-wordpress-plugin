@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace Smaily\Connect\Tests\Integration;
 
 use PHPUnit\Framework\TestCase;
+use Smaily\Connect\Report\ConnectionHealth;
 use Smaily\Connect\Settings\Credentials;
 use Smaily\Connect\Settings\RecEngineSettings;
 use Smaily\Connect\Smaily\RecEngine\Backfill\ImportsOnConnect;
@@ -232,6 +233,88 @@ final class RecEngineSetupExchangeTest extends TestCase {
 		self::assertFalse( get_option( ImportsOnConnect::OPTION, false ), 'A refused link must not start the imports.' );
 	}
 
+	/**
+	 * Contract v1.37.3 §1 (CON-503): the exchange has already created the
+	 * refused connection, so the plugin releases it once with §16 and that
+	 * connection's own key — which it never stores.
+	 */
+	public function test_a_refused_link_for_another_smaily_account_releases_the_new_connection(): void {
+		$this->seed_store_account( 'mystore' );
+		self::$engine->set_setup_smaily_subdomain( 'otherstore' );
+
+		RestRequestHelper::post(
+			'/rec-engine/setup-exchange',
+			array( 'setup_url' => self::$engine->setup_url( 'tok_release_other' ) )
+		);
+
+		$issued_key = (string) self::$engine->state()['api_key'];
+		self::assertSame(
+			array(
+				array(
+					'key'  => $issued_key,
+					'body' => '',
+				),
+			),
+			self::$engine->store_uninstall_requests(),
+			'One §16 call with the refused connection\'s own key.'
+		);
+		$this->assert_key_not_in_options( $issued_key );
+	}
+
+	/**
+	 * The merchant sees the same refusal when the §16 call fails (CON-503):
+	 * one attempt, nothing stored.
+	 */
+	public function test_a_refused_link_is_refused_the_same_when_releasing_the_connection_fails(): void {
+		$this->seed_store_account( 'mystore' );
+		self::$engine->set_setup_smaily_subdomain( 'otherstore' );
+		self::$engine->set_store_uninstall_fails( true );
+
+		$response = RestRequestHelper::post(
+			'/rec-engine/setup-exchange',
+			array( 'setup_url' => self::$engine->setup_url( 'tok_release_fails' ) )
+		);
+
+		self::assertSame( 400, $response->get_status() );
+		$body = $response->get_data();
+		self::assertFalse( $body['connected'] );
+		self::assertSame( 'smaily_account_mismatch', $body['error'] );
+		self::assertStringContainsString( 'otherstore', $body['message'] );
+
+		self::assertCount( 1, self::$engine->store_uninstall_requests(), 'One attempt: no retry holds the merchant\'s click.' );
+		self::assertFalse( ( new RecEngineSettings() )->is_connected() );
+		self::assertFalse( get_option( RecEngineSettings::OPTION_API_KEY, false ) );
+		$this->assert_key_not_in_options( (string) self::$engine->state()['api_key'] );
+	}
+
+	/**
+	 * The released connection is not the store's (CON-503): a failing §16
+	 * call leaves a connected store's engine connection health as it was.
+	 */
+	public function test_a_failing_release_leaves_the_stored_connection_health_unchanged(): void {
+		EnvSeed::connect();
+		$this->seed_store_account( 'mystore' );
+		$health = array(
+			'engine' => array(
+				'error_code'   => '',
+				'last_sync_at' => 1700000000,
+			),
+		);
+		update_option( ConnectionHealth::OPTION, $health, false );
+		self::$engine->set_setup_smaily_subdomain( 'otherstore' );
+		self::$engine->set_store_uninstall_fails( true );
+
+		$response = RestRequestHelper::post(
+			'/rec-engine/setup-exchange',
+			array( 'setup_url' => self::$engine->setup_url( 'tok_release_health' ) )
+		);
+
+		self::assertSame( 400, $response->get_status() );
+		self::assertCount( 1, self::$engine->store_uninstall_requests() );
+		self::assertSame( $health, get_option( ConnectionHealth::OPTION ) );
+		self::assertSame( EnvSeed::FIXTURE_API_KEY, ( new RecEngineSettings() )->api_key() );
+	}
+
 	public function test_a_setup_link_for_the_stores_own_smaily_account_connects(): void {
 		$this->seed_store_account( 'MyStore' );
 		self::$engine->set_setup_smaily_subdomain( 'mystore' );
@@ -244,6 +327,20 @@ final class RecEngineSetupExchangeTest extends TestCase {
 		self::assertSame( 200, $response->get_status() );
 		self::assertTrue( $response->get_data()['connected'] );
 		self::assertTrue( ( new RecEngineSettings() )->is_connected() );
+		self::assertSame( array(), self::$engine->store_uninstall_requests(), 'A connection the store keeps is not released.' );
+	}
+
+	private function assert_key_not_in_options( string $key ): void {
+		self::assertNotSame( '', $key );
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$matches = $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT COUNT(*) FROM {$wpdb->options} WHERE option_value LIKE %s",
+				'%' . $wpdb->esc_like( $key ) . '%'
+			)
+		);
+		self::assertSame( '0', (string) $matches, 'The refused connection\'s key leaked into wp_options.' );
 	}
 
 	private function seed_store_account( string $subdomain ): void {

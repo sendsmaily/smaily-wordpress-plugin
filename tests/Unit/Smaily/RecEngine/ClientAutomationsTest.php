@@ -247,11 +247,11 @@ final class ClientAutomationsTest extends TestCase {
 		// A connection set up before 2026-11-26 has neither key (§1).
 		$client = $this->capturing_client( 'sk_live', 'https://base.test', array( 'automations_config' => 'https://engine.test/api/v1/automations/config' ) );
 
-		$client->automation_test_send( 'winback_risk', array( 'email' => 'owner@shop.example' ) );
-		self::assertSame( 'https://base.test/api/v1/automations/winback_risk/test-send', $client->captured['url'] );
+		$client->automation_test_send( 'winback_rescue', array( 'email' => 'owner@shop.example' ) );
+		self::assertSame( 'https://base.test/api/v1/automations/winback_rescue/test-send', $client->captured['url'] );
 
-		$client->automation_go_live( 'winback_risk', array( 'live' => true ) );
-		self::assertSame( 'https://base.test/api/v1/automations/winback_risk/go-live', $client->captured['url'] );
+		$client->automation_go_live( 'winback_rescue', array( 'live' => true ) );
+		self::assertSame( 'https://base.test/api/v1/automations/winback_rescue/go-live', $client->captured['url'] );
 	}
 
 	private function capturing_client( string $api_key, string $base_url, array $endpoints = array() ): Client {

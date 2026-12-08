@@ -114,7 +114,7 @@ final class AutomationsEndpointTest extends TestCase {
 		$client   = $this->stub_client( array( 'ok' => true, 'upserted' => 2 ) );
 		$endpoint = $this->endpoint( $this->settings( true ), $client );
 
-		$rows    = array( $this->valid_row(), $this->valid_row( 'winback_risk' ) );
+		$rows    = array( $this->valid_row(), $this->valid_row( 'winback_rescue' ) );
 		$request = new WP_REST_Request();
 		$request->set_param( 'configs', $rows );
 
@@ -135,7 +135,7 @@ final class AutomationsEndpointTest extends TestCase {
 
 		$requested              = $this->valid_row();
 		$requested['test_mode'] = false;
-		$back_to_test           = $this->valid_row( 'winback_risk' );
+		$back_to_test           = $this->valid_row( 'winback_rescue' );
 		$left_out               = $this->valid_row( 'life_stage' );
 		unset( $left_out['automation_map'], $left_out['test_mode'], $left_out['test_emails'] );
 
@@ -163,7 +163,7 @@ final class AutomationsEndpointTest extends TestCase {
 		$cleared                   = $this->valid_row();
 		$cleared['enabled']        = false;
 		$cleared['automation_map'] = array();
-		$picked                    = $this->valid_row( 'winback_risk' );
+		$picked                    = $this->valid_row( 'winback_rescue' );
 
 		$request = new WP_REST_Request();
 		$request->set_param( 'configs', array( $cleared, $picked ) );

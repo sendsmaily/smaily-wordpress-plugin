@@ -2123,7 +2123,18 @@ PRO-3888 `snapshot` pings the engine before it saves** (`bin/probe-smly-rec-
 connection.php`, piped over STDIN into `wp eval-file -`): a key the engine
 refuses (401/403) is never saved over the durable snapshot — the guard prints
 "tenant '…': connection refused (http=…) — mint a fresh SANDBOX setup token" — while an
-unreachable engine still saves, with a note that the key is unverified. Walk scripts
+unreachable engine still saves, with a note that the key is unverified.
+**A mock or fixture connection is never saved or restored (8 Dec 2026):**
+`smly_classify_snapshot()` is the one rule — FIXTURE when the engine base
+URL fails `SetupExchange::is_allowed_engine_url()`'s rule (https, exactly
+`intelligence.smaily.com`, no port, no user info; mirrored in the host
+php) or the tenant name is a quoted literal in `tests/Integration` (the
+mock's `'Mock Tenant'`; `MiuMjau` stays PRODUCTION). The scar: a filtered
+run left the mock's `http://127.0.0.1:<port>` "Mock Tenant" connection in a
+worktree's env, the next guarded runs saved it "unverified" (the ping could
+not reach it) and both `smly_rec_snapshot.json` and its `.prev.json` ended
+up holding it; `--restore-only` now refuses such a file (exit 3, "mint a
+fresh SANDBOX setup token"). Walk scripts
 opt in via `require('./lib-smly-snapshot.cjs').guardSmlyRec()` at the top —
 snapshot now + restore on process exit, crash included. **The wired example
 is `bin/walk-3.1.cjs` — the only existing walk that writes/deletes the
@@ -2218,6 +2229,13 @@ the store holds (`Credentials::subdomains()`, Mode A languages and the
 transactional account included). The mock answers `smaily_subdomain: null`
 unless a test calls `RecEngineMockServer::set_setup_smaily_subdomain()`, so a
 test that seeds Smaily credentials and connects is never refused by chance.
+**The refused link's connection is released (CON-503, contract v1.37.3 §1):**
+the engine created it before the plugin refuses, so `exchange()` sends §16
+(`Client::store_uninstall()`, single attempt) with the REPLY's key, base URL
+and map before it returns `account_mismatch` — only after the host check, the
+key never stored, a failure swallowed (code + where), and no `RESULT_HOOK`
+result announced (`Client::without_result_announcements()` — not the store's
+connection). No other refusal sends anything.
 
 ### "Try Intelligence free" — the Smaily password stays on the server; tests build the endpoint on the mock (CON-175)
 `REST\OnboardingEndpoint` calls contract §21 (`/api/v1/onboarding/status`,
