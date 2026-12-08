@@ -1038,6 +1038,77 @@ final class TransactionalEmailsPipelineTest extends TestCase {
 		);
 	}
 
+	public function test_an_on_hold_order_whose_confirmation_fails_gets_only_the_woocommerce_on_hold_email(): void {
+		// CON-502: the fallback used to send WooCommerce's "Processing order"
+		// email to a bank-transfer shopper who has not paid yet.
+		$this->configure( array( 'order_confirmation' => '4242' ) );
+
+		$product  = $this->make_product( 'Failed On Hold Product', 30.00 );
+		$order_id = $this->make_checkout_order( 'failed-on-hold@example.test', $product, 'checkout' );
+		$order    = wc_get_order( $order_id );
+		$order->set_payment_method( 'bacs' );
+		$order->save();
+
+		$emails = array();
+		$stop   = $this->capture_woocommerce_emails( $emails );
+		$fake   = $this->fake_transport_with_code( 203 );
+		add_filter( 'pre_http_request', $fake, 10, 3 );
+		try {
+			$this->place_order( $order_id );
+			wc_get_order( $order_id )->update_status( 'on-hold', 'Awaiting BACS payment.' );
+
+			// The merchant sees the money arrive and marks the order paid.
+			wc_get_order( $order_id )->payment_complete();
+		} finally {
+			remove_filter( 'pre_http_request', $fake, 10 );
+			$stop();
+		}
+
+		self::assertSame( 'failed', $this->queue_row( TransactionalFlusher::EVENT_TYPE_ORDER_CONFIRMATION )['status'] );
+		self::assertSame(
+			TransactionalFlusher::META_STATUS_FAILED_OPEN,
+			wc_get_order( $order_id )->get_meta( TransactionalFlusher::meta_key_for( TransactionalGate::TRIGGER_ORDER_CONFIRMATION ) )
+		);
+		self::assertSame(
+			array( 'customer_on_hold_order' ),
+			self::confirmation_emails( $emails ),
+			'One confirmation: WooCommerce\'s own On hold email, never the Processing one.'
+		);
+	}
+
+	/**
+	 * @dataProvider paid_statuses
+	 */
+	public function test_a_paid_order_whose_confirmation_fails_gets_one_woocommerce_processing_email( string $status ): void {
+		$this->configure( array( 'order_confirmation' => '4242' ) );
+
+		$product  = $this->make_product( 'Failed Paid Product', 30.00 );
+		$order_id = $this->make_checkout_order( 'failed-paid@example.test', $product, 'checkout' );
+
+		$emails = array();
+		$stop   = $this->capture_woocommerce_emails( $emails );
+		$fake   = $this->fake_transport_with_code( 203 );
+		add_filter( 'pre_http_request', $fake, 10, 3 );
+		try {
+			$this->place_order( $order_id );
+			wc_get_order( $order_id )->update_status( $status );
+		} finally {
+			remove_filter( 'pre_http_request', $fake, 10 );
+			$stop();
+		}
+
+		self::assertSame( 'failed', $this->queue_row( TransactionalFlusher::EVENT_TYPE_ORDER_CONFIRMATION )['status'] );
+		self::assertSame( array( 'customer_processing_order' ), self::confirmation_emails( $emails ) );
+	}
+
+	/** @return array<string, array{0: string}> */
+	public static function paid_statuses(): array {
+		return array(
+			'processing' => array( 'processing' ),
+			'completed'  => array( 'completed' ),
+		);
+	}
+
 	public function test_transient_failure_lands_in_the_queue_and_only_its_own_flusher_drains_it(): void {
 		$this->configure( array( 'order_confirmation' => '4242' ) );
 
@@ -1737,6 +1808,37 @@ final class TransactionalEmailsPipelineTest extends TestCase {
 				'filename' => '',
 			);
 		};
+	}
+
+	/**
+	 * Records the id of every WooCommerce email sent until the returned
+	 * callable is called, and keeps wp_mail from sending it.
+	 *
+	 * @param array<int, string> $sent By-ref.
+	 */
+	private function capture_woocommerce_emails( array &$sent ): callable {
+		$record = static function ( $result, $id ) use ( &$sent ): void {
+			$sent[] = (string) $id;
+		};
+		add_filter( 'pre_wp_mail', '__return_true' );
+		add_action( 'woocommerce_email_sent', $record, 10, 2 );
+
+		return static function () use ( $record ): void {
+			remove_filter( 'pre_wp_mail', '__return_true' );
+			remove_action( 'woocommerce_email_sent', $record, 10 );
+		};
+	}
+
+	/**
+	 * The order confirmations among $sent: WooCommerce's Processing order
+	 * and Order on hold emails.
+	 *
+	 * @param array<int, string> $sent
+	 *
+	 * @return array<int, string>
+	 */
+	private static function confirmation_emails( array $sent ): array {
+		return array_values( array_intersect( $sent, array( 'customer_processing_order', 'customer_on_hold_order' ) ) );
 	}
 
 	/** LEGACY_OPTION_KEY / "default" account credentials (Credentials::DEFAULT_ACCOUNT_KEY) — mirrors CartPipelineTest::seed_credentials(). */
