@@ -159,6 +159,33 @@ final class OrderFlusherTest extends TestCase {
 		self::assertSame( array( 1 ), $queue->sent );
 	}
 
+	public function test_a_cancelled_order_that_was_never_paid_is_a_terminal_skip_not_a_send(): void {
+		// CON-329: a row the order import queued (or a retry) for an unpaid
+		// order WooCommerce cancelled — skipped, never sent.
+		$queue  = $this->fake_queue( array( $this->upsert_row( 1, 100, 'u1' ) ) );
+		$client = $this->d6_client( array( 'processed' => 1 ) );
+		$flush  = $this->fake_flusher( $queue, $client, true, array( 100 => true ), 'cancelled', true, 'buyer@example.test', false );
+
+		$stats = $flush->flush();
+
+		self::assertSame( 1, $stats['skipped'] );
+		self::assertSame( 0, $stats['sent'] );
+		self::assertSame( array( 1 ), $queue->sent, 'The row leaves the queue as skipped.' );
+		self::assertNull( $queue->exchanges[1]['sent'], 'Nothing is posted to the engine.' );
+		self::assertSame( 'skipped', json_decode( (string) $queue->exchanges[1]['response'], true )['outcome'] );
+	}
+
+	public function test_a_paid_order_that_was_cancelled_is_sent(): void {
+		$queue  = $this->fake_queue( array( $this->upsert_row( 1, 100, 'u1' ) ) );
+		$client = $this->d6_client( array( 'ok' => true, 'processed' => 1, 'deduplicated' => 0, 'errors' => array() ) );
+		$flush  = $this->fake_flusher( $queue, $client, true, array( 100 => true ), 'cancelled', true, 'buyer@example.test', true );
+
+		$stats = $flush->flush();
+
+		self::assertSame( 1, $stats['sent'] );
+		self::assertNotNull( $queue->exchanges[1]['sent'], 'The order is posted to the engine.' );
+	}
+
 	public function test_empty_items_payload_is_terminal_skip_not_send(): void {
 		// F3-36: every line dropped (only non-product lines, or unkeyable
 		// deleted-product lines) → engine would D6-reject on items min 1, on
@@ -417,20 +444,25 @@ final class OrderFlusherTest extends TestCase {
 	/**
 	 * @param array<int, true> $orders_by_id Entity ids that resolve to an order.
 	 */
-	private function fake_flusher( IngestQueue $queue, Client $client, bool $connected, array $orders_by_id = array(), string $map_status = 'completed', bool $with_items = true, string $email = 'buyer@example.test' ): OrderFlusher {
+	private function fake_flusher( IngestQueue $queue, Client $client, bool $connected, array $orders_by_id = array(), string $map_status = 'completed', bool $with_items = true, string $email = 'buyer@example.test', bool $paid = true ): OrderFlusher {
 		$settings = new FakeRecEngineSettings( $connected );
 
-		$builder = new class( $map_status, $with_items, $email ) extends OrderPayloadBuilder {
+		$builder = new class( $map_status, $with_items, $email, $paid ) extends OrderPayloadBuilder {
 			private string $map_status;
 			private bool $with_items;
 			private string $email;
-			public function __construct( string $map_status, bool $with_items, string $email ) {
+			private bool $paid;
+			public function __construct( string $map_status, bool $with_items, string $email, bool $paid ) {
 				$this->map_status = $map_status;
 				$this->with_items = $with_items;
 				$this->email      = $email;
+				$this->paid       = $paid;
 			}
 			public function map_status( string $wc_status ): string {
 				return $this->map_status;
+			}
+			protected function was_paid( \WC_Order $order ): bool {
+				return $this->paid;
 			}
 			public function build( \WC_Order $order, string $event_uuid ): array {
 				return array(

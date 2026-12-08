@@ -777,6 +777,65 @@ final class RecEngineOrdersTest extends TestCase {
 		self::assertArrayNotHasKey( 'return_reason_raw', $item, 'No return, no reason.' );
 	}
 
+	/**
+	 * @dataProvider unpaid_statuses
+	 */
+	public function test_an_order_never_paid_that_woocommerce_cancels_is_not_sent( string $unpaid ): void {
+		// CON-329: an online payment left unfinished (pending) or a bank
+		// transfer that never came (on-hold) — WooCommerce cancels the order,
+		// and nothing reaches Campaign Intelligence.
+		$product  = $this->make_product( 'ORD-UNPAID-' . $unpaid, '10.00' );
+		$order_id = $this->make_order( 'unpaid-' . $unpaid . '@example.test', $unpaid, $product );
+		self::assertNull( wc_get_order( $order_id )->get_date_paid(), 'Precondition: WooCommerce recorded no payment.' );
+
+		OrderHookHandler::reset_seen();
+		wc_get_order( $order_id )->update_status( 'cancelled' );
+
+		self::assertSame( 0, $this->queued_rows( $order_id ), 'Nothing is queued for the order.' );
+		$stats = $this->flusher()->flush();
+		self::assertSame( 0, $stats['sent'] );
+		self::assertNull( self::$engine->state()['last_orders_received'] ?? null, 'No order reached the engine.' );
+	}
+
+	/**
+	 * @return array<string, array{0: string}>
+	 */
+	public static function unpaid_statuses(): array {
+		return array(
+			'online payment left unfinished' => array( 'pending' ),
+			'bank transfer on hold'          => array( 'on-hold' ),
+		);
+	}
+
+	/**
+	 * @dataProvider after_payment_statuses
+	 */
+	public function test_a_paid_order_that_is_later_cancelled_or_refunded_is_sent( string $later ): void {
+		$product  = $this->make_product( 'ORD-PAID-' . $later, '10.00' );
+		$order_id = $this->make_order( 'paid-' . $later . '@example.test', 'processing', $product );
+		self::assertSame( 1, $this->flusher()->flush()['sent'] );
+
+		OrderHookHandler::reset_seen();
+		wc_get_order( $order_id )->update_status( $later );
+		self::assertNotNull( wc_get_order( $order_id )->get_date_paid(), 'Precondition: WooCommerce keeps the payment date.' );
+
+		self::assertSame( 1, $this->flusher()->flush()['sent'] );
+		$received = self::$engine->state()['last_orders_payload'] ?? array();
+		self::assertCount( 1, $received );
+		self::assertSame( (string) $order_id, $received[0]['external_order_id'] );
+		self::assertSame( $later, $received[0]['status'] );
+	}
+
+	/**
+	 * @return array<string, array{0: string}>
+	 */
+	public static function after_payment_statuses(): array {
+		return array(
+			'cancelled' => array( 'cancelled' ),
+			'refunded'  => array( 'refunded' ),
+		);
+	}
+
 	public function test_revoked_key_401_fails_batch_without_retry(): void {
 		$product = $this->make_product( 'ORD-SKU-3', '5.00' );
 		$this->make_order( 'auth-401@example.test', 'completed', $product );
@@ -1031,6 +1090,19 @@ final class RecEngineOrdersTest extends TestCase {
 
 		$this->created_orders[] = $order_id;
 		return $order_id;
+	}
+
+	/** The order.upsert queue rows of an order. */
+	private function queued_rows( int $order_id ): int {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		return (int) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT COUNT(*) FROM {$wpdb->prefix}smly_rec_event_queue WHERE event_type = %s AND entity_id = %s",
+				OrderFlusher::EVENT_ORDER_UPSERT,
+				(string) $order_id
+			)
+		);
 	}
 
 	private function make_order( string $email, string $status, \WC_Product $product ): int {
