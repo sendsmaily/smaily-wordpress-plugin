@@ -14,6 +14,7 @@ defined( 'ABSPATH' ) || exit;
 use Smaily\Connect\DB\LegacyOrderDateIndex;
 use Smaily\Connect\Report\InstallationReport;
 use Smaily\Connect\Report\ReportBuilder;
+use Smaily\Connect\Smaily\ContactReconciler;
 use Smaily\Connect\Smaily\EventQueue;
 use Smaily\Connect\Smaily\NetworkAccounts;
 use Smaily\Connect\Smaily\PaymentReminderCheck;
@@ -70,6 +71,7 @@ final class Deactivation {
 		InstallationReport::AS_GROUP,
 		PaymentReminderCheck::AS_GROUP,
 		PrivacyRequests::AS_GROUP,
+		ContactReconciler::AS_GROUP,
 	);
 
 	public static function run(): void {

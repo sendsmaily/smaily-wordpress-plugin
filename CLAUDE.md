@@ -846,7 +846,8 @@ contact (AutomationConsent), asks it — never a bare `client_factory(
 `account_key` (absent = `default`, so single / B / C payloads are unchanged)
 and the Flusher sends it there, a retry too; a removed language account
 fails the row `account_not_configured: <key>`. The consent sync-back
-(`ContactReconciler`, the daily tick) reads every account
+(`ContactReconciler`, its own 15-minute action since CON-511 — see below)
+reads every account
 `ContactAccount::distinct_accounts()` lists — `default`, then in Mode A each
 complete language account, one per subdomain — each with its own cursor
 (`OPTION_CURSOR` for `default`, `OPTION_ACCOUNT_CURSORS` for the rest) and
@@ -877,6 +878,21 @@ for the whole process (`smaily_clients`) — a test that changes or removes an
 account's credentials clears it (`AccountPerLanguageContactSyncTest::
 forget_clients()`). A test gives a user its language through the resolver's
 final filter `smaily_connect_contact_language`.
+
+### The unsubscribe sync-back is its own 15-minute action — not the daily tick (CON-511)
+`ContactReconciler` runs on `smly_plus_contact_reconcile` (group
+`smaily-connect-contact-reconcile`, in `Deactivation::AS_GROUPS`), a
+recurring action every 15 minutes armed by `register_action_scheduler_jobs()`
+— as Magento, PrestaShop and Shopify read Smaily. `Bootstrap::
+on_contact_reconcile()` reads nothing before setup is finished, while contact
+sync is switched off (`ContactSyncMode::sync_enabled()` — new with CON-511;
+the daily tick read regardless), outside "Subscribers only", or while a
+second copy of the action is `in-progress` (two runs from one cursor could
+apply an older opt-in after a newer opt-out). The daily
+`smly_plus_contact_sync` tick only starts the contact refresh now — never
+call the reconciler from it again. **Integration-test trap:** a test of the
+sync-back fires `ContactReconciler::HOOK`, not `smly_plus_contact_sync`
+(`ContactReconcileScheduleTest`, `AccountPerLanguageConsentReadTest`).
 
 ### Deactivation cancels our AS groups; the upgrade runs behind UpgradeLock; never `set_transient( …, 0 )` per entity (PRO-2433..2436)
 Three residues found on MiuMjau (2026-09-10, "deactivated the plugin, still
