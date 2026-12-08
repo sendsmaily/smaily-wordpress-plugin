@@ -187,6 +187,110 @@ describe('useBackfillProgress', () => {
     }
   });
 
+  /**
+   * CON-509: the page reads the stored run on mount. A Start pressed before
+   * that read answered got its running state overwritten by the late answer
+   * (the previous run), so polling never started and the panel showed the
+   * old run while the import ran. The test above covers a Start pressed
+   * after the read answered.
+   */
+  it('follows an import started before the stored-run read has answered', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.spyOn(api, 'startBackfill').mockResolvedValue({
+        job_id: 43,
+        status: 'running',
+        total: 100,
+      });
+      const previousRun: api.BackfillStatusResponse = {
+        status: 'completed',
+        processed: 3,
+        synced: 3,
+        sent: 3,
+        failed: 0,
+        total: 3,
+        percent: 100,
+        eta_seconds: null,
+        error: null,
+        started_at: '2026-08-04 09:00:00',
+        completed_at: '2026-08-04 09:00:05',
+        audience_estimate: 3,
+      };
+      let server: api.BackfillStatusResponse = previousRun;
+      // The mount reads (two under <StrictMode>) are held until the test
+      // answers them; every read after Start answers the server's state.
+      let started = false;
+      const heldReads: Array<(answer: api.BackfillStatusResponse) => void> = [];
+      const statusSpy = vi
+        .spyOn(api, 'getBackfillStatus')
+        .mockImplementation(() =>
+          started ? Promise.resolve(server) : new Promise((resolve) => heldReads.push(resolve)),
+        );
+
+      const { result } = renderHook(() => useBackfillProgress({ intervalMs: 50 }), { wrapper: StrictMode });
+      expect(heldReads.length).toBeGreaterThan(0);
+
+      started = true;
+      server = {
+        status: 'running',
+        processed: 0,
+        synced: 0,
+        sent: 0,
+        failed: 0,
+        total: 100,
+        percent: 0,
+        eta_seconds: null,
+        error: null,
+        started_at: '2026-12-08 10:00:00',
+        completed_at: null,
+        audience_estimate: null,
+      };
+      await act(async () => {
+        await result.current.start();
+      });
+      expect(result.current.progress.status).toBe('running');
+
+      // The mount read answers late, with the previous run.
+      await act(async () => {
+        heldReads.forEach((resolve) => resolve(previousRun));
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(result.current.progress.status).toBe('running');
+      expect(result.current.progress.total).toBe(100);
+
+      server = { ...server, processed: 50, synced: 50, sent: 50, percent: 50 };
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(50);
+      });
+      expect(result.current.progress.status).toBe('running');
+      expect(result.current.progress.processed).toBe(50);
+
+      server = {
+        ...server,
+        status: 'completed',
+        processed: 100,
+        synced: 100,
+        sent: 100,
+        percent: 100,
+        completed_at: '2026-12-08 10:01:30',
+      };
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(50);
+      });
+      expect(result.current.progress.status).toBe('completed');
+      expect(result.current.progress.completedAt).toBe('2026-12-08 10:01:30');
+
+      // No poll after the completed answer.
+      const reads = statusSpy.mock.calls.length;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(500);
+      });
+      expect(statusSpy).toHaveBeenCalledTimes(reads);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('records a poll-loop error without crashing the hook', async () => {
     vi.spyOn(api, 'startBackfill').mockResolvedValue({
       job_id: 42,
