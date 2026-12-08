@@ -238,6 +238,20 @@ export function pickRecipe(
   return trigger.recipe_et;
 }
 
+/**
+ * The engine's minimum days between two of this email's sends to one
+ * customer — the §11 `min_cooldown` rule's `params.cooldown_days`
+ * (contract v1.38.0), or null when the email has none. The engine
+ * applies the larger of it and the stored `cooldown_days`, and still
+ * accepts a lower value, so this only informs: it never blocks a save.
+ */
+export function minCooldownDays(trigger: Pick<AutomationCatalogTrigger, 'engine_rules'>): number | null {
+  const rules = Array.isArray(trigger.engine_rules) ? trigger.engine_rules : [];
+  const rule = rules.find((item) => item.key === 'min_cooldown');
+  const days = rule?.params?.cooldown_days;
+  return typeof days === 'number' && Number.isInteger(days) && days >= 1 ? days : null;
+}
+
 const NUMERIC_ID = /^\d+$/;
 // Deliberately simple — the engine's Zod email check is the backstop.
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

@@ -519,6 +519,83 @@ describe('EngineAutomationsSection', () => {
     expect(cooldown.value).toBe('1');
   });
 
+  describe('the engine minimum between emails (CON-504, contract §11 min_cooldown)', () => {
+    const spacing = { key: 'spacing', label_en: 'At most one engine email per customer in 3 days.', params: { min_gap_days: 3 } };
+    const withMinimum: AutomationsCatalogResponse = {
+      ...CATALOG,
+      triggers: CATALOG.triggers.map((trigger) => ({
+        ...trigger,
+        engine_rules: [spacing, { key: 'min_cooldown', label_en: 'At least 30 days apart.', params: { cooldown_days: 30 } }],
+      })),
+    };
+
+    function storedCooldown(days: number): void {
+      configMock.mockResolvedValue({
+        configs: [
+          {
+            trigger_key: 'quantum_upsell_2027',
+            enabled: true,
+            language_mode: 'single',
+            automation_map: { id: '123' },
+            cooldown_days: days,
+            daily_cap: null,
+            test_mode: true,
+            test_emails: ['owner@shop.example'],
+          },
+        ],
+      });
+    }
+
+    it('shows the minimum beside the cooldown when the engine sets one', async () => {
+      catalogMock.mockResolvedValue(withMinimum);
+      storedCooldown(45);
+      render(<Harness initial={connectedState()} />);
+
+      expect(
+        await screen.findByText('Campaign Intelligence waits at least 30 days between two of these emails to the same customer.'),
+      ).toBeInTheDocument();
+      expect(screen.getByLabelText(/cooldown/i)).toHaveValue(45);
+      expect(screen.queryByText(/not applied/i)).not.toBeInTheDocument();
+    });
+
+    it('reads a stored cooldown below the minimum as not applied, and still keeps it', async () => {
+      catalogMock.mockResolvedValue(withMinimum);
+      storedCooldown(14);
+      render(<Harness initial={connectedState()} />);
+
+      expect(
+        await screen.findByText('Not applied: 14 days is below the minimum, so Campaign Intelligence waits 30 days.'),
+      ).toBeInTheDocument();
+      const cooldown = screen.getByLabelText(/cooldown/i);
+      expect(cooldown).toHaveValue(14);
+      expect(cooldown).not.toHaveAttribute('aria-invalid', 'true');
+
+      // A value typed at or above the minimum applies; a lower one is kept as typed.
+      fireEvent.change(cooldown, { target: { value: '30' } });
+      fireEvent.blur(cooldown);
+      expect(screen.queryByText(/not applied/i)).not.toBeInTheDocument();
+      fireEvent.change(cooldown, { target: { value: '10' } });
+      fireEvent.blur(cooldown);
+      expect(cooldown).toHaveValue(10);
+      expect(
+        screen.getByText('Not applied: 10 days is below the minimum, so Campaign Intelligence waits 30 days.'),
+      ).toBeInTheDocument();
+    });
+
+    it('shows the cooldown as before when the email has no minimum', async () => {
+      catalogMock.mockResolvedValue({
+        ...CATALOG,
+        triggers: CATALOG.triggers.map((trigger) => ({ ...trigger, engine_rules: [spacing] })),
+      });
+      storedCooldown(5);
+      render(<Harness initial={connectedState()} />);
+
+      expect(await screen.findByLabelText(/cooldown/i)).toHaveValue(5);
+      expect(screen.queryByText(/campaign intelligence waits/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/not applied/i)).not.toBeInTheDocument();
+    });
+  });
+
   it('warns when an enabled test-mode row has no test addresses (T2.4/3)', async () => {
     render(<Harness initial={connectedState()} />);
 

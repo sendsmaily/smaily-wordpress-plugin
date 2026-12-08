@@ -189,7 +189,8 @@ if ( ( $method === 'DELETE' && preg_match( '#^/api/v1/customer/[^/]+$#', $path )
  * Automation trigger catalog (§11) — shared by GET /automations/catalog and
  * the PUT /automations/config trigger_key validation ("tundmatu trigger").
  * Mirrors the live shape exactly: all seven per-trigger fields (recipe_en
- * added in contract v1.2.0). Keys are mock-stable so tests
+ * added in contract v1.2.0), plus the v1.38.0 `min_cooldown` engine rule on
+ * the win-back trigger (CON-504). Keys are mock-stable so tests
  * can PUT against them; the CONTRACT says render dynamically, so plugin
  * tests must not assert this exact key list as "the" catalog.
  */
@@ -212,6 +213,16 @@ function automations_catalog_triggers(): array {
 			'description_en' => 'Fires when a customer is predicted to churn (purchase pattern broken).',
 			'recipe_et'      => 'Ehita Smailys "form submitted" trigeriga win-back automatsioon soovitusslottidega.',
 			'recipe_en'      => 'Build a Smaily win-back automation with a "form submitted" trigger and recommendation slots.',
+			// §11 v1.38.0: the engine's minimum days between two of these
+			// emails to one customer, whatever the stored cooldown_days.
+			'engine_rules'   => array(
+				array(
+					'key'      => 'min_cooldown',
+					'label_et' => 'Kaks sellist kirja ühele kliendile on vähemalt 30 päeva vahega.',
+					'label_en' => 'Two of these emails to one customer are at least 30 days apart.',
+					'params'   => array( 'cooldown_days' => 30 ),
+				),
+			),
 		),
 		array(
 			'key'            => 'life_stage',

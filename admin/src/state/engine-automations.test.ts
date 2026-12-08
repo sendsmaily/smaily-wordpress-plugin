@@ -13,6 +13,7 @@ import {
   engineTriggerStatus,
   fallbackLanguage,
   issuesByTrigger,
+  minCooldownDays,
   pickRecipe,
   saveEngineAutomations,
   setFallbackLanguage,
@@ -253,6 +254,27 @@ describe('pickRecipe — forward-compatible recipe locale pick (T2.4/5)', () => 
 
   it('always shows recipe_et to Estonian locales', () => {
     expect(pickRecipe({ recipe_et: 'Retsept', recipe_en: 'Recipe' }, true)).toBe('Retsept');
+  });
+});
+
+describe('minCooldownDays — the §11 min_cooldown rule (CON-504)', () => {
+  it('reads params.cooldown_days of the min_cooldown rule', () => {
+    expect(
+      minCooldownDays({
+        engine_rules: [
+          { key: 'spacing', params: { min_gap_days: 3 } },
+          { key: 'min_cooldown', params: { cooldown_days: 30 } },
+        ],
+      }),
+    ).toBe(30);
+  });
+
+  it('answers null when the email has no minimum or the rule carries no usable number', () => {
+    expect(minCooldownDays({})).toBeNull();
+    expect(minCooldownDays({ engine_rules: [{ key: 'spacing', params: { min_gap_days: 3 } }] })).toBeNull();
+    expect(minCooldownDays({ engine_rules: [{ key: 'min_cooldown' }] })).toBeNull();
+    expect(minCooldownDays({ engine_rules: [{ key: 'min_cooldown', params: { cooldown_days: '30' } }] })).toBeNull();
+    expect(minCooldownDays({ engine_rules: [{ key: 'min_cooldown', params: { cooldown_days: 0 } }] })).toBeNull();
   });
 });
 

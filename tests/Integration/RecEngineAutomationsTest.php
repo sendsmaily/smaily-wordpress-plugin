@@ -102,6 +102,17 @@ final class RecEngineAutomationsTest extends TestCase {
 		self::assertIsString( $body['docs'] );
 		self::assertNotSame( '', $body['docs'], 'The docs help URL comes from the response — the UI must link it, not hardcode it.' );
 
+		// The engine rules reach the admin as the engine sent them: the
+		// settings read the §11 min_cooldown minimum from them (CON-504).
+		$rules = array();
+		foreach ( $body['triggers'] as $trigger ) {
+			foreach ( $trigger['engine_rules'] ?? array() as $rule ) {
+				$rules[ $rule['key'] ] = $rule;
+			}
+		}
+		self::assertArrayHasKey( 'min_cooldown', $rules, 'The mock serves a §11 min_cooldown rule.' );
+		self::assertSame( array( 'cooldown_days' => 30 ), $rules['min_cooldown']['params'] );
+
 		// The proxy forwards the engine body only — never the Bearer key.
 		$decoded_api_key = ( new RecEngineSettings() )->api_key();
 		$serialised      = (string) wp_json_encode( $body );
