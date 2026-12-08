@@ -98,13 +98,30 @@ final class TransactionalSuppressionTest extends TestCase {
 		$this->options['smly_plus_shipped_order_statuses'] = array( 'completed' );
 		$gate        = $this->gate_recording_orders();
 		$suppression = new TransactionalSuppression( $gate );
-		$order       = $this->createMock( \WC_Order::class );
+		$order       = $this->order_created_via( 'checkout' );
 
 		$suppression->filter_processing_order( true, $order );
 		$suppression->filter_completed_order( true, $order );
 		$suppression->filter_processing_order( true, 'not-an-order' );
 
 		self::assertSame( array( $order, $order, null ), $gate->orders );
+	}
+
+	public function test_an_order_not_placed_at_the_checkout_keeps_woocommerces_own_confirmation(): void {
+		// Pre-3.28.0 audit M1: the Smaily confirmation goes only to a checkout
+		// order (CON-500), so any other order keeps WooCommerce's own email.
+		$suppression = new TransactionalSuppression( $this->gate_open_for( TransactionalGate::TRIGGER_ORDER_CONFIRMATION ) );
+
+		foreach ( array( 'admin', 'rest-api', '' ) as $created_via ) {
+			$order = $this->order_created_via( $created_via );
+			self::assertTrue( $suppression->filter_processing_order( true, $order ), $created_via );
+			self::assertTrue( $suppression->filter_on_hold_order( true, $order ), $created_via );
+		}
+		foreach ( array( 'checkout', 'store-api' ) as $created_via ) {
+			$order = $this->order_created_via( $created_via );
+			self::assertFalse( $suppression->filter_processing_order( true, $order ), $created_via );
+			self::assertFalse( $suppression->filter_on_hold_order( true, $order ), $created_via );
+		}
 	}
 
 	public function test_everything_off_is_zero_behavior_change(): void {
@@ -160,6 +177,18 @@ final class TransactionalSuppressionTest extends TestCase {
 	}
 
 	// --- helpers -------------------------------------------------------------
+
+	private function order_created_via( string $created_via ): \WC_Order {
+		return new class( $created_via ) extends \WC_Order {
+			private string $created_via;
+			public function __construct( string $created_via ) {
+				$this->created_via = $created_via;
+			}
+			public function get_created_via( $context = 'view' ) {
+				return $this->created_via;
+			}
+		};
+	}
 
 	private function gate_recording_orders(): TransactionalGate {
 		return new class() extends TransactionalGate {

@@ -12819,6 +12819,11 @@ too, and is the fallback of a confirmation sent on hold:**
   `to_status` and keeps the Processing order fallback.
 - The Event Log's retry refusal (`wc_email_sent`) holds unchanged: a
   failed On hold row also fell back to a WooCommerce email.
+- **Scope (pre-3.28.0 code-quality audit M1, Erkki 2026-12-08):** the
+  Processing order and Order on hold emails are suppressed only for an
+  order `PaymentReminderCheck::placed_at_checkout()` accepts — the orders
+  the confirmation goes to; an order made in wp-admin or through the REST
+  API keeps WooCommerce's own email.
 
 ### CON-501 — The merchant ticks extra order fields for the transactional emails, one by one (Erkki, 2026-12-08)
 
