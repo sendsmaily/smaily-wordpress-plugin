@@ -11237,6 +11237,45 @@ connection scope per route (`connection_scope()` in `router.php`) and its §3c
 sku limit is 72. Live proof is human acceptance: the engine's assignment flag
 is off, so every live connection answers `""` today.
 
+### CON-273 — The admin's store totals are kept for five minutes and forgotten when their meaning changes (2026-12-08)
+
+**Context:** every Smaily Connect admin page (Initial setup, Settings,
+Dashboard, Log) builds the boot payload, and `EnvDetector::store_totals()`
+ran four counts for its `storeTotals` on each load: `count_users()`, the
+customer-scope count (`CustomerBackfillJob::count_in_scope()` — a `usermeta`
+sub-query and an order sub-query, on legacy storage a `postmeta` join over
+the history window), `wc_get_orders()` with `limit -1` (every order id
+loaded into PHP) and `wp_count_posts( 'product' )`. On a large store that is
+seconds of database time per page view (audit 2026-11-02 L3). Other admin
+pages never ran them: `smaily_connect_enqueue_admin_bundle()` returns before
+the detector unless the hook suffix names a Smaily Connect page.
+**Decision:**
+- The four figures are kept in the transient `smly_plus_store_totals`
+  (`EnvDetector::STORE_TOTALS_TRANSIENT`) for 5 minutes
+  (`STORE_TOTALS_TTL` = 300). A miss counts them once and stores them; a hit
+  counts nothing. Five minutes keeps them next to the import's own figures:
+  the wizard's "about N will be synced" estimate (`BackfillEndpoint`) and the
+  imports' `count_total()` are still counted on each request, and a store
+  rarely changes by much in five minutes. A finite expiry keeps the
+  transient out of autoload.
+- A change of an option that changes which users `engineCustomers` counts
+  deletes the transient: `ContactSyncMode::OPTION_SYNC_ENABLED`,
+  `ContactSyncMode::OPTION_MODE` (the contact audience) and
+  `RecEngineSettings::OPTION_CONFIG` (the history horizon of the customer
+  scope). `EnvDetector::register()` (from `Bootstrap::boot()`, every request)
+  hooks their `add_option_` / `update_option_` / `delete_option_` actions, so
+  every writer is covered — the settings route, the setup exchange, a ping,
+  a disconnect. A new option that changes what a count means joins
+  `STORE_TOTALS_INPUTS`. The other three counts depend on store data only,
+  which the expiry covers.
+- What each figure counts is unchanged.
+**Relationships:** closes audit 2026-11-02 L3 (the audit recommended "only
+when connected, or cache it briefly" — caching keeps `engineCustomers` shown
+on a store that is not connected). `EnvScrub::reset()` deletes the transient.
+Pinned by `tests/Unit/Wizard/EnvDetectorTest.php` and
+`tests/Integration/EnvDetectorStoreTotalsTest.php` (no query on a page outside
+the plugin, one count then a hit, a mode save and an engine config forget).
+
 ## How to keep this document going
 
 For every new significant technical decision (as part of a sub-PR plan or
