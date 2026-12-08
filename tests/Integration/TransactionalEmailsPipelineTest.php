@@ -369,6 +369,83 @@ final class TransactionalEmailsPipelineTest extends TestCase {
 		self::assertSame( '', $context['order_meta_tracking_code'] );
 	}
 
+	public function test_the_confirmation_shows_every_fee_and_its_rows_add_up_to_the_total_whatever_the_stored_tax(): void {
+		// CON-506 on a real WooCommerce order: two lines priced with tax
+		// (10.00 each at 24 %, net stored unrounded), a deposit, free shipping
+		// given as a negative fee, and a shipping line with tax — while the
+		// order's stored tax lacks the shipping tax, as a fee or shipping
+		// plugin left it in the pilot shop.
+		$this->configure( array( 'order_confirmation' => '4242' ) );
+
+		$product = wc_get_product( $this->make_product( 'Fee Order Product', 10.00 ) );
+		$order   = wc_create_order();
+		$order->set_billing_email( 'fees@example.test' );
+		$order->set_created_via( 'checkout' );
+		foreach ( array( 'A', 'B' ) as $name ) {
+			$line = new \WC_Order_Item_Product();
+			$line->set_product( $product );
+			$line->set_name( 'Fee Order Product ' . $name );
+			$line->set_quantity( 1 );
+			$line->set_subtotal( '8.06452' );
+			$line->set_total( '8.06452' );
+			$line->set_taxes( array( 'total' => array( 1 => '1.94' ), 'subtotal' => array( 1 => '1.94' ) ) );
+			$order->add_item( $line );
+		}
+		foreach ( array( array( 'Pant & deposit', '0.10', '0.02' ), array( 'Free shipping', '-3.00', '-0.72' ) ) as $fee_data ) {
+			$fee = new \WC_Order_Item_Fee();
+			$fee->set_name( $fee_data[0] );
+			$fee->set_total( $fee_data[1] );
+			$fee->set_taxes( array( 'total' => array( 1 => $fee_data[2] ) ) );
+			$order->add_item( $fee );
+		}
+		$shipping = new \WC_Order_Item_Shipping();
+		$shipping->set_method_title( 'Courier' );
+		$shipping->set_method_id( 'flat_rate' );
+		$shipping->set_total( '3.00' );
+		$shipping->set_taxes( array( 'total' => array( 1 => '0.72' ) ) );
+		$order->add_item( $shipping );
+		$order->set_shipping_total( '3.00' );
+		$order->set_shipping_tax( '0' );
+		$order->set_cart_tax( '3.18' );
+		$order->set_total( '20.12' );
+		$order->set_status( 'pending' );
+		$order_id               = (int) $order->save();
+		$this->created_orders[] = $order_id;
+		self::assertSame( '3.18', (string) wc_get_order( $order_id )->get_total_tax(), 'The stored tax lacks the shipping tax.' );
+
+		$captured = array();
+		$fake     = $this->fake_transport( $captured );
+		add_filter( 'pre_http_request', $fake, 10, 3 );
+		try {
+			$this->place_order( $order_id );
+			wc_get_order( $order_id )->payment_complete( 'txn-con-506' );
+		} finally {
+			remove_filter( 'pre_http_request', $fake, 10 );
+		}
+
+		self::assertCount( 1, $captured );
+		$context  = $captured[0]['body']['context'];
+		$currency = ' ' . get_woocommerce_currency();
+		self::assertSame( '20.12', $context['order_total_raw'] );
+		self::assertSame( '20.00', $context['order_subtotal_raw'], 'Each line is rounded to the charged 10.00 before the lines are added.' );
+		self::assertSame( '3.72', $context['order_shipping_raw'], 'The shipping line with its tax; the negative fee is not netted into it.' );
+		self::assertSame( '3.90', $context['order_tax_raw'], 'The taxes of the lines, fees and shipping: 3.88 + 0.02 − 0.72 + 0.72.' );
+		self::assertSame( 'Pant &amp; deposit', $context['order_fee_name_1'] );
+		self::assertSame( '0.12' . $currency, $context['order_fee_1'] );
+		self::assertSame( 'Free shipping', $context['order_fee_name_2'] );
+		self::assertSame( '-3.72' . $currency, $context['order_fee_2'] );
+		self::assertSame( '', $context['order_fee_name_3'] );
+		self::assertSame( '', $context['order_fee_10'] );
+		self::assertSame( '-3.60' . $currency, $context['order_fees_total'] );
+		self::assertSame( '', $context['over_10_fees'] );
+		$cents = static fn ( string $amount ): int => (int) round( (float) $amount * 100 );
+		self::assertSame(
+			$cents( $context['order_total_raw'] ),
+			$cents( $context['order_subtotal_raw'] ) + $cents( $context['order_fees_total'] ) + $cents( $context['order_shipping_raw'] ),
+			'order_subtotal + order_fees_total + order_shipping = order_total.'
+		);
+	}
+
 	public function test_a_completed_order_sends_the_shipping_confirmation_at_once_and_the_follow_up_after_the_delay(): void {
 		// PRO-4095: one transition into `completed` does both — the shipping
 		// confirmation goes out now, the follow-up waits its 3 days.

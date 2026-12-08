@@ -154,6 +154,7 @@ final class TransactionalPayloadBuilderTest extends TestCase {
 				'total_tax'      => 6.24,
 				'shipping_total' => 3.00,
 				'shipping_tax'   => 0.72,
+				'shipping_lines' => array( array( 'id' => 'flat_rate', 'total' => 3.00, 'total_tax' => 0.72 ) ),
 				'items'          => array(
 					$this->fake_item( array( 'name' => 'A', 'qty' => 2, 'subtotal' => 20.00, 'subtotal_tax' => 4.80, 'total' => 18.00, 'total_tax' => 4.32 ) ),
 					$this->fake_item( array( 'name' => 'B', 'qty' => 1, 'total' => 5.00, 'total_tax' => 1.20 ) ),
@@ -167,6 +168,133 @@ final class TransactionalPayloadBuilderTest extends TestCase {
 		self::assertSame( '28.52 EUR', $context['order_subtotal'], 'After discounts, tax included: 18.00 + 4.32 + 5.00 + 1.20.' );
 		self::assertSame( '6.24 EUR', $context['order_tax'] );
 		self::assertSame( '3.72 EUR', $context['order_shipping'], 'Shipping carries its tax, like every other amount.' );
+	}
+
+	public function test_the_tax_is_the_sum_of_the_line_fee_and_shipping_taxes_not_the_stored_total(): void {
+		// CON-506: a fee or shipping plugin left the order's stored tax
+		// without the shipping tax (the pilot shop: 303 of 540 paid orders).
+		// The lines still carry it: 4.80 + 0.02 + 0.72.
+		$order = $this->fake_order(
+			array(
+				'total'          => 28.62,
+				'total_tax'      => 4.82,
+				'shipping_total' => 3.00,
+				'shipping_tax'   => 0.00,
+				'shipping_lines' => array( array( 'id' => 'flat_rate', 'total' => 3.00, 'total_tax' => 0.72 ) ),
+				'fees'           => array( array( 'name' => 'Deposit', 'total' => 0.08, 'total_tax' => 0.02 ) ),
+				'items'          => array(
+					$this->fake_item( array( 'name' => 'A', 'qty' => 1, 'total' => 20.00, 'total_tax' => 4.80 ) ),
+				),
+			)
+		);
+
+		$context = $this->builder()->build( $order );
+
+		self::assertSame( '5.54 EUR', $context['order_tax'] );
+		self::assertSame( '5.54', $context['order_tax_raw'] );
+		self::assertSame( '3.72 EUR', $context['order_shipping'], 'The shipping lines carry their tax although the stored shipping tax is 0.' );
+		$this->assert_rows_add_up_to_the_total( $context );
+	}
+
+	public function test_every_fee_reaches_its_slot_with_its_tax_and_the_rows_add_up_to_the_total(): void {
+		// CON-506: a bottle deposit and free shipping given as a negative fee.
+		// 24.80 + (0.12 − 3.72) + 3.72 = 24.92.
+		$order = $this->fake_order(
+			array(
+				'total'          => 24.92,
+				'shipping_lines' => array( array( 'id' => 'flat_rate', 'total' => 3.00, 'total_tax' => 0.72 ) ),
+				'fees'           => array(
+					array( 'name' => 'Pant & <b>deposit</b>', 'total' => 0.10, 'total_tax' => 0.02 ),
+					array( 'name' => 'Free shipping', 'total' => -3.00, 'total_tax' => -0.72 ),
+				),
+				'items'          => array(
+					$this->fake_item( array( 'name' => 'A', 'qty' => 1, 'total' => 20.00, 'total_tax' => 4.80 ) ),
+				),
+			)
+		);
+
+		$context = $this->builder()->build( $order );
+
+		self::assertSame( 'Pant &amp; &lt;b&gt;deposit&lt;/b&gt;', $context['order_fee_name_1'], 'Escaped like every other text field (PRO-1537).' );
+		self::assertSame( '0.12 EUR', $context['order_fee_1'], 'The fee with its tax.' );
+		self::assertSame( 'Free shipping', $context['order_fee_name_2'] );
+		self::assertSame( '-3.72 EUR', $context['order_fee_2'], 'A negative fee keeps its sign.' );
+		self::assertSame( '', $context['order_fee_name_3'] );
+		self::assertSame( '', $context['order_fee_3'] );
+		self::assertSame( '-3.60 EUR', $context['order_fees_total'] );
+		self::assertSame( '', $context['over_10_fees'] );
+		self::assertSame( '3.72 EUR', $context['order_shipping'], 'A negative fee is not netted into the shipping.' );
+		self::assertSame( '4.82 EUR', $context['order_tax'], '4.80 + 0.02 − 0.72 + 0.72.' );
+		$this->assert_rows_add_up_to_the_total( $context );
+	}
+
+	public function test_an_order_without_fees_sends_every_fee_slot_empty_and_the_figures_as_before(): void {
+		// CON-506: the same order as test_subtotal_tax_and_shipping_are_formatted_like_the_total
+		// reads the same subtotal, tax and shipping it read before fees were sent.
+		$order = $this->fake_order(
+			array(
+				'total'          => 32.24,
+				'total_tax'      => 6.24,
+				'shipping_total' => 3.00,
+				'shipping_tax'   => 0.72,
+				'shipping_lines' => array( array( 'id' => 'flat_rate', 'total' => 3.00, 'total_tax' => 0.72 ) ),
+				'items'          => array(
+					$this->fake_item( array( 'name' => 'A', 'qty' => 2, 'subtotal' => 20.00, 'subtotal_tax' => 4.80, 'total' => 18.00, 'total_tax' => 4.32 ) ),
+					$this->fake_item( array( 'name' => 'B', 'qty' => 1, 'total' => 5.00, 'total_tax' => 1.20 ) ),
+				),
+			)
+		);
+
+		$context = $this->builder()->build( $order );
+
+		for ( $i = 1; $i <= 10; $i++ ) {
+			self::assertSame( '', $context[ 'order_fee_name_' . $i ], 'Every unused slot is sent empty, like the product slots.' );
+			self::assertSame( '', $context[ 'order_fee_' . $i ] );
+		}
+		self::assertArrayNotHasKey( 'order_fee_11', $context );
+		self::assertSame( '0.00 EUR', $context['order_fees_total'] );
+		self::assertSame( '', $context['over_10_fees'] );
+		self::assertSame( '28.52 EUR', $context['order_subtotal'] );
+		self::assertSame( '6.24 EUR', $context['order_tax'] );
+		self::assertSame( '3.72 EUR', $context['order_shipping'] );
+		$this->assert_rows_add_up_to_the_total( $context );
+	}
+
+	public function test_over_10_fees_flags_past_the_tenth_fee_and_the_total_counts_them_all(): void {
+		$fees = array();
+		for ( $i = 1; $i <= 11; $i++ ) {
+			$fees[] = array( 'name' => 'Fee ' . $i, 'total' => 1.00 );
+		}
+
+		$context = $this->builder()->build( $this->fake_order( array( 'total' => 11.00, 'fees' => $fees ) ) );
+
+		self::assertSame( 'true', $context['over_10_fees'] );
+		self::assertSame( 'Fee 10', $context['order_fee_name_10'] );
+		self::assertArrayNotHasKey( 'order_fee_name_11', $context );
+		self::assertSame( '11.00 EUR', $context['order_fees_total'] );
+	}
+
+	public function test_each_line_is_rounded_before_the_lines_are_added(): void {
+		// CON-506: prices entered with tax. WooCommerce stores each line's net
+		// amount unrounded (10.00 at 24 % VAT: 8.06452 + 1.94 tax) and charges
+		// 10.00 a line. Adding the unrounded lines first read 20.01 — a cent
+		// over the total; each line is rounded to the store's decimals first.
+		$order = $this->fake_order(
+			array(
+				'total' => 20.00,
+				'items' => array(
+					$this->fake_item( array( 'name' => 'A', 'qty' => 1, 'total' => 8.06452, 'total_tax' => 1.94 ) ),
+					$this->fake_item( array( 'name' => 'B', 'qty' => 1, 'total' => 8.06452, 'total_tax' => 1.94 ) ),
+				),
+			)
+		);
+
+		$context = $this->builder()->build( $order );
+
+		self::assertSame( '20.00 EUR', $context['order_subtotal'] );
+		self::assertSame( '20.00', $context['order_subtotal_raw'] );
+		self::assertSame( '3.88 EUR', $context['order_tax'] );
+		$this->assert_rows_add_up_to_the_total( $context );
 	}
 
 	public function test_unformatted_amounts_are_sent_and_free_shipping_reads_as_zero(): void {
@@ -737,6 +865,22 @@ final class TransactionalPayloadBuilderTest extends TestCase {
 	}
 
 	/**
+	 * CON-506: the product subtotal, the fees and the shipping the email shows
+	 * add up to its total exactly, compared in whole cents.
+	 *
+	 * @param array<string, string> $context
+	 */
+	private function assert_rows_add_up_to_the_total( array $context ): void {
+		$cents = static fn ( string $amount ): int => (int) round( (float) $amount * 100 );
+
+		self::assertSame(
+			$cents( $context['order_total_raw'] ),
+			$cents( $context['order_subtotal_raw'] ) + $cents( $context['order_fees_total'] ) + $cents( $context['order_shipping_raw'] ),
+			'order_subtotal + order_fees_total + order_shipping = order_total'
+		);
+	}
+
+	/**
 	 * Builder with the image seam stubbed (unit env has no WC media stack).
 	 */
 	private function builder(): TransactionalPayloadBuilder {
@@ -883,21 +1027,60 @@ final class TransactionalPayloadBuilderTest extends TestCase {
 			}
 
 			public function get_shipping_methods() {
-				$lines = array();
+				// A line given by its method code alone carries no amount.
+				$given = $this->p['shipping_lines'] ?? array();
 				foreach ( $this->p['shipping_method_ids'] ?? array() as $id ) {
-					$lines[] = new class( $id ) {
-						private string $id;
+					$given[] = array( 'id' => $id );
+				}
+				$lines = array();
+				foreach ( $given as $line ) {
+					$lines[] = new class( $line ) {
+						private array $line;
 
-						public function __construct( string $id ) {
-							$this->id = $id;
+						public function __construct( array $line ) {
+							$this->line = $line;
 						}
 
 						public function get_method_id() {
-							return $this->id;
+							return (string) ( $this->line['id'] ?? '' );
+						}
+
+						public function get_total( $context = 'view' ) {
+							return (string) ( $this->line['total'] ?? '0' );
+						}
+
+						public function get_total_tax( $context = 'view' ) {
+							return (string) ( $this->line['total_tax'] ?? '0' );
 						}
 					};
 				}
 				return $lines;
+			}
+
+			public function get_fees() {
+				$fees = array();
+				foreach ( $this->p['fees'] ?? array() as $fee ) {
+					$fees[] = new class( $fee ) {
+						private array $fee;
+
+						public function __construct( array $fee ) {
+							$this->fee = $fee;
+						}
+
+						public function get_name( $context = 'view' ) {
+							return (string) ( $this->fee['name'] ?? '' );
+						}
+
+						public function get_total( $context = 'view' ) {
+							return (string) ( $this->fee['total'] ?? '0' );
+						}
+
+						public function get_total_tax( $context = 'view' ) {
+							return (string) ( $this->fee['total_tax'] ?? '0' );
+						}
+					};
+				}
+				return $fees;
 			}
 		};
 	}

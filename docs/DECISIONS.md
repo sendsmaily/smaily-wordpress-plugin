@@ -12953,3 +12953,51 @@ tags before they are escaped). Links are not escaped.
 eraser blanks them (pinned by `SmailyQueuePrivacyTest`).
 **Relationships:** PRO-1681 (run markers), CON-199 (discount codes),
 PRO-1729, F3-47, PRO-1537, PRO-3796 (`over_10_products` prefilled).
+
+### CON-506 — The transactional emails' tax and fee rows add up to the order total (Erkki, 2026-12-08)
+
+**Context:** the transactional emails carried `order_subtotal`,
+`order_shipping`, `order_tax` and `order_total`, but no fee: a bottle
+deposit, a handling or payment fee, or free shipping given as a negative
+fee (a WooCommerce fee line) was missing, so the rows fell short of the
+total. The tax came from the order's stored `get_total_tax()`, and the
+shipping from the stored `get_shipping_total()` + `get_shipping_tax()`,
+which a fee or shipping plugin can leave out of step with the order's own
+lines: in the pilot shop (1–8 Dec 2026) the stored tax differed from the
+lines' taxes in 447 of 540 paid orders (303 missed exactly the shipping
+tax), while the total equalled lines + fees + shipping with tax in all
+540. The pilot merchant Prike moves its order confirmation off a Nocode
+flow only once the rows add up.
+**Decision (Erkki, 2026-12-08; fee slots as specified):**
+- **Read from the lines, never the stored totals:** `order_subtotal` =
+  the product lines, `order_shipping` = the shipping lines
+  (`get_shipping_methods()`), each line's `get_total()` +
+  `get_total_tax()` (gross, PRO-1241); `order_tax` = the taxes of the
+  product, fee and shipping lines. `get_total_tax()`, `get_shipping_total()`
+  and `get_shipping_tax()` are no longer read. `order_total` stays the
+  stored `get_total()` — what was charged; correcting a shop's stored
+  totals is out of scope.
+- **Fees:** `order_fee_name_N` (the name, HTML-escaped like every text
+  field, PRO-1537) and `order_fee_N` (the fee with its tax, sign kept, in
+  the common amount format, `EmailParameters::amount()`), N = 1..10,
+  every unused slot `''` and always sent, like the product slots;
+  `order_fees_total` (every fee, those past slot 10 included, `0.00 EUR`
+  without fees) and `over_10_fees` (`true` or `''`). A negative fee is
+  never netted into `order_shipping`. No `_raw` twin for the fees (not
+  asked for).
+- **Rounding — each line is rounded, then the lines are added:** every
+  line's gross amount and its tax are rounded to `wc_get_price_decimals()`
+  before they are summed. WooCommerce stores a line's net amount unrounded
+  when prices are entered with tax (10.00 at 24 % VAT: 8.06452 + 1.94 tax)
+  and charges the rounded line (its cart rounds each line's tax and net
+  amount before the total), so rounding the sum read 20.01 for two such
+  lines where 20.00 was charged — a cent over the total. This changes
+  `order_subtotal` by a cent only on such an order, where it did not add
+  up before; an order with no fees and consistent stored totals reads the
+  same figures as before.
+- **Result:** `order_subtotal` + `order_fees_total` + `order_shipping` =
+  `order_total` exactly in the store's decimals whenever the stored total
+  equals the lines (as in all 540 pilot orders).
+**Relationships:** PRO-3190 (the subtotal, tax and shipping fields),
+PRO-1241 (gross money), CON-495 (the amount format), CON-501 (ticked
+order fields, out of scope here).

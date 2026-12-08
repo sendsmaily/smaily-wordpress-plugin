@@ -978,6 +978,10 @@ final class TransactionalEmailHookHandlerTest extends TestCase {
 				return array();
 			}
 
+			public function get_fees() {
+				return array();
+			}
+
 			public function update_meta_data( $key, $value, $unique_id = 0 ): void {
 				$this->meta[ $key ] = $value;
 			}

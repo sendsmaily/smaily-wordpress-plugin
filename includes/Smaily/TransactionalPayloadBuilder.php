@@ -116,14 +116,27 @@ class TransactionalPayloadBuilder {
 
 		// Every order-level money field is GROSS, like order_total (PRO-1241):
 		// the subtotal is the product lines after discounts, the shipping
-		// carries its tax.
+		// carries its tax. CON-506: all of them, and the tax, are added up
+		// from the order's lines — product, fee and shipping — each line
+		// rounded first, so subtotal + fees + shipping is the total. The
+		// stored tax and shipping tax are not read: a fee or shipping plugin
+		// can leave them out of step with the lines.
 		$total    = (float) $order->get_total();
 		$subtotal = 0.0;
+		$tax      = 0.0;
 		foreach ( $items as $item ) {
-			$subtotal += (float) $item->get_total() + (float) $item->get_total_tax();
+			$subtotal += $this->gross( $item );
+			$tax      += $this->line_tax( $item );
 		}
-		$tax      = (float) $order->get_total_tax();
-		$shipping = (float) $order->get_shipping_total() + (float) $order->get_shipping_tax();
+		$fees = array_values( $order->get_fees() );
+		foreach ( $fees as $fee ) {
+			$tax += $this->line_tax( $fee );
+		}
+		$shipping = 0.0;
+		foreach ( $order->get_shipping_methods() as $line ) {
+			$shipping += $this->gross( $line );
+			$tax      += $this->line_tax( $line );
+		}
 		$status   = (string) $order->get_status();
 		$currency = $this->currency( $order );
 		$store    = EmailParameters::store();
@@ -174,6 +187,7 @@ class TransactionalPayloadBuilder {
 		}
 
 		$context += $this->product_fields( $order, $items, $currency );
+		$context += $this->fee_fields( $fees, $currency );
 
 		// Built-in keys always win: an extra may use none of them, nor a
 		// personal-data key that is absent right now.
@@ -293,6 +307,62 @@ class TransactionalPayloadBuilder {
 				) + $line_extras;
 			}
 		);
+	}
+
+	/**
+	 * The order's fee lines (CON-506) — a deposit, a handling or payment fee,
+	 * free shipping given as a negative fee: `order_fee_name_N` and
+	 * `order_fee_N` (the fee with its tax, its sign kept) for slots 1..10,
+	 * every unused slot '' like the product slots; `order_fees_total` adds
+	 * up every fee, those past slot 10 too, which flag `over_10_fees`.
+	 *
+	 * @param array<int, \WC_Order_Item_Fee> $fees
+	 *
+	 * @return array<string, string>
+	 */
+	private function fee_fields( array $fees, string $currency ): array {
+		$fields = ProductMatrixBuilder::prefill( array( 'order_fee_name', 'order_fee' ) ) + array( 'over_10_fees' => '' );
+		$sum    = 0.0;
+		foreach ( $fees as $index => $fee ) {
+			$amount = $this->gross( $fee );
+			$sum   += $amount;
+			$slot   = $index + 1;
+			if ( $slot > ProductMatrixBuilder::MAX_PRODUCTS ) {
+				$fields['over_10_fees'] = 'true';
+				continue;
+			}
+			$fields[ 'order_fee_name_' . $slot ] = $this->escape( (string) $fee->get_name() );
+			$fields[ 'order_fee_' . $slot ]      = EmailParameters::amount( $amount, $currency );
+		}
+		$fields['order_fees_total'] = EmailParameters::amount( $sum, $currency );
+
+		return $fields;
+	}
+
+	/**
+	 * A product, fee or shipping line with its tax, rounded to the store's
+	 * price decimals (CON-506). WooCommerce keeps a line's net amount
+	 * unrounded when prices are entered with tax (10.00 at 24 %: 8.06452 +
+	 * 1.94) and charges the rounded line, so the lines are rounded before
+	 * they are added — adding them first can read a cent off the total.
+	 *
+	 * @param \WC_Order_Item_Product|\WC_Order_Item_Fee|\WC_Order_Item_Shipping $line
+	 */
+	private function gross( $line ): float {
+		return round( (float) $line->get_total() + (float) $line->get_total_tax(), $this->price_decimals() );
+	}
+
+	/**
+	 * A line's tax, rounded like gross().
+	 *
+	 * @param \WC_Order_Item_Product|\WC_Order_Item_Fee|\WC_Order_Item_Shipping $line
+	 */
+	private function line_tax( $line ): float {
+		return round( (float) $line->get_total_tax(), $this->price_decimals() );
+	}
+
+	private function price_decimals(): int {
+		return max( 0, (int) wc_get_price_decimals() );
 	}
 
 	/**
