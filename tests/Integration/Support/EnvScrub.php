@@ -187,6 +187,11 @@ final class EnvScrub {
 			// AccountPerLanguageConsentReadTest.
 			\Smaily\Connect\Smaily\ContactReconciler::OPTION_CURSOR,
 			\Smaily\Connect\Smaily\ContactReconciler::OPTION_ACCOUNT_CURSORS,
+			// Same class again (CON-478): the forms' workflow step and its
+			// notice are autoload=false and asserted on by
+			// FormWorkflowAdoptionTest.
+			\Smaily\Connect\Migration\FormWorkflowAdoption::OPTION_DONE,
+			\Smaily\Connect\Migration\FormWorkflowAdoption::OPTION_NOTICE,
 		) );
 		foreach ( $keys_to_flush as $key ) {
 			wp_cache_delete( (string) $key, 'options' );
