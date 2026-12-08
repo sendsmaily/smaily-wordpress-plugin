@@ -8310,6 +8310,10 @@ fixed: glob 7 in `blocks/` — test-exclude, npm-packlist and three rimraf
 copies call glob 7's callback form, which glob 14 removed, and Jest 29,
 markdownlint-cli and globby 6 pass glob 7 options; glob 7 builds its ignore
 patterns without the root path the advisory is about. Admin, storefront and block bundles stayed byte-identical.
+**Addendum (CON-56, 2026-12-09):** `blocks/` moves to `@wordpress/scripts`
+37. Every `blocks/` override above except `uuid@<11.1.1` is removed (its
+parent is gone or asks for a patched version); `npm-packlist@3 → glob
+^14.0.6` is added, so no glob 7 is left (entry "CON-56", 2026-12-09).
 
 ### PRO-3996 — An order or a login removes the buyer's carts, not an accented address's (2026-10-09)
 
@@ -8956,6 +8960,9 @@ maps to an alert GitHub auto-dismissed as a development dependency (`ajv`,
 **Relationships:** PRO-3858 (the `blocks/` overrides; this raises one of
 them), PRO-3444 (the `@wordpress/scripts` major, still open), CON-57 (the
 root-lockfile majors).
+**Superseded (2026-12-09):** the blocks move to `@wordpress/scripts` 37 for
+Dependabot #320 (entry "CON-56 — The blocks move to `@wordpress/scripts`
+37").
 
 ### CON-199 — Each automation email can carry the shopper's own single-use WooCommerce discount code (2026-10-23)
 
@@ -13289,3 +13296,72 @@ worded messages). Pinned by `tests/Unit/REST/ConsoleEntryEndpointTest.php`,
 `tests/Integration/ConsoleEntryTest.php` (mock switch
 `RecEngineMockServer::set_console_entry_link_base()`) and
 `admin/src/components/steps/OpenConsoleButton.test.tsx`.
+
+### CON-56 — The blocks move to `@wordpress/scripts` 37 (2026-12-09)
+
+**Context:** Dependabot #320 (`glob` 7 in `blocks/package-lock.json`) could
+not close under `@wordpress/scripts` 27: its parents (Jest 29, test-exclude,
+rimraf, markdownlint-cli, globby 6) came from that chain, and four `blocks/`
+overrides existed only for it. The earlier CON-56 entry kept 27 for want of
+another reason; this alert is the reason (PRO-3444).
+**Decision:** all four workspaces take `@wordpress/scripts` ^37 (37.3.0;
+Node `^22.22.2 || ^24.15.0 || >=26`, CI and release run Node 22, today
+22.23.x). What the major changes, and what follows here:
+- JSX compiles to `react/jsx-runtime`, loaded from the `react-jsx-runtime`
+  handle (WordPress 6.6+, our floor) instead of `react`. Every
+  `*.asset.php` swaps `react` for `react-jsx-runtime`; no other handle moves,
+  `block.json` files and CSS are byte-identical, bundles keep the same string
+  literals. The checkout opt-in block's WooCommerce dependency extraction
+  plugin (3.1) does not know the module and bundled React 19's runtime — a
+  copy whose elements the site's React 18 cannot render — so its
+  `webpack.config.js` maps the module to `ReactJSXRuntime` /
+  `react-jsx-runtime` itself. The WooCommerce plugin's 4.x/5.x depend on the
+  WordPress plugin's `next` tag (5.x also needs Node 24); not taken.
+- ESLint 10 reads only flat config: `blocks/eslint.config.cjs` (loaded by an
+  `eslint.config.cjs` in each workspace) keeps the 27 setup's rules — the
+  WordPress preset, WordPress/WooCommerce packages treated as runtime
+  externals (`import/internal-regex` + `no-unresolved` ignore, which
+  `@wordpress/eslint-plugin` 29 dropped), Jest rules for `__tests__`. The two
+  `.eslintrc` files go.
+- `test-unit-js` is Vitest since 36; the Jest suites stay Jest through
+  `test-unit-jest` with the migration guide's legacy set
+  (`@wordpress/jest-preset-default` 14.2, `babel-jest` / `jest` 30.5, the
+  build's own `@wordpress/babel-preset-default` 10) in `blocks/jest.config.cjs`.
+- The shared lint/test tools are `blocks/package.json` devDependencies, so
+  `npm run ci` there passes `--include-workspace-root`. It also pins
+  `prettier` to `npm:wp-prettier` (a fresh lockfile otherwise dedupes the
+  alias onto plain prettier) and React 18 (else the babel preset's React 19
+  is hoisted and the checkout test has two React copies).
+- The lockfile is regenerated (1703 → 1722 entries), so the checkout block's
+  `@wordpress/*` editor devDependencies take their latest in-range releases;
+  they are externals and only reach lint and tests.
+- Two source lines change for the new lint: an unused `catch` binding
+  (`landingpage/src/urlParser.js`) and one indent (`landingpage/src/edit.js`).
+**Overrides:** removed — `@puppeteer/browsers` / `puppeteer-core@13` /
+`puppeteer-core@20` (tar-fs, ws), `@sentry/node` (cookie),
+`@typescript-eslint/typescript-estree@6`, `@wordpress/scripts@27`
+(cross-spawn 5), `adm-zip`, `copy-webpack-plugin@10`, `get-uri@6`,
+`markdownlint-cli@0.31`, `markdownlint@0.25`, `postcss-selector-parser`,
+`sockjs@0.3`, `webpack-dev-server` (it would now force 6 back to 5): each
+parent is gone or now asks for a patched version itself. Kept —
+`uuid@<11.1.1` (the checkout block's `@wordpress/block-editor` 14 still asks
+for uuid 9). Added — `npm-packlist@3 → glob ^14.0.6`: wp-scripts 37 still
+lists npm-packlist 3 (for `plugin-zip`, which we never run), which asks for
+glob 7; wp-scripts calls only `packlist.sync()`, whose walker calls only
+`glob.sync()`, which glob 14 keeps. With it no glob 7 is left (10.5, 13.0.7,
+14.0.9 remain) and #320 closes.
+**Audit after:** `npm audit` in `blocks/` — 0 critical, 0 high, 31 moderate,
+3 low (before: 9 high, 84 moderate, 1 low). The moderates are glob ≤14.0.5
+under Jest 30 / test-exclude, the Jest 30.5 family itself, the editor
+packages' `@babel/runtime` / `showdown`, and wp-scripts 37's own markdownlint
+and npm-packlist chain; npm's only fix for them is a downgrade.
+**Checked:** blocks build, lint and test green; the block render integration
+tests (56) pass on WordPress 7.2 / WooCommerce 10.7 and on the oldest stack
+(6.6.11 / 6.9.4 / PHP 8.0); in both editors the four blocks register and
+render with no new console error (the 6.6 editor's "smaily/checkout-optin is
+already registered" shows with the old build too), and the checkout opt-in
+box renders and ticks on the 7.2 block checkout. `wp-scripts start` and
+`start --hot` run.
+**Relationships:** PRO-3858 (the overrides), PRO-3444 (this major), the
+earlier CON-56 entry (kept 27), CLAUDE.md "The blocks build with
+`@wordpress/scripts` 37".

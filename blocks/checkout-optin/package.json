@@ -11,7 +11,7 @@
 		"lint:js": "wp-scripts lint-js",
 		"packages-update": "wp-scripts packages-update",
 		"start": "wp-scripts start --webpack-copy-php",
-		"test:unit": "wp-scripts test-unit-js --passWithNoTests"
+		"test:unit": "wp-scripts test-unit-jest --passWithNoTests"
 	},
 	"devDependencies": {
 		"@woocommerce/dependency-extraction-webpack-plugin": "^3.1.0",
@@ -19,7 +19,7 @@
 		"@wordpress/blocks": "^14.11.0",
 		"@wordpress/element": "^6.22.0",
 		"@wordpress/prettier-config": "^4.22.0",
-		"@wordpress/scripts": "^27",
+		"@wordpress/scripts": "^37",
 		"eslint-plugin-prettier": "^5.4.0",
 		"mini-css-extract-plugin": "^2.9.2",
 		"prettier": "npm:wp-prettier@^3.0.3"

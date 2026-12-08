@@ -1,4 +1,3 @@
-/* eslint-env jest */
 /* eslint-disable import/no-extraneous-dependencies -- React comes with @wordpress/element. */
 
 // Tell React the renders below run inside act().
