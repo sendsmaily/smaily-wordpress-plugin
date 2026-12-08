@@ -38,6 +38,9 @@ final class NewsletterSignupTest extends TestCase {
 	/** @var array<int, int> */
 	private array $created_users = array();
 
+	/** @var array<int, int> Coupon templates this test made. */
+	private array $coupons = array();
+
 	protected function setUp(): void {
 		parent::setUp();
 		EnvScrub::reset();
@@ -70,6 +73,23 @@ final class NewsletterSignupTest extends TestCase {
 			wp_delete_user( $user_id );
 		}
 		$this->created_users = array();
+		if ( class_exists( 'WC_Coupon' ) ) {
+			// The template, and the codes the plugin made from it.
+			$generated = get_posts(
+				array(
+					'post_type'   => 'shop_coupon',
+					'post_status' => 'any',
+					'numberposts' => -1,
+					'fields'      => 'ids',
+					// phpcs:ignore WordPress.DB.SlowDBQuery.slow_query_meta_key
+					'meta_key'    => \Smaily\Connect\Integrations\WooCommerce\AutomationDiscount::META_GENERATED_FROM,
+				)
+			);
+			foreach ( array_merge( $this->coupons, array_map( 'intval', $generated ) ) as $coupon_id ) {
+				wp_delete_post( $coupon_id, true );
+			}
+		}
+		$this->coupons = array();
 		HookHandler::reset_seen();
 		wp_set_current_user( 0 );
 
@@ -88,7 +108,7 @@ final class NewsletterSignupTest extends TestCase {
 	 */
 	public function test_a_form_signup_with_contact_sync_off_subscribes_and_starts_the_welcome(): void {
 		$this->enable_welcome();
-		$form = $this->block_form( '{"showNameField":true,"hiddenFields":[{"name":"source","value":"footer"}]}' );
+		$form = $this->block_form( '{"showNameField":true,"hiddenFields":[{"name":"source","value":"footer"},{"name":"smaily_rec_profiling","value":"1"}]}' );
 
 		$response = $this->submit(
 			$form,
@@ -111,6 +131,7 @@ final class NewsletterSignupTest extends TestCase {
 		self::assertSame( 0, $row['is_unsubscribed'], 'A form signup subscribes again after an unsubscribe.' );
 		self::assertSame( 'Mari', $row['name'] );
 		self::assertSame( 'footer', $row['source'] );
+		self::assertArrayNotHasKey( 'smaily_rec_profiling', $row, 'A field the plugin owns is never written from a form (CON-478 audit).' );
 
 		self::assertNotNull( $welcome, 'The welcome starts with contact sync off.' );
 		self::assertSame( self::WELCOME_WORKFLOW, (string) $welcome['body']['autoresponder'] );
@@ -240,8 +261,10 @@ final class NewsletterSignupTest extends TestCase {
 		$this->enable_welcome();
 		$form = $this->shortcode_form();
 
+		$refused    = add_query_arg( 'code', (string) SignupEndpoint::CODE_FAILED, $form['failure'] );
 		$cross_site = $this->submit( $form, array( 'email' => self::EMAIL ), 'cross-site' );
-		self::assertSame( 403, $cross_site->get_status() );
+		self::assertSame( 303, $cross_site->get_status() );
+		self::assertSame( $refused, $cross_site->get_headers()['Location'] ?? null, 'A refusal goes back to the failure page, never a page of JSON.' );
 		self::assertSame( 'no-store, private', $cross_site->get_headers()['Cache-Control'] ?? null );
 
 		$honeypot = $this->submit(
@@ -258,7 +281,7 @@ final class NewsletterSignupTest extends TestCase {
 
 		$forged                                     = $form;
 		$forged['inputs'][ SignupForm::FIELD_FORM ] = base64_encode( (string) wp_json_encode( array( 'success_url' => 'https://evil.example/' ) ) );
-		self::assertSame( 400, $this->submit( $forged, array( 'email' => self::EMAIL ) )->get_status() );
+		self::assertSame( add_query_arg( 'code', (string) SignupEndpoint::CODE_FAILED, home_url( '/' ) ), $this->submit( $forged, array( 'email' => self::EMAIL ) )->get_headers()['Location'] ?? null );
 
 		self::assertSame( array(), $this->flush(), 'Nothing reached Smaily.' );
 
@@ -266,34 +289,131 @@ final class NewsletterSignupTest extends TestCase {
 		for ( $i = 5; $i <= SignupEndpoint::RL_MAX_PER_IP; $i++ ) {
 			$this->submit( $form, array( 'email' => 'nobody' ) );
 		}
-		self::assertSame( 429, $this->submit( $form, array( 'email' => self::EMAIL ) )->get_status() );
+		self::assertSame( $refused, $this->submit( $form, array( 'email' => self::EMAIL ) )->get_headers()['Location'] ?? null );
 
 		delete_option( 'smaily_connect_api_credentials' );
 		delete_transient( $this->throttle_key() );
 		self::assertSame( 404, $this->submit( $form, array( 'email' => self::EMAIL ) )->get_status() );
 	}
 
+	public function test_a_return_page_on_another_site_is_never_used(): void {
+		$form = $this->form( do_shortcode( '[smaily_connect_newsletter_form success_url="https://evil.example/thanks" failure_url="https://evil.example/sorry"]' ) );
+
+		$request = new WP_REST_Request( 'POST', '/smaily-connect/v1' . SignupEndpoint::ROUTE );
+		$request->set_header( 'Sec-Fetch-Site', 'same-origin' );
+		$request->set_header( 'Referer', home_url( '/newsletter/' ) );
+		$request->set_body_params( array_merge( $form['inputs'], array( 'email' => self::EMAIL ) ) );
+
+		self::assertSame( add_query_arg( 'code', '101', home_url( '/newsletter/' ) ), rest_get_server()->dispatch( $request )->get_headers()['Location'] ?? null );
+	}
+
+	/**
+	 * CON-478 audit (S-L2, Erkki's decision): form welcomes keep the welcome's
+	 * discount code, but one posting address gets at most
+	 * FORM_WELCOME_CODES_PER_ADDRESS of them a day; past that the welcome
+	 * still goes out, with its code fields empty. Another address has its own
+	 * count.
+	 */
+	public function test_one_posting_address_gets_a_few_welcome_codes_a_day_and_then_welcomes_without_one(): void {
+		if ( ! class_exists( 'WC_Coupon' ) ) {
+			self::markTestSkipped( 'WooCommerce not active — discount codes are WooCommerce coupons.' );
+		}
+		$template = new \WC_Coupon();
+		$template->set_props(
+			array(
+				'code'          => 'smly-form-template-' . strtolower( wp_generate_password( 6, false ) ),
+				'discount_type' => 'percent',
+				'amount'        => '10',
+			)
+		);
+		$this->coupons[] = (int) $template->save();
+		$this->enable_welcome( $this->coupons[0] );
+		$form = $this->shortcode_form();
+
+		$signups = HookHandler::FORM_WELCOME_CODES_PER_ADDRESS + 1;
+		for ( $i = 1; $i <= $signups; $i++ ) {
+			HookHandler::reset_seen(); // A new request.
+			delete_transient( $this->throttle_key() ); // Not the signup limit under test.
+			$this->submit( $form, array( 'email' => "form-code-{$i}@example.test" ) );
+		}
+		$_SERVER['REMOTE_ADDR'] = '198.51.100.30';
+		HookHandler::reset_seen();
+		$this->submit( $form, array( 'email' => 'form-code-other@example.test' ) );
+
+		$codes = array();
+		foreach ( $this->flush() as $request ) {
+			if ( $request['endpoint'] === 'autoresponder' ) {
+				$address                    = $request['body']['addresses'][0];
+				$codes[ $address['email'] ] = (string) ( $address['welcome_coupon_code'] ?? '' );
+			}
+		}
+
+		self::assertCount( $signups + 1, $codes, 'Every signup is welcomed.' );
+		for ( $i = 1; $i <= HookHandler::FORM_WELCOME_CODES_PER_ADDRESS; $i++ ) {
+			self::assertNotSame( '', $codes[ "form-code-{$i}@example.test" ], "Signup {$i} gets a code." );
+		}
+		self::assertSame( '', $codes[ "form-code-{$signups}@example.test" ], 'Past the limit the welcome goes without a code.' );
+		self::assertNotSame( '', $codes['form-code-other@example.test'], 'Another posting address has its own count.' );
+		self::assertSame( array(), $this->transients_naming( RequestThrottle::client_ip() ), 'The posting address is never a key in clear.' );
+	}
+
+	/**
+	 * CON-478 audit (S-L3): the form rows are named by a keyed hash of the
+	 * address, so the name the eraser leaves cannot be matched against the
+	 * erased address; the eraser still finds and redacts every row.
+	 */
+	public function test_after_an_erasure_the_form_rows_keep_no_unkeyed_hash_of_the_address(): void {
+		global $wpdb;
+
+		$this->enable_welcome();
+		$this->submit( $this->shortcode_form(), array( 'email' => self::EMAIL ) );
+		$this->flush();
+
+		$erased = \Smaily\Connect\Bootstrap::instance()->event_queue()->erase_for_privacy_request( strtoupper( self::EMAIL ) );
+
+		$table = $wpdb->prefix . EventQueue::TABLE_SUFFIX;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$rows = (array) $wpdb->get_results( "SELECT entity_id, contact_key FROM {$table}", ARRAY_A );
+		self::assertSame( 2, $erased['redacted'], 'The subscribe and the welcome, both found.' );
+		self::assertCount( 2, $rows );
+		foreach ( $rows as $row ) {
+			self::assertNull( $row['contact_key'] );
+			self::assertSame( 'form:' . substr( wp_hash( self::EMAIL ), 0, 16 ), $row['entity_id'] );
+			self::assertStringNotContainsString( substr( hash( 'sha256', self::EMAIL ), 0, 16 ), (string) $row['entity_id'] );
+		}
+	}
+
 	// --- helpers -------------------------------------------------------------
 
-	/** Welcome on, mapped to one workflow — through the real settings route. */
-	private function enable_welcome(): void {
+	/** Welcome on, mapped to one workflow — with a discount code from $template_id when given — through the real settings route. */
+	private function enable_welcome( int $template_id = 0 ): void {
+		$data = array(
+			'welcomeEnabled'     => true,
+			'automationMappings' => array(
+				array(
+					'triggerType'       => 'welcome',
+					'language'          => 'default',
+					'accountKey'        => 'default',
+					'workflowId'        => self::WELCOME_WORKFLOW,
+					'isDefaultFallback' => true,
+				),
+			),
+		);
+		if ( $template_id > 0 ) {
+			$data['automationDiscounts'] = array(
+				'welcome' => array(
+					'enabled'    => true,
+					'templateId' => $template_id,
+					'validDays'  => 7,
+				),
+			);
+		}
 		RestRequestHelper::login_as_admin();
 		$response = RestRequestHelper::post(
 			'/settings',
 			array(
 				'tab'  => 'woocommerce',
-				'data' => array(
-					'welcomeEnabled'     => true,
-					'automationMappings' => array(
-						array(
-							'triggerType'       => 'welcome',
-							'language'          => 'default',
-							'accountKey'        => 'default',
-							'workflowId'        => self::WELCOME_WORKFLOW,
-							'isDefaultFallback' => true,
-						),
-					),
-				),
+				'data' => $data,
 			)
 		);
 		self::assertSame( 200, $response->get_status() );
@@ -311,7 +431,7 @@ final class NewsletterSignupTest extends TestCase {
 	 * @return array{inputs: array<string, string>, success: string, failure: string}
 	 */
 	private function shortcode_form(): array {
-		return $this->form( do_shortcode( '[smaily_connect_newsletter_form success_url="https://example.test/thanks" failure_url="https://example.test/sorry"]' ) );
+		return $this->form( do_shortcode( '[smaily_connect_newsletter_form success_url="' . esc_url( home_url( '/thanks/' ) ) . '" failure_url="' . esc_url( home_url( '/sorry/' ) ) . '"]' ) );
 	}
 
 	/**
@@ -422,6 +542,16 @@ final class NewsletterSignupTest extends TestCase {
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * Transients whose name holds $value in clear.
+	 *
+	 * @return array<int, string>
+	 */
+	private function transients_naming( string $value ): array {
+		global $wpdb;
+		return (array) $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s", '%' . $wpdb->esc_like( $value ) . '%' ) );
 	}
 
 	private function throttle_key(): string {

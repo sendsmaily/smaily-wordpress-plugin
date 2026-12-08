@@ -46,6 +46,14 @@ final class SignupEndpointTest extends TestCase {
 		Functions\when( 'wp_json_encode' )->alias( 'json_encode' );
 		Functions\when( 'esc_attr' )->returnArg( 1 );
 		Functions\when( 'esc_url_raw' )->returnArg( 1 );
+		// The store's own host, a relative path or nothing passes; another host is the fallback.
+		Functions\when( 'wp_validate_redirect' )->alias(
+			static function ( string $location, string $fallback = '' ): string {
+				$scheme = parse_url( $location, PHP_URL_SCHEME );
+				$host   = parse_url( $location, PHP_URL_HOST );
+				return in_array( $scheme, array( null, 'http', 'https' ), true ) && in_array( $host, array( null, 'shop.example' ), true ) ? $location : $fallback;
+			}
+		);
 		Functions\when( 'is_email' )->alias( static fn ( string $email ) => filter_var( $email, FILTER_VALIDATE_EMAIL ) !== false ? $email : false );
 		Functions\when( 'home_url' )->alias( static fn ( string $path = '' ): string => 'https://shop.example' . $path );
 		Functions\when( 'add_query_arg' )->alias(
@@ -157,9 +165,15 @@ final class SignupEndpointTest extends TestCase {
 
 		$response = $this->endpoint()->handle( $request );
 
-		self::assertSame( 400, $response->get_status() );
-		self::assertArrayNotHasKey( 'Location', $response->get_headers() );
+		self::assertSame( 303, $response->get_status() );
+		self::assertSame( 'https://shop.example/?code=' . SignupEndpoint::CODE_FAILED, $response->get_headers()['Location'] ?? null, 'No page this site signed: the store\'s front page.' );
 		self::assertSame( array(), $this->signups );
+
+		$request->set_header( 'Referer', 'https://shop.example/blog/post' );
+		self::assertSame( 'https://shop.example/blog/post?code=' . SignupEndpoint::CODE_FAILED, $this->endpoint()->handle( $request )->get_headers()['Location'] ?? null, 'The form\'s own page, when the browser names it.' );
+
+		$request->set_header( 'Referer', 'https://evil.example/' );
+		self::assertSame( 'https://shop.example/?code=' . SignupEndpoint::CODE_FAILED, $this->endpoint()->handle( $request )->get_headers()['Location'] ?? null, 'Never another site.' );
 	}
 
 	public function test_a_store_without_a_smaily_account_answers_404_before_any_work(): void {
@@ -177,7 +191,8 @@ final class SignupEndpointTest extends TestCase {
 
 			$response = $this->endpoint()->handle( $request );
 
-			self::assertSame( 403, $response->get_status(), $site );
+			self::assertSame( 303, $response->get_status(), $site );
+			self::assertSame( self::FAILURE_URL . '?code=' . SignupEndpoint::CODE_FAILED, $response->get_headers()['Location'] ?? null, $site );
 			self::assertSame( 'no-store, private', $response->get_headers()['Cache-Control'] ?? null, $site );
 		}
 		self::assertSame( array(), $this->signups );
@@ -189,19 +204,22 @@ final class SignupEndpointTest extends TestCase {
 	 */
 	public function test_without_fetch_metadata_the_origin_decides(): void {
 		$cases = array(
-			'the store'     => array( 'https://shop.example', 303 ),
-			'another site'  => array( 'https://evil.example', 403 ),
-			'another port'  => array( 'https://shop.example:8443', 403 ),
-			'a null origin' => array( 'null', 403 ),
-			'none'          => array( '', 403 ),
+			'the store'     => array( 'https://shop.example', true ),
+			'another site'  => array( 'https://evil.example', false ),
+			'another port'  => array( 'https://shop.example:8443', false ),
+			'a null origin' => array( 'null', false ),
+			'none'          => array( '', false ),
 		);
-		foreach ( $cases as $label => list( $origin, $status ) ) {
-			$request = $this->post( array( 'email' => 'shopper@example.test' ), 'et', array(), '' );
+		foreach ( $cases as $label => list( $origin, $handed_on ) ) {
+			$this->signups = array();
+			$request       = $this->post( array( 'email' => 'shopper@example.test' ), 'et', array(), '' );
 			if ( $origin !== '' ) {
 				$request->set_header( 'Origin', $origin );
 			}
 
-			self::assertSame( $status, $this->endpoint()->handle( $request )->get_status(), $label );
+			$location = $this->endpoint()->handle( $request )->get_headers()['Location'] ?? null;
+			self::assertSame( $handed_on ? self::SUCCESS_URL . '?code=101' : self::FAILURE_URL . '?code=' . SignupEndpoint::CODE_FAILED, $location, $label );
+			self::assertCount( $handed_on ? 1 : 0, $this->signups, $label );
 		}
 	}
 
@@ -215,11 +233,53 @@ final class SignupEndpointTest extends TestCase {
 		$_SERVER['HTTP_X_FORWARDED_FOR'] = '198.51.100.99';
 		$response                        = $endpoint->handle( $this->post( array( 'email' => 'shopper@example.test' ) ) );
 
-		self::assertSame( 429, $response->get_status() );
+		self::assertSame( 303, $response->get_status() );
+		self::assertSame( self::FAILURE_URL . '?code=' . SignupEndpoint::CODE_FAILED, $response->get_headers()['Location'] ?? null, 'Back to the form\'s failure page, not a page of JSON.' );
 		self::assertSame( array(), $this->signups, 'Nothing past the ceiling was handed on; a forwarding header opens no new window.' );
 
 		$_SERVER['REMOTE_ADDR'] = '198.51.100.20';
 		self::assertSame( 303, $endpoint->handle( $this->post( array( 'email' => 'shopper@example.test' ) ) )->get_status(), 'Another address has its own window.' );
+	}
+
+	/**
+	 * The site signs whatever a block, shortcode or widget renders — a
+	 * Contributor's preview included — so the route itself drops the
+	 * contact fields the plugin owns (CON-478 audit, S-L1).
+	 */
+	public function test_a_hidden_field_the_plugin_owns_on_the_contact_never_reaches_the_signup(): void {
+		$this->endpoint()->handle(
+			$this->post(
+				array( 'email' => 'shopper@example.test' ),
+				'et',
+				array(
+					'source'                    => 'footer',
+					'smaily_rec_profiling'      => '1',
+					'SMAILY_REC_ID'             => 'x',
+					'Email'                     => 'victim@example.test',
+					'language'                  => 'ru',
+					'is_unsubscribed'           => '1',
+					'welcome_automation_at'     => '2000-01-01 00:00:00',
+					'abandoned_cart_purchased_at' => '2000-01-01 00:00:00',
+					'welcome_coupon_code'       => 'FREE',
+					'first_order_coupon_expires_at' => '2099-01-01',
+				)
+			)
+		);
+
+		self::assertSame( array( 'source' => 'footer' ), $this->signups[0][3] ?? null );
+	}
+
+	public function test_a_return_page_on_another_site_sends_the_shopper_back_to_the_form_s_page(): void {
+		$request = $this->post( array( 'email' => 'shopper@example.test' ), 'et', array(), 'same-origin', 'https://evil.example/thanks', '/sorry' );
+		$request->set_header( 'Referer', 'https://shop.example/newsletter' );
+
+		self::assertSame( 'https://shop.example/newsletter?code=101', $this->endpoint()->handle( $request )->get_headers()['Location'] ?? null );
+
+		$request = $this->post( array( 'email' => 'not an address' ), 'et', array(), 'same-origin', 'https://evil.example/thanks', '/sorry' );
+		self::assertSame( '/sorry?code=204', $this->endpoint()->handle( $request )->get_headers()['Location'] ?? null, 'A page on the store itself is kept.' );
+
+		$request = $this->post( array( 'email' => 'shopper@example.test' ), 'et', array(), 'same-origin', 'javascript:alert(1)', '/sorry' );
+		self::assertSame( 'https://shop.example/?code=101', $this->endpoint()->handle( $request )->get_headers()['Location'] ?? null, 'No form page named: the front page.' );
 	}
 
 	public function test_every_answer_is_kept_by_no_shared_cache(): void {
@@ -242,10 +302,10 @@ final class SignupEndpointTest extends TestCase {
 	 * @param array<string, mixed>  $input
 	 * @param array<string, string> $fields
 	 */
-	private function post( array $input, string $language = 'et', array $fields = array(), string $sec_fetch_site = 'same-origin' ): WP_REST_Request {
+	private function post( array $input, string $language = 'et', array $fields = array(), string $sec_fetch_site = 'same-origin', string $success_url = self::SUCCESS_URL, string $failure_url = self::FAILURE_URL ): WP_REST_Request {
 		preg_match_all(
 			'/<input[^>]*name="([^"]+)"[^>]*value="([^"]*)"/',
-			SignupForm::hidden_inputs( $language, self::SUCCESS_URL, self::FAILURE_URL, $fields ),
+			SignupForm::hidden_inputs( $language, $success_url, $failure_url, $fields ),
 			$matches,
 			PREG_SET_ORDER
 		);

@@ -12,22 +12,44 @@ namespace Smaily\Connect\REST;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * The throttle the two public routes share — the browse relay
- * (BeaconEndpoint) and the storefront recommendations
- * (RecommendationsEndpoint). Each caller keeps its own counter keys and
- * ceilings; this holds the counting and the one address a client cannot
- * choose.
+ * The throttle the public routes share — the browse relay (BeaconEndpoint),
+ * the storefront recommendations (RecommendationsEndpoint), the landing
+ * capture (LandEndpoint), the newsletter signup (SignupEndpoint) — and the
+ * onboarding start and the newsletter forms' discount codes. Each caller
+ * keeps its own counter keys and ceilings; this holds the counting and the
+ * one address a client cannot choose.
  */
 final class RequestThrottle {
 
 	/**
-	 * Increment a fixed-window counter; true once it exceeds $max. Transients
-	 * aren't atomic, so the count is approximate — fine for rate-limiting.
+	 * Increment a fixed-window counter; true once it exceeds $max. The window
+	 * starts with its first hit and ends $window_seconds later, whatever comes
+	 * in between: the transient keeps the count and the window's start, and
+	 * every write keeps the expiry the window began with. Re-arming it on each
+	 * hit let a trickle of requests keep a full bucket closed for good
+	 * (CON-478 audit). A bare count an older version stored starts a new
+	 * window. Transients aren't atomic, so the count is approximate — fine
+	 * for rate-limiting.
 	 */
 	public static function exceeded( string $key, int $max, int $window_seconds ): bool {
-		$count = (int) get_transient( $key );
+		$now    = time();
+		$stored = get_transient( $key );
+		$start  = is_array( $stored ) ? (int) ( $stored['start'] ?? 0 ) : 0;
+		$count  = is_array( $stored ) ? (int) ( $stored['count'] ?? 0 ) : 0;
+		if ( $start <= 0 || $start > $now || $start + $window_seconds <= $now ) {
+			$start = $now;
+			$count = 0;
+		}
+
 		++$count;
-		set_transient( $key, $count, $window_seconds );
+		set_transient(
+			$key,
+			array(
+				'count' => $count,
+				'start' => $start,
+			),
+			max( 1, $start + $window_seconds - $now )
+		);
 		return $count > $max;
 	}
 

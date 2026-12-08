@@ -143,6 +143,64 @@ final class FormWorkflowAdoptionTest extends TestCase {
 		self::assertFalse( as_next_scheduled_action( FormWorkflowAdoption::HOOK, array(), FormWorkflowAdoption::AS_GROUP ) );
 	}
 
+	/**
+	 * CON-478 audit (code quality L1): a step that keeps failing is tried
+	 * MAX_ATTEMPTS times — each counted before its work — and then never.
+	 */
+	public function test_a_step_that_keeps_failing_stops_after_three_attempts(): void {
+		global $wpdb;
+
+		$this->post( 'publish', '<!-- wp:smaily/newsletter-block {"autoresponderId":"12"} /-->' );
+		$table      = $wpdb->prefix . Router::TABLE_SUFFIX;
+		$break_save = static function ( string $query ) use ( $table ): string {
+			return stripos( $query, 'INSERT INTO `' . $table . '`' ) === 0 ? 'SELECT * FROM smly_no_such_table' : $query;
+		};
+		$step       = new FormWorkflowAdoption();
+
+		add_filter( 'query', $break_save );
+		$suppressed = $wpdb->suppress_errors( true );
+		try {
+			for ( $i = 1; $i <= FormWorkflowAdoption::MAX_ATTEMPTS; $i++ ) {
+				$step->run();
+				self::assertSame( $i, (int) get_option( FormWorkflowAdoption::OPTION_ATTEMPTS ) );
+			}
+		} finally {
+			remove_filter( 'query', $break_save );
+			$wpdb->suppress_errors( $suppressed );
+		}
+
+		$step->ensure_scheduled();
+		self::assertFalse( as_next_scheduled_action( FormWorkflowAdoption::HOOK, array(), FormWorkflowAdoption::AS_GROUP ), 'Not scheduled again.' );
+		$step->run();
+		self::assertSame( array(), $this->welcome_rows(), 'Not tried again, even once the write would work.' );
+		self::assertFalse( get_option( FormWorkflowAdoption::OPTION_DONE ) );
+	}
+
+	/** The Elementor data is read in batches, so a store with more pages than one batch is still read whole. */
+	public function test_the_elementor_pages_of_more_than_one_batch_are_all_read(): void {
+		$expected = array();
+		for ( $i = 1; $i <= FormWorkflowAdoption::ELEMENTOR_BATCH + 1; $i++ ) {
+			$expected[] = 100 + $i;
+			update_post_meta(
+				$this->post( 'publish', '' ),
+				'_elementor_data',
+				wp_slash(
+					(string) wp_json_encode(
+						array(
+							array(
+								'elType'     => 'widget',
+								'widgetType' => 'smaily-connect-elementor-newsletter-widget',
+								'settings'   => array( 'autoresponder_id' => (string) ( 100 + $i ) ),
+							),
+						)
+					)
+				)
+			);
+		}
+
+		self::assertSame( $expected, ( new FormWorkflowAdoption() )->form_workflows() );
+	}
+
 	// --- helpers -------------------------------------------------------------
 
 	private function post( string $status, string $content ): int {

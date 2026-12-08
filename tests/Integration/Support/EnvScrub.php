@@ -46,17 +46,21 @@ final class EnvScrub {
 				\Smaily\Connect\Constants::OPTION_SCHEMA_VERSION
 			)
 		);
-		// CON-478: the newsletter-form welcome window is a transient per
-		// address (`_transient_smly_form_welcome_*`), which the sweep above
-		// does not match; delete_transient() also drops its cached value.
-		$form_welcome = $wpdb->get_col(
-			$wpdb->prepare(
-				"SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s",
-				$wpdb->esc_like( '_transient_' . \Smaily\Connect\Integrations\WooCommerce\HookHandler::FORM_WELCOME_COOLDOWN_PREFIX ) . '%'
-			)
-		);
-		foreach ( (array) $form_welcome as $name ) {
-			delete_transient( substr( (string) $name, strlen( '_transient_' ) ) );
+		// CON-478: the newsletter-form welcome window (per address) and the
+		// form welcomes' discount-code count (per posting address) are
+		// transients (`_transient_smly_form_welcome_*`, `_transient_smly_form_codes_*`),
+		// which the sweep above does not match; delete_transient() also drops
+		// their cached values.
+		foreach ( array( \Smaily\Connect\Integrations\WooCommerce\HookHandler::FORM_WELCOME_COOLDOWN_PREFIX, \Smaily\Connect\Integrations\WooCommerce\HookHandler::FORM_WELCOME_CODES_PREFIX ) as $prefix ) {
+			$form_transients = $wpdb->get_col(
+				$wpdb->prepare(
+					"SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s",
+					$wpdb->esc_like( '_transient_' . $prefix ) . '%'
+				)
+			);
+			foreach ( (array) $form_transients as $name ) {
+				delete_transient( substr( (string) $name, strlen( '_transient_' ) ) );
+			}
 		}
 		$legacy_options = array(
 			'smaily_connect_api_credentials',
@@ -204,6 +208,7 @@ final class EnvScrub {
 			// FormWorkflowAdoptionTest.
 			\Smaily\Connect\Migration\FormWorkflowAdoption::OPTION_DONE,
 			\Smaily\Connect\Migration\FormWorkflowAdoption::OPTION_NOTICE,
+			\Smaily\Connect\Migration\FormWorkflowAdoption::OPTION_ATTEMPTS,
 		) );
 		foreach ( $keys_to_flush as $key ) {
 			wp_cache_delete( (string) $key, 'options' );
