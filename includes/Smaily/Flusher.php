@@ -435,7 +435,9 @@ final class Flusher {
 				$trigger,
 				$contact_data,
 				$fields,
-				fn (): array => $this->discount_codes->fields( $id, $trigger, $payload )
+				fn (): array => $this->discount_codes->fields( $id, $trigger, $payload ),
+				// A newsletter form signup is new consent (CON-478).
+				$trigger === 'welcome' && ( $payload['force_opt_in'] ?? false ) === true
 			);
 			// The email is set (dispatch() checked it), so false means no
 			// workflow is chosen — e.g. after the Smaily account was

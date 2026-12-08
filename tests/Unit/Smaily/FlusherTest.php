@@ -233,7 +233,7 @@ final class FlusherTest extends TestCase {
 		$router = new class() extends AutomationRouter {
 			public function __construct() {}
 
-			public function trigger_automation( string $trigger_type, array $contact_data, array $additional_fields = array(), ?callable $before_send = null ): bool {
+			public function trigger_automation( string $trigger_type, array $contact_data, array $additional_fields = array(), ?callable $before_send = null, bool $force_opt_in = false ): bool {
 				throw new \RuntimeException( 'Smaily credentials are not configured for account "welcome@b.c"' );
 			}
 		};
@@ -338,7 +338,8 @@ final class FlusherTest extends TestCase {
 				string $trigger_type,
 				array $contact_data,
 				array $additional_fields = array(),
-				?callable $before_send = null
+				?callable $before_send = null,
+				bool $force_opt_in = false
 			): bool {
 				$this->sink[] = compact( 'trigger_type', 'contact_data', 'additional_fields' );
 				return true;
@@ -499,7 +500,7 @@ final class FlusherTest extends TestCase {
 		$router = new class extends AutomationRouter {
 			public function __construct() {}
 
-			public function trigger_automation( string $trigger_type, array $contact_data, array $additional_fields = array(), ?callable $before_send = null ): bool {
+			public function trigger_automation( string $trigger_type, array $contact_data, array $additional_fields = array(), ?callable $before_send = null, bool $force_opt_in = false ): bool {
 				return true;
 			}
 
@@ -603,7 +604,8 @@ final class FlusherTest extends TestCase {
 				string $trigger_type,
 				array $contact_data,
 				array $additional_fields = array(),
-				?callable $before_send = null
+				?callable $before_send = null,
+				bool $force_opt_in = false
 			): bool {
 				return false; // no workflow mapped — terminal skip
 			}
@@ -652,7 +654,8 @@ final class FlusherTest extends TestCase {
 				string $trigger_type,
 				array $contact_data,
 				array $additional_fields = array(),
-				?callable $before_send = null
+				?callable $before_send = null,
+				bool $force_opt_in = false
 			): bool {
 				if ( $before_send !== null ) {
 					$additional_fields = array_merge( $additional_fields, $before_send() );
@@ -935,6 +938,42 @@ final class FlusherTest extends TestCase {
 		) )->flush();
 
 		self::assertSame( array( 'default' ), $accounts );
+	}
+
+	/**
+	 * CON-478: the welcome of a newsletter form signup carries
+	 * `force_opt_in` — the signup is new consent — and only that row forces it.
+	 */
+	public function test_only_a_welcome_row_that_asks_for_it_forces_opt_in(): void {
+		$form_welcome            = $this->welcome_event( 40 );
+		$payload                 = json_decode( (string) $form_welcome['payload'], true );
+		$payload['force_opt_in'] = true;
+		$form_welcome['payload'] = json_encode( $payload );
+		$first_order             = $this->first_order_event( 41, array( 'force_opt_in' => true ) );
+		$this->stub_mode( ContactSyncMode::MODE_LEGITIMATE_INTEREST );
+
+		$router = new class extends AutomationRouter {
+			/** @var array<int, bool> */
+			public array $forced = array();
+
+			public function __construct() {}
+
+			public function trigger_automation(
+				string $trigger_type,
+				array $contact_data,
+				array $additional_fields = array(),
+				?callable $before_send = null,
+				bool $force_opt_in = false
+			): bool {
+				$this->forced[] = $force_opt_in;
+				return true;
+			}
+		};
+
+		$queue = $this->fake_queue( array( $this->welcome_event( 39 ), $form_welcome, $first_order ) );
+		( new Flusher( $queue, $router, fn () => $this->reading_client( '0' ), $this->no_discounts() ) )->flush();
+
+		self::assertSame( array( false, true, false ), $router->forced );
 	}
 
 	public function test_a_welcome_reads_no_contact_first(): void {
@@ -1246,7 +1285,8 @@ final class FlusherTest extends TestCase {
 				string $trigger_type,
 				array $contact_data,
 				array $additional_fields = array(),
-				?callable $before_send = null
+				?callable $before_send = null,
+				bool $force_opt_in = false
 			): bool {
 				return true;
 			}
