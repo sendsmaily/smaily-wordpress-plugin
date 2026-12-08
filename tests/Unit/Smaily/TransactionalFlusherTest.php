@@ -178,10 +178,9 @@ final class TransactionalFlusherTest extends TestCase {
 		self::assertSame( array( 504 ), $fired->calls );
 	}
 
-	public function test_terminal_response_for_an_on_hold_confirmation_does_not_fire_the_processing_email(): void {
-		// CON-502: WooCommerce's own On hold email is not suppressed, so it
-		// went out at the status change; the Processing one would tell an
-		// unpaid shopper the order is being processed.
+	public function test_terminal_response_for_an_on_hold_confirmation_fails_open_the_on_hold_email(): void {
+		// CON-502: the Processing email would tell an unpaid shopper the
+		// order is being processed.
 		$order = $this->fake_order( 508, 'buyer@example.test' );
 		$this->orders[508] = $order;
 
@@ -190,7 +189,7 @@ final class TransactionalFlusherTest extends TestCase {
 		$client->method( 'send_message' )->willReturn( array( 'code' => 203 ) );
 		$client->method( 'last_exchange' )->willReturn( array( 'request' => array(), 'response' => array( 'http' => 200 ) ) );
 
-		$fired = $this->stub_native_mailer( 'WC_Email_Customer_Processing_Order' );
+		$fired = $this->stub_native_mailer( 'WC_Email_Customer_On_Hold_Order' );
 
 		$this->flusher( $queue, static fn () => $client )->send_now(
 			TransactionalGate::TRIGGER_ORDER_CONFIRMATION,
@@ -200,7 +199,7 @@ final class TransactionalFlusherTest extends TestCase {
 			'on-hold'
 		);
 
-		self::assertSame( array(), $fired->calls );
+		self::assertSame( array( 508 ), $fired->calls );
 		self::assertSame( TransactionalFlusher::META_STATUS_FAILED_OPEN, $order->get_meta( TransactionalFlusher::meta_key_for( TransactionalGate::TRIGGER_ORDER_CONFIRMATION ) ) );
 	}
 

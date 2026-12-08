@@ -696,15 +696,15 @@ class TransactionalFlusher {
 		$to_status = isset( $payload['to_status'] ) ? (string) $payload['to_status'] : '';
 
 		if ( $trigger_type === TransactionalGate::TRIGGER_ORDER_CONFIRMATION ) {
-			// A confirmation sent on hold (CON-500) re-fires nothing (CON-502):
-			// WooCommerce's own On hold email is not suppressed, so it went
-			// out at that status change, and the Processing one would tell a
-			// shopper who has not paid that the order is being processed.
-			// The row's status, not the order's now: the email Smaily refused
-			// was the one for that status.
-			if ( $to_status !== 'on-hold' ) {
-				TransactionalSuppression::fire_native_bypassing_suppression( TransactionalSuppression::EMAIL_CLASS_ORDER_CONFIRMATION, $order_id );
-			}
+			// A confirmation queued on hold (CON-500) falls back to the On
+			// hold email (CON-502): the Processing one would tell a shopper
+			// who has not paid that the order is being processed. The row's
+			// status, not the order's now: the email Smaily refused was the
+			// one for that status.
+			TransactionalSuppression::fire_native_bypassing_suppression(
+				$to_status === 'on-hold' ? TransactionalSuppression::EMAIL_CLASS_ON_HOLD_CONFIRMATION : TransactionalSuppression::EMAIL_CLASS_ORDER_CONFIRMATION,
+				$order_id
+			);
 			return;
 		}
 

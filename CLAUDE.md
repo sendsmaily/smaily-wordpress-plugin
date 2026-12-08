@@ -117,6 +117,11 @@ filtered run can clobber the dev site's engine connection, and
 sg docker -c "bash bin/run-integration-tests.sh --filter <TestName>"
 ```
 
+**The wrapper and the snapshot guard take the FIRST running wp-env**
+(`smly_find_cli_container()`, not mount-aware, no override): with several
+agents' envs up, `bin/run-integration-tests.sh` ran in another agent's
+container (CON-502, 2026-12-08). Then `docker exec` into your own
+`…-cli-1` (check its mount with `docker inspect`) and skip the guard.
 If you must hand-roll a `docker exec`, use `phpunit.integration.xml.dist` —
 the default `phpunit.xml.dist` loads the UNIT bootstrap (no wp-load, no
 WooCommerce) and the test then fails with `undefined function

@@ -174,6 +174,8 @@ final class TransactionalEmailsPipelineTest extends TestCase {
 		$order->save();
 
 		$captured = array();
+		$emails   = array();
+		$stop     = $this->capture_woocommerce_emails( $emails );
 		$fake     = $this->fake_transport( $captured );
 		add_filter( 'pre_http_request', $fake, 10, 3 );
 		try {
@@ -187,9 +189,11 @@ final class TransactionalEmailsPipelineTest extends TestCase {
 			wc_get_order( $order_id )->payment_complete();
 		} finally {
 			remove_filter( 'pre_http_request', $fake, 10 );
+			$stop();
 		}
 
 		self::assertCount( 1, $captured, 'No second confirmation when the on-hold order is paid.' );
+		self::assertSame( array(), self::confirmation_emails( $emails ), 'Neither WooCommerce\'s On hold nor its Processing email goes out beside it (CON-502).' );
 		self::assertSame( 'on-hold', $captured[0]['body']['context']['order_status_id'], 'The values the order holds on hold.' );
 		self::assertSame( 'Direct bank transfer', $captured[0]['body']['context']['payment_method'] );
 		self::assertSame( 1, $this->queue_count( TransactionalFlusher::EVENT_TYPE_ORDER_CONFIRMATION ) );
@@ -913,6 +917,7 @@ final class TransactionalEmailsPipelineTest extends TestCase {
 			apply_filters( 'woocommerce_email_enabled_customer_processing_order', true, $order, null ),
 			'The gate is open (toggle on, mapping present, credentials complete) → suppressed.'
 		);
+		self::assertFalse( apply_filters( 'woocommerce_email_enabled_customer_on_hold_order', true, $order, null ), 'The On hold email too (CON-502).' );
 
 		update_option( 'smly_plus_transactional_emails_enabled', false );
 
@@ -920,6 +925,7 @@ final class TransactionalEmailsPipelineTest extends TestCase {
 			apply_filters( 'woocommerce_email_enabled_customer_processing_order', true, $order, null ),
 			'Toggling the master switch off must instantly restore the native email — zero behavior change.'
 		);
+		self::assertTrue( apply_filters( 'woocommerce_email_enabled_customer_on_hold_order', true, $order, null ) );
 	}
 
 	public function test_everything_off_is_zero_behavior_change(): void {
@@ -1040,7 +1046,9 @@ final class TransactionalEmailsPipelineTest extends TestCase {
 
 	public function test_an_on_hold_order_whose_confirmation_fails_gets_only_the_woocommerce_on_hold_email(): void {
 		// CON-502: the fallback used to send WooCommerce's "Processing order"
-		// email to a bank-transfer shopper who has not paid yet.
+		// email to a bank-transfer shopper who has not paid yet. WooCommerce's
+		// own On hold email is held back at the status change and sent once
+		// as the fallback.
 		$this->configure( array( 'order_confirmation' => '4242' ) );
 
 		$product  = $this->make_product( 'Failed On Hold Product', 30.00 );
@@ -1074,6 +1082,23 @@ final class TransactionalEmailsPipelineTest extends TestCase {
 			self::confirmation_emails( $emails ),
 			'One confirmation: WooCommerce\'s own On hold email, never the Processing one.'
 		);
+	}
+
+	public function test_with_the_confirmation_off_an_on_hold_order_gets_woocommerces_own_on_hold_email(): void {
+		// No configure() call: the gate is closed, so nothing is held back.
+		$product  = $this->make_product( 'Gate Closed On Hold Product', 30.00 );
+		$order_id = $this->make_checkout_order( 'closed-on-hold@example.test', $product, 'checkout' );
+
+		$emails = array();
+		$stop   = $this->capture_woocommerce_emails( $emails );
+		try {
+			$this->place_order( $order_id );
+			wc_get_order( $order_id )->update_status( 'on-hold', 'Awaiting BACS payment.' );
+		} finally {
+			$stop();
+		}
+
+		self::assertSame( array( 'customer_on_hold_order' ), self::confirmation_emails( $emails ) );
 	}
 
 	/**

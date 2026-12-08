@@ -12786,18 +12786,26 @@ workflow) is not retried when the order moves on, e.g. from Processing to
 Completed — as at checkout before.
 **Relationships:** PRO-1504 (transactional emails), PRO-1518 (block
 checkout hook), CON-328 (payment reminder, `created_via` scope), NOC-226.
-**Addendum CON-502 (2026-12-08) — the fallback of a confirmation sent on
-hold:** when Smaily refuses a confirmation queued at On hold, fail-open
-sends no WooCommerce email. WooCommerce's own Order on hold email is not
-suppressed, so it went out at that status change (pending, failed or
-cancelled to on-hold); re-firing it would send it twice, and the
-Processing order email it re-fired before would tell a shopper who has not
-paid that the order is being processed. Paid orders (Processing,
-Completed) keep the Processing order fallback. The status is read from the
-queue row's `to_status` (the status the confirmation was queued at), not
-the order's status at the failure: the email Smaily refused was the one for
-that status, and a retry hours later may find the order paid. A row from
-before CON-500 has no `to_status` and keeps the Processing order fallback.
+**Addendum CON-502 (Erkki, 2026-12-08) — the On hold email is suppressed
+too, and is the fallback of a confirmation sent on hold:**
+- **Suppression:** while the order confirmation's gate is open, the plugin
+  suppresses WooCommerce's own Order on hold email
+  (`woocommerce_email_enabled_customer_on_hold_order`), exactly as its
+  Processing order email, so a bank-transfer or cheque shopper gets one
+  confirmation. This supersedes "Processing order only" above. Closed
+  gate: WooCommerce's own email, as before.
+- **Fallback:** when Smaily refuses a confirmation queued at On hold,
+  fail-open sends WooCommerce's Order on hold email once (bypassing the
+  suppression); a confirmation queued at Processing or Completed keeps the
+  Processing order email. The Processing email on hold told a shopper who
+  had not paid that the order was being processed.
+- **Which status:** the queue row's `to_status` (the status the
+  confirmation was queued at), not the order's status at the failure: the
+  email Smaily refused was the one for that status, and a retry hours
+  later may find the order paid. A row from before CON-500 has no
+  `to_status` and keeps the Processing order fallback.
+- The Event Log's retry refusal (`wc_email_sent`) holds unchanged: a
+  failed On hold row also fell back to a WooCommerce email.
 
 ### CON-501 — The merchant ticks extra order fields for the transactional emails, one by one (Erkki, 2026-12-08)
 
