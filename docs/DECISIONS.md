@@ -8285,6 +8285,16 @@ root `postcss-selector-parser` override stays.
 **Addendum (CON-56, 2026-10-23):** the `markdownlint@0.25` override now asks
 for `markdown-it ^14.3.3` (two new advisories); the `@wordpress/scripts` major
 is still not needed (entry "CON-56").
+**Addendum (2026-12-08, before 3.28.0):** minimatch is patched only in 11.0.1
+(GHSA-g3hv-75wg-m249 covers every 9.x and 10.x), so the
+`@typescript-eslint/typescript-estree@6` override in `blocks/` moves from
+`^9.0.7` to `^11.0.1`, and the root gets the same entry for
+`@typescript-eslint/typescript-estree@7`. `blocks/` adds
+`get-uri@6 → basic-ftp ^6.2.4` (get-uri 6 asks for basic-ftp ^5; the next
+get-uri is a major under puppeteer's proxy agent). The estree packages call
+only the named `minimatch()` export, which 11 keeps; get-uri uses the same
+basic-ftp `Client` methods in 6. Admin, storefront and block bundles stayed
+byte-identical.
 
 ### PRO-3996 — An order or a login removes the buyer's carts, not an accented address's (2026-10-09)
 
@@ -12809,6 +12819,11 @@ too, and is the fallback of a confirmation sent on hold:**
   `to_status` and keeps the Processing order fallback.
 - The Event Log's retry refusal (`wc_email_sent`) holds unchanged: a
   failed On hold row also fell back to a WooCommerce email.
+- **Scope (pre-3.28.0 code-quality audit M1, Erkki 2026-12-08):** the
+  Processing order and Order on hold emails are suppressed only for an
+  order `PaymentReminderCheck::placed_at_checkout()` accepts — the orders
+  the confirmation goes to; an order made in wp-admin or through the REST
+  API keeps WooCommerce's own email.
 
 ### CON-501 — The merchant ticks extra order fields for the transactional emails, one by one (Erkki, 2026-12-08)
 

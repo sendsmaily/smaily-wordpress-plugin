@@ -20,7 +20,8 @@ defined( 'ABSPATH' ) || exit;
  *   - order_confirmation replaces `customer_processing_order` and
  *     `customer_on_hold_order` — the confirmation goes out on hold for a
  *     bank transfer or cheque (CON-500), so WooCommerce's On hold email
- *     would be a second one (CON-502);
+ *     would be a second one (CON-502); only for an order placed at the
+ *     checkout, the orders the confirmation goes to (audit M1);
  *   - shipping_confirmation replaces `customer_completed_order`, and ONLY
  *     when 'completed' is in the merchant's shipped-status set — a custom
  *     shipped status (e.g. "Shipped") has no native WC email to suppress.
@@ -83,6 +84,9 @@ class TransactionalSuppression {
 	}
 
 	/**
+	 * An order not placed at the checkout gets no Smaily confirmation
+	 * (CON-500), so it keeps WooCommerce's own email (pre-3.28.0 audit M1).
+	 *
 	 * @param mixed $enabled
 	 * @param mixed $order
 	 *
@@ -93,7 +97,12 @@ class TransactionalSuppression {
 			return $enabled;
 		}
 
-		return $this->gate->resolve_if_open( TransactionalGate::TRIGGER_ORDER_CONFIRMATION, self::as_order( $order ) ) !== null ? false : $enabled;
+		$order = self::as_order( $order );
+		if ( $order !== null && ! PaymentReminderCheck::placed_at_checkout( $order ) ) {
+			return $enabled;
+		}
+
+		return $this->gate->resolve_if_open( TransactionalGate::TRIGGER_ORDER_CONFIRMATION, $order ) !== null ? false : $enabled;
 	}
 
 	/**
