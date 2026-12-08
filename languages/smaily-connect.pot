@@ -84,6 +84,7 @@ msgstr ""
 #: admin/wizard.php:155
 #: includes/REST/DashboardEndpoint.php:89
 #: includes/REST/NoticesEndpoint.php:56
+#: includes/REST/TransactionalOrderFieldsEndpoint.php:50
 msgid "You do not have permission to view this page."
 msgstr ""
 
@@ -2766,11 +2767,13 @@ msgstr ""
 
 #: admin/src/components/steps/RssFeedSection.tsx:133
 #: admin/src/components/steps/Step5Integrations.tsx:81
+#: admin/src/components/steps/TransactionalOrderFieldsCard.tsx:160
 msgid "Copied ✓"
 msgstr ""
 
 #: admin/src/components/steps/RssFeedSection.tsx:133
 #: admin/src/components/steps/Step5Integrations.tsx:81
+#: admin/src/components/steps/TransactionalOrderFieldsCard.tsx:160
 msgid "Copy"
 msgstr ""
 
@@ -3957,4 +3960,49 @@ msgstr ""
 #: blocks/recommendations/src/block.json
 msgctxt "block keyword"
 msgid "products"
+msgstr ""
+
+#: includes/Smaily/TransactionalOrderFields.php:331
+msgid "Billing company"
+msgstr ""
+
+#: includes/Smaily/TransactionalOrderFields.php:334
+msgid "Delivery company"
+msgstr ""
+
+#: admin/src/components/steps/TransactionalOrderFieldsCard.tsx:52
+msgid "Order fields"
+msgstr ""
+
+#: admin/src/components/steps/TransactionalOrderFieldsCard.tsx:53
+msgid "Fields your recent orders carry besides the ones the emails already send — a delivery time or a tracking code a delivery plugin keeps on the order, say. Tick a field to send it with every transactional email, then put its merge tag in your Smaily template. An order without the field sends it empty."
+msgstr ""
+
+#: admin/src/components/steps/TransactionalOrderFieldsCard.tsx:56
+msgid "Reading your recent orders…"
+msgstr ""
+
+#: admin/src/components/steps/TransactionalOrderFieldsCard.tsx:59
+msgid "The order fields could not be read. Reload the page to try again."
+msgstr ""
+
+#: admin/src/components/steps/TransactionalOrderFieldsCard.tsx:62
+msgid "Your last 50 orders carry no other fields."
+msgstr ""
+
+#: admin/src/components/steps/TransactionalOrderFieldsCard.tsx:107
+#: admin/src/components/steps/TransactionalOrderFieldsCard.tsx:108
+msgid "Search by field name"
+msgstr ""
+
+#. translators: %d: how many order fields the list holds.
+#: admin/src/components/steps/TransactionalOrderFieldsCard.tsx:119
+#, js-format
+msgid "Show all (%d)"
+msgstr ""
+
+#. translators: %s: a merge tag, e.g. {{order_meta_delivery_time}}.
+#: admin/src/components/steps/TransactionalOrderFieldsCard.tsx:157
+#, js-format
+msgid "Copy %s"
 msgstr ""
