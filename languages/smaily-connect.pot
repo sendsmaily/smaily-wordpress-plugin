@@ -3578,7 +3578,7 @@ msgid "Send transactional emails via transactional Smaily account, which you can
 msgstr ""
 
 #: admin/src/components/steps/TransactionalTriggersSection.tsx:36
-msgid "Sent when a customer places an order."
+msgid "Sent once the order is paid, or put on hold for a bank transfer or cheque."
 msgstr ""
 
 #: admin/src/components/steps/TransactionalTriggersSection.tsx:59

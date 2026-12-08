@@ -2580,8 +2580,8 @@ msgid "Order confirmation"
 msgstr "Ostu kinnituskiri"
 
 #: admin/src/components/steps/TransactionalTriggersSection.tsx:36
-msgid "Sent when a customer places an order."
-msgstr "Saadetakse tellimuse sooritamise järel."
+msgid "Sent once the order is paid, or put on hold for a bank transfer or cheque."
+msgstr "Saadetakse, kui tellimus on makstud või pangaülekande või tšeki puhul ootele pandud."
 
 #: admin/src/components/dashboard/Dashboard.tsx:323
 #: admin/src/components/steps/TransactionalTriggersSection.tsx:58

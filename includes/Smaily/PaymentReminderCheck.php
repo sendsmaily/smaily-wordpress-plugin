@@ -146,7 +146,8 @@ class PaymentReminderCheck {
 		return TransactionalGate::awaits_payment_reason( $order );
 	}
 
-	private static function placed_at_checkout( \WC_Order $order ): bool {
+	/** Whether the order was placed at the store's classic or block checkout — the order confirmation's scope too (CON-500). */
+	public static function placed_at_checkout( \WC_Order $order ): bool {
 		return in_array( (string) $order->get_created_via(), self::CHECKOUT_CREATED_VIA, true );
 	}
 
