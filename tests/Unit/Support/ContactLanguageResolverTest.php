@@ -15,6 +15,7 @@ use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
 use Smaily\Connect\Multilingual\DetectorFactory;
 use Smaily\Connect\Multilingual\DetectorInterface;
+use Smaily\Connect\Multilingual\TranslatePressAdapter;
 use Smaily\Connect\Support\ContactLanguageResolver;
 
 /**
@@ -247,6 +248,75 @@ final class ContactLanguageResolverTest extends TestCase {
 		self::assertSame( 'et', $resolver->for_order( $this->order( '', 0 ) ) );
 	}
 
+	// ---- TranslatePress profile language (CON-476) ------------------------
+
+	public function test_translatepress_profile_language_comes_before_the_latest_order(): void {
+		$this->seed_meta( 42, 'trp_language', 'lv_LV' );
+
+		$resolver = $this->resolver(
+			$this->translatepress_detector( 'et', array( 'et', 'lv_LV' ) ),
+			static fn ( int $id ): string => 'et'
+		);
+
+		self::assertSame( 'lv', $resolver->for_user( $this->user( 42 ) ) );
+	}
+
+	public function test_without_a_translatepress_profile_language_the_latest_order_applies(): void {
+		$resolver = $this->resolver(
+			$this->translatepress_detector( 'et', array( 'et', 'lv_LV' ) ),
+			static fn ( int $id ): string => 'lv_LV'
+		);
+
+		self::assertSame( 'lv', $resolver->for_user( $this->user( 42 ) ) );
+	}
+
+	public function test_the_preferred_language_meta_comes_before_the_translatepress_one(): void {
+		$this->seed_meta( 42, '_user_preferred_language', 'en' );
+		$this->seed_meta( 42, 'trp_language', 'lv_LV' );
+
+		$resolver = $this->resolver(
+			$this->translatepress_detector( 'et', array( 'et', 'lv_LV', 'en_US' ) ),
+			static fn ( int $id ): string => ''
+		);
+
+		self::assertSame( 'en', $resolver->for_user( $this->user( 42 ) ) );
+	}
+
+	public function test_translatepress_profile_language_the_store_no_longer_offers_clamps_to_default(): void {
+		$this->seed_meta( 42, 'trp_language', 'ru_RU' );
+
+		$resolver = $this->resolver(
+			$this->translatepress_detector( 'et', array( 'et', 'lv_LV' ) ),
+			static fn ( int $id ): string => ''
+		);
+
+		self::assertSame( 'et', $resolver->for_user( $this->user( 42 ) ) );
+	}
+
+	public function test_for_order_without_a_stored_language_uses_the_translatepress_profile_language(): void {
+		$this->seed_meta( 9, 'trp_language', 'lv_LV' );
+
+		$resolver = $this->resolver(
+			$this->translatepress_detector( 'et', array( 'et', 'lv_LV' ) ),
+			static fn ( int $id ): string => ''
+		);
+
+		self::assertSame( 'lv', $resolver->for_order( $this->order( '', 9 ) ) );
+	}
+
+	public function test_a_store_without_translatepress_never_reads_its_profile_language(): void {
+		// A WPML / Polylang store: a leftover `trp_language` meta is not a source.
+		$this->seed_meta( 42, 'trp_language', 'lv_LV' );
+
+		$resolver = $this->resolver(
+			$this->detector( 'et', array( 'et', 'lv', 'en' ) ),
+			static fn ( int $id ): string => 'en'
+		);
+
+		self::assertSame( 'en', $resolver->for_user( $this->user( 42 ) ) );
+		self::assertSame( 'et', $resolver->for_order( $this->order( '', 42 ) ) );
+	}
+
 	// ---- cart storefront language (PRO-4253) -----------------------------
 
 	public function test_for_guest_uses_the_storefront_language_the_cart_recorded(): void {
@@ -337,6 +407,22 @@ final class ContactLanguageResolverTest extends TestCase {
 		$detector->method( 'get_default_language' )->willReturn( $default_language );
 		$detector->method( 'get_detected_languages' )->willReturn( $detected );
 		return $detector;
+	}
+
+	/**
+	 * The real TranslatePress adapter over a stubbed `trp_settings` option.
+	 *
+	 * @param array<int, string> $languages TranslatePress's translation languages.
+	 */
+	private function translatepress_detector( string $default_language, array $languages ): TranslatePressAdapter {
+		Functions\when( 'get_option' )->justReturn(
+			array(
+				'default-language'      => $default_language,
+				'translation-languages' => $languages,
+			)
+		);
+
+		return new TranslatePressAdapter();
 	}
 
 	private function seed_meta( int $user_id, string $key, string $value ): void {
