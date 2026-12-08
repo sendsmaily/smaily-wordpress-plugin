@@ -1691,16 +1691,41 @@ not in wp-env.
 (CON-344):** three braces print raw HTML, so a field name an editor typed runs
 as markup in every editor's browser. `FormActionTest` pins the escaped form.
 
-### A new Gutenberg block is a new `blocks/` workspace — touch four places
+### A new Gutenberg block is a new `blocks/` workspace — touch five places
 Adding `blocks/<name>/` (PRO-3788 added `recommendations`): (1) list it in
 `blocks/package.json` `workspaces` and run `npm install` in `blocks/` — the
 lockfile diff is just the workspace link + its package entry; (2) add it to
 `bin/verify-release-zip.sh`'s `for block in …` list; (3) add its `build/` to
 `bin/build-i18n.sh`'s make-pot `--exclude`; (4) require its
 `smaily-integration.class.php` in `includes/smaily.class.php` and register it
-in `includes/smaily-blocks.class.php`. A block with no stylesheet needs
+in `includes/smaily-blocks.class.php`; (5) give it an `eslint.config.cjs` that
+loads `../eslint.config.cjs` (and a `jest.config.cjs` loading
+`../jest.config.cjs` once it has tests) — without one, `wp-scripts lint-js`
+lints with its own default config (CON-56). A block with no stylesheet needs
 `lint:css` = `wp-scripts lint-style --allow-empty-input`, else stylelint fails
 on "no files".
+
+### The blocks build with `@wordpress/scripts` 37 — JSX goes through core's `react-jsx-runtime` (CON-56)
+Since wp-scripts 28 the blocks compile JSX to `react/jsx-runtime`, which the
+build turns into the `react-jsx-runtime` script handle (WordPress 6.6+, our
+floor). The checkout opt-in block builds with WooCommerce's dependency
+extraction plugin 3.1, which does not know that module and would BUNDLE
+React's own runtime — a React 19 copy whose elements the site's React 18
+cannot render. Its `webpack.config.js` maps the module to
+`ReactJSXRuntime` / `react-jsx-runtime` by hand; keep that while the
+WooCommerce plugin is on 3.x. After a block build, check every
+`blocks/*/build/*.asset.php` for a handle WordPress 6.6 lacks and every
+bundle for `Symbol.for("react` (an inlined React). Lint is ESLint 10 flat
+config (`blocks/eslint.config.cjs` — the `.eslintrc` files are gone);
+unit tests run Jest through `wp-scripts test-unit-jest` with
+`blocks/jest.config.cjs` (wp-scripts' `test-unit-js` is Vitest now). The
+shared lint/test tools are `blocks/package.json`'s own devDependencies, so
+`npm run ci --prefix blocks` installs the workspace root too
+(`--include-workspace-root`). Two placements are pinned there on purpose:
+`prettier` as `wp-prettier` (npm otherwise dedupes the `npm:wp-prettier`
+alias onto plain prettier, and lint then asks for unspaced parentheses) and
+React 18 (else React 19 from the babel preset is hoisted and the checkout
+test renders with two React copies).
 
 ### Browse events carry `smaily_visitor_token` for cold-start — NOT rec_id/email, NOT attribution (F3-49)
 Browse attribution rides ORDER signals, not browse (engine-confirmed 2026-07-03): the

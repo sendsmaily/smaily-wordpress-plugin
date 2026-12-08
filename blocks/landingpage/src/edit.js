@@ -96,7 +96,7 @@ export const Edit = ( { attributes, setAttributes } ) => {
 								? __(
 										'Enter the URL of the landing page you want to display.',
 										'smaily-connect'
-								  )
+									)
 								: undefined
 						}
 						placeholder={ __(

@@ -75,7 +75,7 @@ export const validateLandingPageURL = ( url, subdomain ) => {
 		}
 
 		return { valid: true, pk };
-	} catch ( error ) {
+	} catch {
 		return {
 			valid: false,
 			pk: '',
