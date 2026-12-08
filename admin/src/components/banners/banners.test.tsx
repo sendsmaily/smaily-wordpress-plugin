@@ -62,7 +62,7 @@ describe('Campaign Intelligence banner — the start button (CON-350)', () => {
 });
 
 describe('Smaily invitation on the Connect step (CON-351)', () => {
-  const TANEL = 'Connect your store to Smaily to sync contacts and set up automated emails.';
+  const TANEL = 'Smaily Connect: connect your store to Smaily to sync contacts and set up automated emails.';
 
   it('invites a store with no Smaily account', () => {
     setBanners(false);

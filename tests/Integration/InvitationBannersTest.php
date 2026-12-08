@@ -29,7 +29,7 @@ use WP_REST_Response;
 
 final class InvitationBannersTest extends TestCase {
 
-	private const TEXT = 'Connect your store to Smaily to sync contacts and set up automated emails.';
+	private const TEXT = 'Smaily Connect: connect your store to Smaily to sync contacts and set up automated emails.';
 
 	/** @var array<int, int> */
 	private array $created_users = array();

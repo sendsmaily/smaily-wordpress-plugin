@@ -3494,8 +3494,8 @@ msgstr "Kuidas lisada →"
 #: includes/Notifications/NotificationManager.php:475
 #: includes/Notifications/NotificationManager.php:525
 #: admin/src/components/banners/SmailyInvitationBanner.tsx:15
-msgid "Connect your store to Smaily to sync contacts and set up automated emails."
-msgstr "Ühenda oma pood, et tuua klientide kontaktid Smailysse ja seadistada automaatseid e-kirju."
+msgid "Smaily Connect: connect your store to Smaily to sync contacts and set up automated emails."
+msgstr "Smaily Connect: ühenda oma pood, et tuua klientide kontaktid Smailysse ja seadistada automaatseid e-kirju."
 
 #: includes/Notifications/NotificationManager.php:515
 #: admin/src/components/banners/SmailyInvitationBanner.tsx:28
