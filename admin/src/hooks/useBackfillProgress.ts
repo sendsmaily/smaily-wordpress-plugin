@@ -71,6 +71,9 @@ export function useBackfillProgress(options: UseBackfillProgressOptions = {}): U
   const mountedRef = useRef(true);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const loopActiveRef = useRef(false);
+  // Counts start() calls, so a stored-run read issued before a Start never
+  // overwrites the run that Start began (CON-509).
+  const startsRef = useRef(0);
 
   useEffect(() => {
     // Set again on every mount: <StrictMode> unmounts and remounts once.
@@ -95,10 +98,11 @@ export function useBackfillProgress(options: UseBackfillProgressOptions = {}): U
     if (!enabled) {
       return undefined;
     }
+    const startsBefore = startsRef.current;
     (async () => {
       try {
         const response = await getBackfillStatus(jobType);
-        if (cancelled || !mountedRef.current) {
+        if (cancelled || !mountedRef.current || startsRef.current !== startsBefore) {
           return;
         }
         setProgress({
@@ -202,6 +206,7 @@ export function useBackfillProgress(options: UseBackfillProgressOptions = {}): U
   }, [enabled, progress.status, intervalMs, pollOnce]);
 
   const start = useCallback(async (): Promise<void> => {
+    startsRef.current += 1;
     setPollError(null);
     try {
       const response = await startBackfill(jobType);
