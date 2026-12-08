@@ -113,6 +113,12 @@ final class TransactionalEmailsPipelineTest extends TestCase {
 		self::assertSame( 'Test card', $captured[0]['body']['context']['payment_method'] );
 		self::assertSame( 'smaily-test-card', $captured[0]['body']['context']['payment_method_id'] );
 		self::assertSame( '19.90', $captured[0]['body']['context']['order_total_raw'] );
+		// CON-495: the common email parameters.
+		self::assertSame( '19.90 ' . get_woocommerce_currency(), $captured[0]['body']['context']['order_total'] );
+		self::assertSame( '19.90 ' . get_woocommerce_currency(), $captured[0]['body']['context']['product_price_1'] );
+		self::assertSame( untrailingslashit( home_url() ), $captured[0]['body']['context']['store_url'] );
+		self::assertArrayHasKey( 'store_name', $captured[0]['body']['context'] );
+		self::assertSame( '', $captured[0]['body']['context']['over_10_products'] );
 
 		$order = wc_get_order( $order_id );
 		self::assertSame( TransactionalFlusher::META_STATUS_SENT, $order->get_meta( TransactionalFlusher::meta_key_for( TransactionalGate::TRIGGER_ORDER_CONFIRMATION ) ) );
