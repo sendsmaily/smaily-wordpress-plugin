@@ -12868,3 +12868,63 @@ example value and its merge tag. Details (`Smaily\TransactionalOrderFields`):
   values (sums, formatted dates).
 **Relationships:** PRO-3190 (the filter and Customer details), PRO-2383
 (queue erasure), CON-500 (confirmation after payment), SUB-253.
+
+### CON-495 — WooCommerce's automated emails carry Smaily's common email parameters (Erkki, 2026-12-03 and 2026-12-08)
+
+**Context:** the four Smaily Connect plugins sent their automated emails
+with different parameters — the same name with another meaning, amounts
+in different formats, fields missing — so a Smaily template could not be
+written once for every shop platform. Nocode asked for one set; the
+Smaily MCP builds lifecycle emails from one template per email kind.
+**Decision (Erkki, 2026-12-03; the amount-format change approved again
+2026-12-08):** every plugin sends the common parameters of each email
+kind, the same name meaning the same thing, a value the platform cannot
+give sent as `''`. In WooCommerce (`Smaily\EmailParameters`, the one
+place the shared parts live):
+- **Amounts** read `99.99 EUR`: `number_format()` with a dot, no
+  grouping, `wc_get_price_decimals()` places, a space and the ISO 4217
+  code (the order's currency; `get_woocommerce_currency()` for a cart);
+  the amount alone when the code is empty. Never the store's locale
+  separators or a currency symbol. This changes `order_total` (first
+  order: was the bare `get_total()`; transactional: was `wc_price()`),
+  the transactional `order_subtotal` / `order_tax` / `order_shipping`,
+  and `product_price_N` / `product_base_price_N` in the cart reminder and
+  the transactional emails — accepted: emails merchants already send read
+  the new format, and the release notes say so. The `_raw` fields keep
+  their bare-number format.
+- **Every automation** (welcome, first order, abandoned cart):
+  `store_name` (blog name, plain text), `store_url`
+  (`untrailingslashit( home_url() )`), `first_name` / `last_name` whatever
+  the contact sync's field selection, `<kind>_automation_at` and
+  `<kind>_coupon_code` / `<kind>_coupon_expires_at` — the code fields sent
+  `''` until the flusher issues a code (DiscountCodeIssuer overwrites
+  them; AutomationDiscount::issue() treats `''` as "no code yet").
+  Contact sync itself still sends only the selected fields.
+- **First order** adds `is_first_order` (`true`), `order_number`
+  (`get_order_number()`), `currency`; `order_id` and `order_currency` stay.
+- **Abandoned cart** adds `currency` and `abandoned_cart_url` (always
+  `''`: no restore link is built — out of scope, a template links the
+  cart page); `product_description_N` is plain text (tags stripped,
+  entities decoded, then escaped like the other product text);
+  `product_url_N` / `product_image_url_N` are no longer HTML-escaped.
+  `abandoned_cart_purchased_at` is not added to the reminder: it reaches
+  the contact through the purchase marker (PRO-1723), and an empty value
+  on every reminder would erase it.
+- **Transactional** adds `store_name` (escaped like every text field) and
+  `store_url`; `product_description_N` is plain text; `over_10_products`
+  is sent `''` at ten products or fewer (it was left out).
+- **Names that keep another meaning, kept beside the common one:**
+  `store` (site URL, `get_site_url()`) beside `store_url` (front page);
+  `order_currency` beside `currency`; `order_id` beside `order_number`;
+  `site_title` beside `store_name`.
+**Reverses:** the omit-an-unknown-value rule for these parameters — the
+cart reminder's unknown name (F3-47, kept by PRO-1729) and an automation
+whose code was not made (CON-199's "left out, so an earlier code stays")
+are now sent `''`, which clears the value on the Smaily contact.
+**Unchanged:** HTML-escaping of text in the cart and transactional
+payloads (PRO-1537 / legacy parity); the cart price source (the store's
+display price, `Helper::get_*_price_with_tax()`).
+**Personal data:** the names ride the queue rows like every field; the
+eraser blanks them (pinned by `SmailyQueuePrivacyTest`).
+**Relationships:** PRO-1681 (run markers), CON-199 (discount codes),
+PRO-1729, F3-47, PRO-1537, PRO-3796 (`over_10_products` prefilled).

@@ -1060,16 +1060,18 @@ td code{white-space:nowrap}
   <div class="sub" id="set-merge-tags">
     <h2><span data-lang="en">Merge tags in your email templates</span><span data-lang="et">Kirjapõhja märgendid</span></h2>
     <div data-lang="en">
-      <p>These are the fields each email the plugin triggers carries. Use them in the Smaily template as merge tags, e.g. <code>{{ first_name }}</code> or <code>{{ product_name_1 }}</code>. A field whose value the plugin doesn't know is usually <strong>left out</strong>, not sent empty — a template should expect it may be missing.</p>
+      <p>These are the fields each email the plugin triggers carries. Use them in the Smaily template as merge tags, e.g. <code>{{ first_name }}</code> or <code>{{ product_name_1 }}</code>. Every field is sent with every email, <strong>empty</strong> when the store has no value for it, unless its row says it is left out — so a template can test <code>{% if first_name %}</code>. The same names mean the same thing in Smaily's other shop plugins. An amount reads as the number with a dot and your store's decimals, a space and the currency code: <code>24.90 EUR</code>. Links are full addresses; text fields are plain text, without HTML.</p>
       <h3>Welcome</h3>
       <div class="tw">
         <table>
           <thead><tr><th>Merge tag</th><th>Value</th></tr></thead>
           <tbody>
+            <tr><td><code>store_name</code>, <code>store_url</code></td><td>Your store's name and the address of its front page (<code>https://shop.example</code>).</td></tr>
             <tr><td><code>store</code></td><td>Your store's address (site URL).</td></tr>
-            <tr><td><code>first_name</code>, <code>last_name</code>, <code>nickname</code>, <code>user_phone</code>, <code>user_gender</code>, <code>birthday</code>, <code>customer_id</code>, <code>customer_group</code>, <code>first_registered</code>, <code>site_title</code></td><td>Only the fields ticked under <a href="#set-subscribers">Contacts → Fields to sync</a>, and only when the customer has a value.</td></tr>
+            <tr><td><code>first_name</code>, <code>last_name</code></td><td>The customer's name — from their account, or from the order for a guest who subscribed at the checkout — whatever is ticked under <a href="#set-subscribers">Contacts → Fields to sync</a>.</td></tr>
+            <tr><td><code>nickname</code>, <code>user_phone</code>, <code>user_gender</code>, <code>birthday</code>, <code>customer_id</code>, <code>customer_group</code>, <code>first_registered</code>, <code>site_title</code></td><td>Only the fields ticked under <a href="#set-subscribers">Contacts → Fields to sync</a>, and only when the customer has a value; left out otherwise.</td></tr>
             <tr><td><code>welcome_automation_at</code></td><td>When this trigger fired (UTC, <code>2026-08-04 14:30:00</code>).</td></tr>
-            <tr><td><code>welcome_coupon_code</code></td><td>The shopper's single‑use discount code, when <a href="#set-automations">Send a discount code</a> is on and a code was made. Left out otherwise, so the code an earlier email gave stays on the contact.</td></tr>
+            <tr><td><code>welcome_coupon_code</code></td><td>The shopper's single‑use discount code, when <a href="#set-automations">Send a discount code</a> is on and a code was made; empty otherwise.</td></tr>
             <tr><td><code>welcome_coupon_expires_at</code></td><td>That code's last valid day, <code>YYYY-MM-DD</code> in your store's timezone (not UTC): the code works until the end of that day.</td></tr>
           </tbody>
         </table>
@@ -1079,11 +1081,15 @@ td code{white-space:nowrap}
         <table>
           <thead><tr><th>Merge tag</th><th>Value</th></tr></thead>
           <tbody>
+            <tr><td><code>is_first_order</code></td><td>Always <code>true</code>.</td></tr>
+            <tr><td><code>order_number</code></td><td>The order number the customer sees.</td></tr>
             <tr><td><code>order_id</code></td><td>WooCommerce's internal order ID.</td></tr>
-            <tr><td><code>order_total</code></td><td>Order total as a plain number, tax included (<code>24.90</code>).</td></tr>
-            <tr><td><code>order_currency</code></td><td>Currency code (<code>EUR</code>).</td></tr>
+            <tr><td><code>order_total</code></td><td>Order total, tax included (<code>24.90 EUR</code>).</td></tr>
+            <tr><td><code>currency</code>, <code>order_currency</code></td><td>Currency code (<code>EUR</code>).</td></tr>
+            <tr><td><code>first_name</code>, <code>last_name</code></td><td>The billing name.</td></tr>
+            <tr><td><code>store_name</code>, <code>store_url</code></td><td>Your store's name and the address of its front page.</td></tr>
             <tr><td><code>first_order_automation_at</code></td><td>When this trigger fired (UTC).</td></tr>
-            <tr><td><code>first_order_coupon_code</code></td><td>The shopper's single‑use discount code, when <a href="#set-automations">Send a discount code</a> is on and a code was made. Left out otherwise, so the code an earlier email gave stays on the contact.</td></tr>
+            <tr><td><code>first_order_coupon_code</code></td><td>The shopper's single‑use discount code, when <a href="#set-automations">Send a discount code</a> is on and a code was made; empty otherwise.</td></tr>
             <tr><td><code>first_order_coupon_expires_at</code></td><td>That code's last valid day, <code>YYYY-MM-DD</code> in your store's timezone (not UTC): the code works until the end of that day.</td></tr>
           </tbody>
         </table>
@@ -1093,16 +1099,19 @@ td code{white-space:nowrap}
         <table>
           <thead><tr><th>Merge tag</th><th>Value</th></tr></thead>
           <tbody>
-            <tr><td><code>first_name</code>, <code>last_name</code></td><td>The shopper's name, when known.</td></tr>
+            <tr><td><code>first_name</code>, <code>last_name</code></td><td>The shopper's name; empty when unknown.</td></tr>
+            <tr><td><code>store_name</code>, <code>store_url</code></td><td>Your store's name and the address of its front page.</td></tr>
             <tr><td><code>store</code></td><td>Your store's address (site URL).</td></tr>
-            <tr><td><code>language</code></td><td>The shopper's language code (<code>et</code>, <code>en</code>…), when resolved.</td></tr>
+            <tr><td><code>language</code></td><td>The shopper's language code (<code>et</code>, <code>en</code>…), when resolved; left out otherwise.</td></tr>
+            <tr><td><code>currency</code></td><td>Your store's currency code (<code>EUR</code>).</td></tr>
+            <tr><td><code>abandoned_cart_url</code></td><td>Always empty: WooCommerce has no link that brings the cart back. Link to your store's cart page instead.</td></tr>
             <tr><td><code>is_abandoned_cart</code></td><td>Always <code>true</code>.</td></tr>
             <tr><td><code>abandoned_cart_automation_at</code></td><td>When this trigger fired (UTC).</td></tr>
-            <tr><td><code>abandoned_cart_coupon_code</code></td><td>The shopper's single‑use discount code, when <a href="#set-automations">Send a discount code</a> is on and a code was made. Left out otherwise, so the code an earlier email gave stays on the contact.</td></tr>
+            <tr><td><code>abandoned_cart_coupon_code</code></td><td>The shopper's single‑use discount code, when <a href="#set-automations">Send a discount code</a> is on and a code was made; empty otherwise.</td></tr>
             <tr><td><code>abandoned_cart_coupon_expires_at</code></td><td>That code's last valid day, <code>YYYY-MM-DD</code> in your store's timezone (not UTC): the code works until the end of that day.</td></tr>
             <tr><td><code>product_name_N</code>, <code>product_sku_N</code>, <code>product_quantity_N</code>, <code>product_description_N</code>, <code>product_image_url_N</code></td><td>One set per cart product, <code>N</code> = 1…10. Unused slots are sent empty.</td></tr>
-            <tr><td><code>product_price_N</code></td><td>The product's current price, formatted with currency (the sale price while on sale).</td></tr>
-            <tr><td><code>product_base_price_N</code></td><td>The product's regular price, formatted with currency.</td></tr>
+            <tr><td><code>product_price_N</code></td><td>The product's current unit price (<code>12.40 EUR</code>; the sale price while on sale).</td></tr>
+            <tr><td><code>product_base_price_N</code></td><td>The product's regular unit price, before any reduction (<code>15.00 EUR</code>).</td></tr>
             <tr><td><code>product_url_N</code></td><td>A plain link to the product's page (for a product sold in variations, with the variation in the cart selected) — the same tag as in the order and shipping confirmations. Empty when the product is no longer published.</td></tr>
             <tr><td><code>over_10_products</code></td><td><code>true</code> when the cart holds more than 10 products, otherwise sent empty — so a smaller cart's reminder clears the flag a larger cart left on the contact.</td></tr>
           </tbody>
@@ -1128,17 +1137,18 @@ td code{white-space:nowrap}
           <thead><tr><th>Merge tag</th><th>Value</th></tr></thead>
           <tbody>
             <tr><td><code>order_number</code></td><td>The order number the customer sees.</td></tr>
-            <tr><td><code>order_total</code></td><td>Order total as charged, tax included, formatted with currency (<code>24,90 €</code>).</td></tr>
+            <tr><td><code>order_total</code></td><td>Order total as charged, tax included (<code>24.90 EUR</code>).</td></tr>
             <tr><td><code>currency</code></td><td>Currency code (<code>EUR</code>).</td></tr>
             <tr><td><code>payment_method</code>, <code>shipping_method</code></td><td>The payment and shipping method names.</td></tr>
             <tr><td><code>first_name</code>, <code>last_name</code></td><td>The billing name.</td></tr>
+            <tr><td><code>store_name</code>, <code>store_url</code></td><td>Your store's name and the address of its front page.</td></tr>
             <tr><td><code>product_name_N</code>, <code>product_sku_N</code>, <code>product_quantity_N</code>, <code>product_description_N</code>, <code>product_image_url_N</code></td><td>One set per ordered product, <code>N</code> = 1…10. Unused slots are sent empty.</td></tr>
-            <tr><td><code>product_price_N</code></td><td>The unit price the customer paid, after discounts, tax included.</td></tr>
-            <tr><td><code>product_base_price_N</code></td><td>The unit price before discounts, tax included.</td></tr>
+            <tr><td><code>product_price_N</code></td><td>The unit price the customer paid, after discounts, tax included (<code>11.16 EUR</code>).</td></tr>
+            <tr><td><code>product_base_price_N</code></td><td>The unit price before discounts, tax included (<code>12.40 EUR</code>).</td></tr>
             <tr><td><code>product_url_N</code></td><td>A plain link to the product's page (for a product sold in variations, with the options the customer bought selected). Empty when the product no longer exists.</td></tr>
             <tr><td><code>product_discount_percent_N</code></td><td>The coupon discount on that product as a whole‑number percent (<code>10</code>); <code>0</code> without a discount, empty on an unused slot.</td></tr>
-            <tr><td><code>over_10_products</code></td><td><code>true</code> only when the order has more than 10 products.</td></tr>
-            <tr><td><code>order_subtotal</code>, <code>order_tax</code>, <code>order_shipping</code></td><td>The products after discounts, the tax, and the shipping (with its tax) — formatted with currency like <code>order_total</code>.</td></tr>
+            <tr><td><code>over_10_products</code></td><td><code>true</code> when the order has more than 10 products, otherwise empty.</td></tr>
+            <tr><td><code>order_subtotal</code>, <code>order_tax</code>, <code>order_shipping</code></td><td>The products after discounts, the tax, and the shipping (with its tax) — in the same format as <code>order_total</code>.</td></tr>
             <tr><td><code>order_total_raw</code>, <code>order_subtotal_raw</code>, <code>order_tax_raw</code>, <code>order_shipping_raw</code></td><td>The same four amounts as plain numbers, no currency sign (<code>24.90</code>). Free shipping is <code>0.00</code>.</td></tr>
             <tr><td><code>order_status</code>, <code>order_status_id</code></td><td>The order status as your store shows it (<code>Processing</code>) and its code (<code>processing</code>).</td></tr>
             <tr><td><code>payment_method_id</code>, <code>shipping_method_id</code></td><td>The payment and shipping method codes (<code>bacs</code>, <code>flat_rate</code>). Several shipping methods are listed in the same order as in <code>shipping_method</code>.</td></tr>
@@ -1172,24 +1182,26 @@ td code{white-space:nowrap}
       <h3>Moving an existing order‑confirmation template</h3>
       <ul>
         <li><strong>Map the fields.</strong> The names follow WooCommerce's own (<code>billing_city</code>, <code>payment_method</code>…); each product has its own set ending in <code>_1</code>…<code>_10</code>, and order amounts start with <code>order_</code>.</li>
-        <li><strong>Test empty values the right way.</strong> Unused product slots are sent <em>empty</em>, not left out — test them with <code>{% if product_name_2 != "" %}</code> (or <code>{% if product_name_2 %}</code>). <code>over_10_products</code> is left out when there are 10 products or fewer, so test <code>{% if over_10_products == "true" %}</code>.</li>
-        <li><strong>Don't add a currency sign.</strong> <code>order_total</code>, <code>product_price_N</code> and the other formatted amounts already carry it. To format money yourself, use the <code>_raw</code> fields.</li>
+        <li><strong>Test empty values the right way.</strong> Unused product slots are sent <em>empty</em>, not left out — test them with <code>{% if product_name_2 != "" %}</code> (or <code>{% if product_name_2 %}</code>). <code>over_10_products</code> is empty when there are 10 products or fewer, so test <code>{% if over_10_products == "true" %}</code>.</li>
+        <li><strong>Don't add a currency.</strong> <code>order_total</code>, <code>product_price_N</code> and the other formatted amounts already end with the currency code (<code>24.90 EUR</code>). To format money yourself, use the <code>_raw</code> fields.</li>
         <li>If the template shows an address, the phone or the order note, switch on <a href="#set-transactional">Customer details</a>. Place a test order and check the email before switching WooCommerce's own email off.</li>
       </ul>
       <p><strong>For developers:</strong> two filters add your own fields. <code>smaily_connect_transactional_email_fields</code> (<code>$fields</code>, the order, and which email — <code>order_confirmation</code>, <code>shipping_confirmation</code> or <code>follow_up</code>) adds order‑level fields; <code>smaily_connect_transactional_email_product_fields</code> (<code>$fields</code>, the order line, the order) adds per‑product fields whose names start with <code>product_</code> and get the <code>_N</code> ending. A built‑in field and a ticked <a href="#set-transactional">order field</a> can't be overwritten; names are lowercase letters, digits and <code>_</code> (up to 64); values are plain text or numbers, cut at 1,000 characters; at most 20 fields per filter. Anything else is skipped (logged when <code>WP_DEBUG</code> is on), and a filter that fails never stops the email.</p>
       <p>The transactional emails carry <strong>no language field</strong>. On a multilingual store, map a separate workflow per language instead (see <a href="#set-transactional">Transactional emails</a>).</p>
     </div>
     <div data-lang="et">
-      <p>Siin on väljad, mis iga pluginast käivitatud e‑kirjaga kaasa lähevad. Kasuta neid Smaily kirjapõhjas märgenditena, nt <code>{{ first_name }}</code> või <code>{{ product_name_1 }}</code>. Välja, mille väärtust plugin ei tea, üldjuhul <strong>ei saadeta</strong> (mitte ei saadeta tühjana), nii et kirjapõhi peaks arvestama, et see võib puududa.</p>
+      <p>Siin on väljad, mis iga pluginast käivitatud e‑kirjaga kaasa lähevad. Kasuta neid Smaily kirjapõhjas märgenditena, nt <code>{{ first_name }}</code> või <code>{{ product_name_1 }}</code>. Iga väli saadetakse iga kirjaga, <strong>tühjana</strong>, kui poel selle väärtust pole, välja arvatud siis, kui selle real on öeldud, et seda ei saadeta — nii saab kirjapõhi kontrollida <code>{% if first_name %}</code>. Samad nimed tähendavad sama asja ka Smaily teistes poepluginates. Summa on kirjas arvuna, kus kümnendkohti eraldab punkt ja kümnendkohti on nii palju kui su poes, ning sellele järgneb tühik ja valuutakood: <code>24.90 EUR</code>. Lingid on täisaadressid; tekstiväljad on lihttekst, ilma HTML‑ita.</p>
       <h3>Welcome</h3>
       <div class="tw">
         <table>
           <thead><tr><th>Märgend</th><th>Väärtus</th></tr></thead>
           <tbody>
+            <tr><td><code>store_name</code>, <code>store_url</code></td><td>Su poe nimi ja esilehe aadress (<code>https://shop.example</code>).</td></tr>
             <tr><td><code>store</code></td><td>Su poe aadress (saidi URL).</td></tr>
-            <tr><td><code>first_name</code>, <code>last_name</code>, <code>nickname</code>, <code>user_phone</code>, <code>user_gender</code>, <code>birthday</code>, <code>customer_id</code>, <code>customer_group</code>, <code>first_registered</code>, <code>site_title</code></td><td>Ainult väljad, mis on märgitud jaotises <a href="#set-subscribers">Kontaktid → Sünkroonitavad väljad</a>, ja ainult siis, kui kliendil on väärtus olemas.</td></tr>
+            <tr><td><code>first_name</code>, <code>last_name</code></td><td>Kliendi nimi — tema kontolt või kassas liitunud külalise puhul tellimuselt —, olenemata sellest, mis on märgitud jaotises <a href="#set-subscribers">Kontaktid → Sünkroonitavad väljad</a>.</td></tr>
+            <tr><td><code>nickname</code>, <code>user_phone</code>, <code>user_gender</code>, <code>birthday</code>, <code>customer_id</code>, <code>customer_group</code>, <code>first_registered</code>, <code>site_title</code></td><td>Ainult väljad, mis on märgitud jaotises <a href="#set-subscribers">Kontaktid → Sünkroonitavad väljad</a>, ja ainult siis, kui kliendil on väärtus olemas; muidu ei saadeta.</td></tr>
             <tr><td><code>welcome_automation_at</code></td><td>Päästiku käivitumise aeg (UTC, <code>2026-08-04 14:30:00</code>).</td></tr>
-            <tr><td><code>welcome_coupon_code</code></td><td>Ostleja ühekordne sooduskood, kui <a href="#set-automations">Send a discount code</a> on sees ja kood loodi. Muidu ei saadeta, nii et varasema e‑kirja kood jääb kontaktile alles.</td></tr>
+            <tr><td><code>welcome_coupon_code</code></td><td>Ostleja ühekordne sooduskood, kui <a href="#set-automations">Send a discount code</a> on sees ja kood loodi; muidu tühi.</td></tr>
             <tr><td><code>welcome_coupon_expires_at</code></td><td>Selle koodi viimane kehtivuspäev, <code>YYYY-MM-DD</code> su poe ajavööndis (mitte UTC‑s): kood kehtib selle päeva lõpuni.</td></tr>
           </tbody>
         </table>
@@ -1199,11 +1211,15 @@ td code{white-space:nowrap}
         <table>
           <thead><tr><th>Märgend</th><th>Väärtus</th></tr></thead>
           <tbody>
+            <tr><td><code>is_first_order</code></td><td>Alati <code>true</code>.</td></tr>
+            <tr><td><code>order_number</code></td><td>Tellimuse number, mida klient näeb.</td></tr>
             <tr><td><code>order_id</code></td><td>WooCommerce'i sisemine tellimuse ID.</td></tr>
-            <tr><td><code>order_total</code></td><td>Tellimuse kogusumma lihtsa arvuna, koos maksuga (<code>24.90</code>).</td></tr>
-            <tr><td><code>order_currency</code></td><td>Valuutakood (<code>EUR</code>).</td></tr>
+            <tr><td><code>order_total</code></td><td>Tellimuse kogusumma koos maksuga (<code>24.90 EUR</code>).</td></tr>
+            <tr><td><code>currency</code>, <code>order_currency</code></td><td>Valuutakood (<code>EUR</code>).</td></tr>
+            <tr><td><code>first_name</code>, <code>last_name</code></td><td>Arveldusaadressi nimi.</td></tr>
+            <tr><td><code>store_name</code>, <code>store_url</code></td><td>Su poe nimi ja esilehe aadress.</td></tr>
             <tr><td><code>first_order_automation_at</code></td><td>Päästiku käivitumise aeg (UTC).</td></tr>
-            <tr><td><code>first_order_coupon_code</code></td><td>Ostleja ühekordne sooduskood, kui <a href="#set-automations">Send a discount code</a> on sees ja kood loodi. Muidu ei saadeta, nii et varasema e‑kirja kood jääb kontaktile alles.</td></tr>
+            <tr><td><code>first_order_coupon_code</code></td><td>Ostleja ühekordne sooduskood, kui <a href="#set-automations">Send a discount code</a> on sees ja kood loodi; muidu tühi.</td></tr>
             <tr><td><code>first_order_coupon_expires_at</code></td><td>Selle koodi viimane kehtivuspäev, <code>YYYY-MM-DD</code> su poe ajavööndis (mitte UTC‑s): kood kehtib selle päeva lõpuni.</td></tr>
           </tbody>
         </table>
@@ -1213,16 +1229,19 @@ td code{white-space:nowrap}
         <table>
           <thead><tr><th>Märgend</th><th>Väärtus</th></tr></thead>
           <tbody>
-            <tr><td><code>first_name</code>, <code>last_name</code></td><td>Ostleja nimi, kui see on teada.</td></tr>
+            <tr><td><code>first_name</code>, <code>last_name</code></td><td>Ostleja nimi; tühi, kui see pole teada.</td></tr>
+            <tr><td><code>store_name</code>, <code>store_url</code></td><td>Su poe nimi ja esilehe aadress.</td></tr>
             <tr><td><code>store</code></td><td>Su poe aadress (saidi URL).</td></tr>
-            <tr><td><code>language</code></td><td>Ostleja keelekood (<code>et</code>, <code>en</code>…), kui see õnnestus tuvastada.</td></tr>
+            <tr><td><code>language</code></td><td>Ostleja keelekood (<code>et</code>, <code>en</code>…), kui see õnnestus tuvastada; muidu ei saadeta.</td></tr>
+            <tr><td><code>currency</code></td><td>Su poe valuutakood (<code>EUR</code>).</td></tr>
+            <tr><td><code>abandoned_cart_url</code></td><td>Alati tühi: WooCommerce'il pole linki, mis ostukorvi taastaks. Lisa selle asemel link oma poe ostukorvi lehele.</td></tr>
             <tr><td><code>is_abandoned_cart</code></td><td>Alati <code>true</code>.</td></tr>
             <tr><td><code>abandoned_cart_automation_at</code></td><td>Päästiku käivitumise aeg (UTC).</td></tr>
-            <tr><td><code>abandoned_cart_coupon_code</code></td><td>Ostleja ühekordne sooduskood, kui <a href="#set-automations">Send a discount code</a> on sees ja kood loodi. Muidu ei saadeta, nii et varasema e‑kirja kood jääb kontaktile alles.</td></tr>
+            <tr><td><code>abandoned_cart_coupon_code</code></td><td>Ostleja ühekordne sooduskood, kui <a href="#set-automations">Send a discount code</a> on sees ja kood loodi; muidu tühi.</td></tr>
             <tr><td><code>abandoned_cart_coupon_expires_at</code></td><td>Selle koodi viimane kehtivuspäev, <code>YYYY-MM-DD</code> su poe ajavööndis (mitte UTC‑s): kood kehtib selle päeva lõpuni.</td></tr>
             <tr><td><code>product_name_N</code>, <code>product_sku_N</code>, <code>product_quantity_N</code>, <code>product_description_N</code>, <code>product_image_url_N</code></td><td>Üks komplekt iga korvis oleva toote kohta, <code>N</code> = 1…10. Kasutamata kohad saadetakse tühjana.</td></tr>
-            <tr><td><code>product_price_N</code></td><td>Toote praegune hind koos valuutaga (soodushinna ajal soodushind).</td></tr>
-            <tr><td><code>product_base_price_N</code></td><td>Toote tavahind koos valuutaga.</td></tr>
+            <tr><td><code>product_price_N</code></td><td>Toote praegune ühikuhind (<code>12.40 EUR</code>; soodushinna ajal soodushind).</td></tr>
+            <tr><td><code>product_base_price_N</code></td><td>Toote tavaline ühikuhind enne igasugust hinnaalandust (<code>15.00 EUR</code>).</td></tr>
             <tr><td><code>product_url_N</code></td><td>Lihtne link toote lehele (variatsioonidega toote puhul on valitud korvis olev variatsioon) — sama märgend nagu ostu kinnituskirjas ja tarne kinnituskirjas. Tühi, kui toode pole enam avaldatud.</td></tr>
             <tr><td><code>over_10_products</code></td><td><code>true</code>, kui korvis on üle 10 toote, muidu saadetakse tühjana — nii kustutab väiksema korvi meeldetuletus kontaktilt suurema korvi jäetud märke.</td></tr>
           </tbody>
@@ -1248,17 +1267,18 @@ td code{white-space:nowrap}
           <thead><tr><th>Märgend</th><th>Väärtus</th></tr></thead>
           <tbody>
             <tr><td><code>order_number</code></td><td>Tellimuse number, mida klient näeb.</td></tr>
-            <tr><td><code>order_total</code></td><td>Tasutud kogusumma koos maksuga ja valuutaga (<code>24,90 €</code>).</td></tr>
+            <tr><td><code>order_total</code></td><td>Tasutud kogusumma koos maksuga (<code>24.90 EUR</code>).</td></tr>
             <tr><td><code>currency</code></td><td>Valuutakood (<code>EUR</code>).</td></tr>
             <tr><td><code>payment_method</code>, <code>shipping_method</code></td><td>Makse‑ ja tarneviisi nimi.</td></tr>
             <tr><td><code>first_name</code>, <code>last_name</code></td><td>Arveldusaadressi nimi.</td></tr>
+            <tr><td><code>store_name</code>, <code>store_url</code></td><td>Su poe nimi ja esilehe aadress.</td></tr>
             <tr><td><code>product_name_N</code>, <code>product_sku_N</code>, <code>product_quantity_N</code>, <code>product_description_N</code>, <code>product_image_url_N</code></td><td>Üks komplekt iga tellitud toote kohta, <code>N</code> = 1…10. Kasutamata kohad saadetakse tühjana.</td></tr>
-            <tr><td><code>product_price_N</code></td><td>Kliendi makstud ühikuhind pärast allahindlust, koos maksuga.</td></tr>
-            <tr><td><code>product_base_price_N</code></td><td>Ühikuhind enne allahindlust, koos maksuga.</td></tr>
+            <tr><td><code>product_price_N</code></td><td>Kliendi makstud ühikuhind pärast allahindlust, koos maksuga (<code>11.16 EUR</code>).</td></tr>
+            <tr><td><code>product_base_price_N</code></td><td>Ühikuhind enne allahindlust, koos maksuga (<code>12.40 EUR</code>).</td></tr>
             <tr><td><code>product_url_N</code></td><td>Lihtne link toote lehele (variatsioonidega toote puhul on valitud kliendi ostetud variatsioon). Tühi, kui toodet enam ei ole.</td></tr>
             <tr><td><code>product_discount_percent_N</code></td><td>Kupongiga saadud allahindlus sellele tootele täisarvulise protsendina (<code>10</code>); <code>0</code>, kui allahindlust pole, kasutamata kohal tühi.</td></tr>
-            <tr><td><code>over_10_products</code></td><td><code>true</code> ainult siis, kui tellimuses on üle 10 toote.</td></tr>
-            <tr><td><code>order_subtotal</code>, <code>order_tax</code>, <code>order_shipping</code></td><td>Tooted pärast allahindlust, maks ja tarne (koos maksuga) — valuutaga vormindatud nagu <code>order_total</code>.</td></tr>
+            <tr><td><code>over_10_products</code></td><td><code>true</code>, kui tellimuses on üle 10 toote, muidu tühi.</td></tr>
+            <tr><td><code>order_subtotal</code>, <code>order_tax</code>, <code>order_shipping</code></td><td>Tooted pärast allahindlust, maks ja tarne (koos maksuga) — samas vormingus nagu <code>order_total</code>.</td></tr>
             <tr><td><code>order_total_raw</code>, <code>order_subtotal_raw</code>, <code>order_tax_raw</code>, <code>order_shipping_raw</code></td><td>Samad neli summat lihtsa arvuna, ilma valuutamärgita (<code>24.90</code>). Tasuta tarne on <code>0.00</code>.</td></tr>
             <tr><td><code>order_status</code>, <code>order_status_id</code></td><td>Tellimuse staatus nii, nagu pood seda näitab (nt <code>Processing</code>), ja selle kood (<code>processing</code>).</td></tr>
             <tr><td><code>payment_method_id</code>, <code>shipping_method_id</code></td><td>Makse‑ ja tarneviisi kood (<code>bacs</code>, <code>flat_rate</code>). Mitu tarneviisi on samas järjekorras nagu väljal <code>shipping_method</code>.</td></tr>
@@ -1292,8 +1312,8 @@ td code{white-space:nowrap}
       <h3>Olemasoleva ostu kinnituskirja põhja üleviimine</h3>
       <ul>
         <li><strong>Vii väljad vastavusse.</strong> Nimed järgivad WooCommerce'i enda nimesid (<code>billing_city</code>, <code>payment_method</code>…); igal tootel on oma komplekt lõpuga <code>_1</code>…<code>_10</code> ja tellimuse summad algavad <code>order_</code>.</li>
-        <li><strong>Kontrolli tühje väärtusi õigesti.</strong> Kasutamata tootekohad saadetakse <em>tühjana</em>, mitte ei jäeta välja — kontrolli neid nii: <code>{% if product_name_2 != "" %}</code> (või <code>{% if product_name_2 %}</code>). <code>over_10_products</code> jäetakse välja, kui tooteid on 10 või vähem, nii et kontrolli <code>{% if over_10_products == "true" %}</code>.</li>
-        <li><strong>Ära lisa valuutamärki.</strong> <code>order_total</code>, <code>product_price_N</code> ja teised vormindatud summad sisaldavad seda juba. Kui tahad summasid ise vormindada, kasuta <code>_raw</code> välju.</li>
+        <li><strong>Kontrolli tühje väärtusi õigesti.</strong> Kasutamata tootekohad saadetakse <em>tühjana</em>, mitte ei jäeta välja — kontrolli neid nii: <code>{% if product_name_2 != "" %}</code> (või <code>{% if product_name_2 %}</code>). <code>over_10_products</code> on tühi, kui tooteid on 10 või vähem, nii et kontrolli <code>{% if over_10_products == "true" %}</code>.</li>
+        <li><strong>Ära lisa valuutat.</strong> <code>order_total</code>, <code>product_price_N</code> ja teiste vormindatud summade lõpus on juba valuutakood (<code>24.90 EUR</code>). Kui tahad summasid ise vormindada, kasuta <code>_raw</code> välju.</li>
         <li>Kui kirjapõhi näitab aadressi, telefoni või tellimuse märkust, lülita sisse <a href="#set-transactional">Kliendi andmed</a>. Tee proovitellimus ja vaata kiri üle, enne kui WooCommerce'i enda kirja välja lülitad.</li>
       </ul>
       <p><strong>Arendajatele:</strong> kaks filtrit lisavad sinu enda välju. <code>smaily_connect_transactional_email_fields</code> (<code>$fields</code>, tellimus ja millise kirjaga on tegu — <code>order_confirmation</code>, <code>shipping_confirmation</code> või <code>follow_up</code>) lisab tellimuse taseme välju; <code>smaily_connect_transactional_email_product_fields</code> (<code>$fields</code>, tellimuse rida, tellimus) lisab tootepõhiseid välju, mille nimi algab <code>product_</code> ja saab lõpu <code>_N</code>. Sisseehitatud välja ega märgitud <a href="#set-transactional">tellimuse välja</a> üle kirjutada ei saa; nimes on väiketähed, numbrid ja <code>_</code> (kuni 64); väärtus on tekst või arv, mis lõigatakse 1000 märgi juurest; filtri kohta kuni 20 välja. Muu jäetakse vahele (sisselülitatud <code>WP_DEBUG</code> korral logitakse) ja ebaõnnestuv filter ei peata kunagi kirja saatmist.</p>
