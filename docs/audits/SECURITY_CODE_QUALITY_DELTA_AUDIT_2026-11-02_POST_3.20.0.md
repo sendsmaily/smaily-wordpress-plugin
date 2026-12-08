@@ -123,7 +123,7 @@ retrying client (2 attempts, 15 s each, a Retry-After wait of up to 60 s).
 | M1 | Medium | `includes/Integrations/WooCommerce/IdentityHookHandler.php:100`–`:180`; `includes/Bootstrap.php:750`–`:754`; `includes/Smaily/RecEngine/Client.php:753`–`:830` | A customer's login waits on the identity merge, which uses `rec_client()` (2 attempts × 15 s, Retry-After up to 60 s). CON-251 makes every consenting login call it (the token it creates makes every later login call it too) | **Yes** — accept, or move the merge to one short attempt (3 s, as §16 / §24) or to a background action |
 | L1 | Low | `includes/DB/LegacyOrderDateIndex.php:318`–`:342`, `:243`–`:245` | When the server refuses `ALGORITHM=INPLACE, LOCK=NONE`, the fallback runs a plain `ADD INDEX`, which the server may build with a lock that blocks writes to `wp_posts` — where a legacy-storage store writes its orders — for the whole build | Erkki decides — accept as documented, or record `failed` instead of falling back |
 | L2 | Low | `includes/REST/ConsoleEntryEndpoint.php:157`–`:161` | `is_engine_link()` accepts any `https://` URL from the engine answer; the admin's browser is sent there | No — backlog: require the engine's host |
-| L3 | Low | `includes/Wizard/EnvDetector.php:241`–`:262` | The scope count (two sub-queries, a `postmeta` join on legacy storage) runs on every wizard / Settings load, connected or not | No — backlog: only when connected, or cache it briefly |
+| L3 | Low — **fixed later** | `includes/Wizard/EnvDetector.php:241`–`:262` | The scope count (two sub-queries, a `postmeta` join on legacy storage) runs on every wizard / Settings load, connected or not | No — backlog: only when connected, or cache it briefly. **Fixed in PR #438 (CON-273, 2026-12-08)** |
 | L4 | Low | `readme.txt:85`–`:125`, `:185`–`:205` | The readme does not yet describe the delta: §24 sends the signed-in admin's email, the login merge and the token it sets, the customer scope, the §25 counts, the imports a connected store starts after the update (CON-247); the 3.19.0 changelog line on "main Smaily account" is superseded by CON-218 | **Yes** — at the bump |
 | L5 | Low — **fixed here** | Plugin Check on the built ZIP | Five new `PluginCheck.Security.DirectDB.UnescapedDBParameter` warnings (`CustomerBackfillJob.php:63`, `:75`; `LegacyOrderDateIndex.php:325`, `:333`, `:361`), all false positives | Fixed in this PR |
 | L6 | Low — **fixed here** | `docs/DATA_MODEL_GDPR.md` | The privacy-policy template (EN + ET) and the register table did not name the login token (CON-251); the docs site did | Fixed in this PR |
@@ -237,6 +237,11 @@ page view.
 **Recommendation (backlog):** compute it only when `is_connected()`, or
 cache it in a short transient (the import's own `count_total()` stays
 exact).
+
+**Fixed in PR #438 (CON-273, 2026-12-08):** the four store totals are
+kept in a transient for five minutes; a change of the contact sync switch,
+the contact sync mode or the stored engine config deletes it (DECISIONS
+CON-273).
 
 ## L4 — LOW — readme.txt does not yet describe the delta
 
@@ -548,7 +553,7 @@ upgrade notice should say so (L4).
    warnings at the lines above.
 6. Record this audit's disposition in STATUS.md (the release-bump PR).
 
-Backlog: L2, L3.
+Backlog: L2, L3 (L3 fixed later in PR #438, CON-273).
 
 ## Disposition (Erkki, 2026-11-03)
 
@@ -557,7 +562,7 @@ Backlog: L2, L3.
 | M1 (Medium) | **Fixed in #299 (CON-268):** the login merge moves to a background job, so the login no longer waits on the engine. |
 | L1 (Low) | **Fixed in #298 (CON-267):** the index is added only by an online build (`ALGORITHM=INPLACE, LOCK=NONE`); a refusal is recorded and never retried with a plain `ADD INDEX`. |
 | L2 (Low) | **Fixed in PR #437 (CON-272, 2026-12-08):** the route answers a console link only when `SetupExchange::is_allowed_engine_url()` accepts it — the setup exchange's own host rule (`https`, exactly `intelligence.smaily.com`, no port, no user info), not the stored base URL's host the recommendation named; any other link answers `502 invalid_engine_response` with the plugin's own message and is never opened. |
-| L3 (Low) | Backlog, as recommended. |
+| L3 (Low) | Backlog, as recommended. **Fixed in PR #438 (CON-273, 2026-12-08):** the store totals are kept in a five-minute transient that a contact-sync or engine-config change deletes. |
 | L4 (Low) | **Fixed in #302 (3.21.0 bump):** `readme.txt` External services names the §24 admin email, the login (from a background job: email, store user ID, the visitor cookie and session; the `vs_` cookie set at a consenting login, kept after logout, renewed at each consenting login), the §4 customer scope and the §25 progress counts; the `= 3.21.0 =` changelog adds a "Changed:" line that supersedes the 3.19.0 "main Smaily account" rule (CON-218); the upgrade notice names the imports a connected store starts after the update (CON-247, I11) and the posts-table index (CON-259 / CON-267). |
 | L5, L6, L7 (Low) | Fixed in this PR (#296). |
 | I10 (Info, the contract-sync blocker) | **Resolved by #297:** the contract copy is synced byte for byte to v1.23.0 (engine `a35a94d`); no wire-shape change, so no code or mock change. |
