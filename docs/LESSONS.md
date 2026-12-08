@@ -1176,6 +1176,22 @@ Rules:
    build against new**, after the network settles — not by "it mounts and
    nothing threw".
 
+### 2.37 A build-tool major can bundle what used to be external (CON-56, blocks, 2026-12-09)
+
+`@wordpress/scripts` 27 → 37 moved JSX to `react/jsx-runtime`. WordPress's
+dependency extraction maps that to the core `react-jsx-runtime` handle, but
+the checkout block builds with WooCommerce's older extraction plugin, which
+does not know the module: the build quietly BUNDLED React 19's runtime, the
+`react` dependency vanished from the asset file, and the build, lint, unit
+tests and PHP render tests all stayed green. Only reading the built file
+showed it; on a site the box would not have rendered under core's React 18.
+Rules:
+1. **After a build-tool upgrade, diff every built asset's dependency list
+   and grep the bundles for an inlined library** (`Symbol.for("react`) — a
+   dependency that disappears is as suspicious as one that appears.
+2. **Load the built blocks in a real editor and storefront** on the oldest and
+   newest WordPress; the PHP render tests do not run the JavaScript.
+
 ---
 
 ## 4. Concrete checklist for the start of a new project

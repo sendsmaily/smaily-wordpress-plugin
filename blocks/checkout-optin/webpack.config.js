@@ -65,7 +65,16 @@ module.exports = {
 			( plugin ) =>
 				plugin.constructor.name !== 'DependencyExtractionWebpackPlugin'
 		),
-		new WooCommerceDependencyExtractionWebpackPlugin(),
+		// The WooCommerce plugin predates React's JSX runtime and would
+		// bundle a copy of it: load WordPress's own (6.6+) instead.
+		new WooCommerceDependencyExtractionWebpackPlugin( {
+			requestToExternal: ( request ) =>
+				request === 'react/jsx-runtime' ? 'ReactJSXRuntime' : undefined,
+			requestToHandle: ( request ) =>
+				request === 'react/jsx-runtime'
+					? 'react-jsx-runtime'
+					: undefined,
+		} ),
 		new MiniCssExtractPlugin( {
 			filename: `[name].css`,
 		} ),

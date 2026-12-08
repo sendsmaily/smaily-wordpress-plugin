@@ -234,6 +234,33 @@ class OrderPayloadBuilder {
 	}
 
 	/**
+	 * The engine status this order is sent with, '' when it is not sent:
+	 * map_status() of its current status, and '' for a cancelled order that
+	 * was never paid (CON-329) — WooCommerce cancels an unpaid order (an
+	 * online payment left unfinished, a bank transfer that never arrived), and
+	 * the engine counts it nowhere. A paid order that is later cancelled is
+	 * sent as before. The live hook, the flusher (its retries and the order
+	 * import's rows) all ask this one rule.
+	 */
+	public function engine_status( \WC_Order $order ): string {
+		$status = $this->map_status( (string) $order->get_status() );
+		if ( $status === 'cancelled' && ! $this->was_paid( $order ) ) {
+			return '';
+		}
+		return $status;
+	}
+
+	/**
+	 * Whether the order was ever paid: WooCommerce's own payment date. WC sets
+	 * it when the payment completes and when the order first reaches
+	 * processing or completed, and keeps it when the order is cancelled
+	 * later. Protected so tests can stub the WC read.
+	 */
+	protected function was_paid( \WC_Order $order ): bool {
+		return $order->get_date_paid() !== null;
+	}
+
+	/**
 	 * The un-prefixed WC statuses that are NOT a confirmed purchase — the cohort
 	 * order ingest EXCLUDES. Single source (CC-9) for the order backfill's SQL
 	 * status filter (3.5.2): the backfill enumerates orders whose status is NOT

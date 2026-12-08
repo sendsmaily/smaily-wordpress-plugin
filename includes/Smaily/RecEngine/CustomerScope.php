@@ -22,7 +22,8 @@ use Smaily\Connect\Smaily\RecEngine\Backfill\OrderBackfillJob;
  * them into Smaily (ContactAudience — the audience the contact import and its
  * "about N will be synced" estimate use, `sync_enabled()` included), or (b)
  * they have a sale order (status NOT IN the F3-42 denylist, CC-9 single
- * source) placed inside the history horizon (`config.history.horizon_months`,
+ * source; a cancelled order only when it was paid, CON-329) placed inside
+ * the history horizon (`config.history.horizon_months`,
  * default 60). Every other user is left out — e.g., in the consent mode, an
  * admin account that never bought and never subscribed (CON-246).
  *
@@ -112,8 +113,15 @@ class CustomerScope {
 		$spec         = OrderBackfillJob::table_spec( $hpos, $prefix );
 		$statuses     = OrderBackfillJob::non_sale_status_slugs();
 		$placeholders = implode( ', ', array_fill( 0, count( $statuses ), '%s' ) );
-		$sale_where   = "o.{$spec['type_col']} = %s AND o.{$spec['status_col']} NOT IN ( {$placeholders} ) AND o.{$spec['created_col']} >= %s";
-		$args         = array_merge( array( 'shop_order' ), $statuses, array( $since ) );
+		// A cancelled order counts only with a payment date (CON-329, the SQL
+		// form of OrderPayloadBuilder::engine_status()), read where
+		// WooCommerce stores it: HPOS's operational data, legacy postmeta —
+		// `_date_paid`, or 2.6's `_paid_date`, which WC_Order reads after it.
+		$paid       = $hpos
+			? "SELECT 1 FROM {$prefix}wc_order_operational_data p WHERE p.order_id = o.id AND p.date_paid_gmt IS NOT NULL"
+			: "SELECT 1 FROM {$prefix}postmeta p WHERE p.post_id = o.ID AND p.meta_key IN ( '_date_paid', '_paid_date' ) AND p.meta_value <> ''";
+		$sale_where = "o.{$spec['type_col']} = %s AND o.{$spec['status_col']} NOT IN ( {$placeholders} ) AND NOT ( o.{$spec['status_col']} = %s AND NOT EXISTS ( {$paid} ) ) AND o.{$spec['created_col']} >= %s";
+		$args       = array_merge( array( 'shop_order' ), $statuses, array( 'wc-cancelled', $since ) );
 
 		if ( $hpos ) {
 			$sql = "SELECT o.customer_id FROM {$spec['table']} o WHERE {$sale_where} AND o.customer_id > 0";

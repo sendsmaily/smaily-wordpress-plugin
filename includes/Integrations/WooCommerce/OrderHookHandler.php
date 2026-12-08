@@ -35,6 +35,8 @@ use Smaily\Connect\Smaily\RecEngine\OrderPayloadBuilder;
  *   - pending → label-printed (custom) : enqueue (custom statuses are a sale)
  *   - on-hold → processing : enqueue (on-hold is '' → the engine status changed)
  *   - processing → completed / cancelled / refunded : enqueue
+ *   - pending / on-hold → cancelled, never paid : skip (CON-329 — the
+ *     builder's engine_status(): WooCommerce cancelled an unpaid order)
  *   - processing → on-hold / pending : skip (target isn't a sale — don't send)
  *
  * The engine UPSERTs on `(tenant_id, external_order_id)` and fully replaces
@@ -100,6 +102,14 @@ class OrderHookHandler {
 			// skip the redundant UPSERT.
 			return;
 		}
+		if ( $to_engine === 'cancelled' ) {
+			// An order nobody paid for that WooCommerce cancelled is not sent,
+			// like a pending one (CON-329) — the builder's one rule.
+			$order = $this->load_order( $order_id );
+			if ( $order !== null && $this->builder->engine_status( $order ) === '' ) {
+				return;
+			}
+		}
 
 		if ( isset( self::$seen[ $order_id ] ) ) {
 			return;
@@ -160,6 +170,12 @@ class OrderHookHandler {
 			CustomerFlusher::FLUSH_HOOK,
 			CustomerFlusher::AS_GROUP
 		);
+	}
+
+	/** The order, or null when it cannot be loaded. Test seam. */
+	protected function load_order( int $order_id ): ?\WC_Order {
+		$order = function_exists( 'wc_get_order' ) ? wc_get_order( $order_id ) : false;
+		return $order instanceof \WC_Order ? $order : null;
 	}
 
 	/** The order's WP customer id, 0 for a guest or an order that cannot be loaded. Test seam. */

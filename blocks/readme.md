@@ -2,9 +2,9 @@
 
 ## Caveats
 
-1. Supporting WP < 6.5
+1. Supporting WP < 6.6
 
-[Use WP scripts version 27 as the later versions require WP 6.5+.](https://github.com/WordPress/gutenberg/blob/HEAD/packages/scripts/CHANGELOG.md#breaking-changes-2)
+The blocks build with `@wordpress/scripts` 37, whose output loads JSX through the `react-jsx-runtime` script, which WordPress added in 6.6 (the plugin's minimum). An older WordPress needs `@wordpress/scripts` 27.
 
 2. Supporting WP < 6.1
 

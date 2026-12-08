@@ -70,7 +70,8 @@
 # Blocks
 /blocks/.gitignore
 /blocks/*/__tests__*
-/blocks/*/.eslintrc
+/blocks/*/eslint.config.cjs
+/blocks/*/jest.config.cjs
 /blocks/*/.gitignore
 /blocks/*/node_modules*
 /blocks/*/package-lock.json
@@ -87,4 +88,5 @@
 /languages/*.po
 /languages/*.pot
 /BACKLOG.md
-/blocks/.eslintrc.cjs
+/blocks/eslint.config.cjs
+/blocks/jest.config.cjs
