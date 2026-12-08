@@ -489,6 +489,29 @@ final class ClientTest extends TestCase {
 		self::assertNull( $consent['smaily_rec_profiling_ts'] );
 	}
 
+	/**
+	 * CON-63: a contact read waits Smaily's usual 30 s unless its caller
+	 * names a shorter wait — the storefront's reads do.
+	 */
+	public function test_a_contact_read_waits_as_long_as_its_caller_says(): void {
+		$timeouts = array();
+		Functions\when( 'wp_remote_get' )->alias(
+			function ( $url, $args ) use ( &$timeouts ) {
+				$timeouts[] = $args['timeout'];
+				return $this->successful_response( '{"code":206}' );
+			}
+		);
+		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( 200 );
+		Functions\when( 'wp_remote_retrieve_body' )->justReturn( '{"code":206}' );
+		Functions\when( 'is_wp_error' )->justReturn( false );
+
+		$client = new Client( 'demo', 'alice', 's3cret' );
+		$client->get_contact_consent( 'shopper@example.test' );
+		$client->get_contact_consent( 'shopper@example.test', 3 );
+
+		self::assertSame( array( 30, 3 ), $timeouts );
+	}
+
 	public function test_a_profiling_consent_write_sends_no_subscription_status(): void {
 		// CON-196 rule 3: the profiling preference is another field — the
 		// write leaves the contact's subscription as Smaily has it.
