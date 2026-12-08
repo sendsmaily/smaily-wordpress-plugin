@@ -13220,3 +13220,31 @@ with its key and plays a failing engine (`set_store_uninstall_fails()`).
 (§16 from Disconnect and uninstall). Pinned by
 `tests/Unit/Smaily/RecEngine/SetupExchangeTest.php` and
 `tests/Integration/RecEngineSetupExchangeTest.php`.
+
+### CON-272 — The admin's browser follows a console link only on the engine host (2026-12-08)
+
+**Context:** the "Open Campaign Intelligence" button (CON-228) asks the engine
+for a one-time §24 link and sends the admin's signed-in browser there.
+`ConsoleEntryEndpoint::is_engine_link()` accepted any `https://` URL, so a
+compromised or misconfigured engine answer could send an admin to any site
+(security delta audit 2026-11-02, L2). Contract §24 calls the URL opaque and
+shows it on `https://intelligence.smaily.com`; it names no other host.
+**Decision:** the endpoint answers a link only when
+`SetupExchange::is_allowed_engine_url()` accepts it — the setup exchange's own
+rule (PRO-3623: `https`, exactly `intelligence.smaily.com`, no port, no user
+info), called, never copied, so the integration suite's
+`SMAILY_CONNECT_TEST_ENGINE_HOST` applies the same way. Any other link gets the
+route's existing `502 invalid_engine_response`, now with a `message` the plugin
+words (never the engine's text or the link, CON-301); the admin's tab is closed
+and nothing is opened. `is_engine_link()` is gone.
+**What it does not check:** the stored connection. The rule reads only the link
+the engine answers, so a connection stored on another host (PRO-3623 keeps it)
+still syncs, disconnects and shows its console address on a `404`; only a link
+off the engine host is refused. The audit's suggestion (the stored base URL's
+host) was not taken: it would trust exactly the stored host PRO-3623 no longer
+lets a new connection choose.
+**Relationships:** PRO-3623 (the rule), CON-228 (the route), CON-301 (plugin-
+worded messages). Pinned by `tests/Unit/REST/ConsoleEntryEndpointTest.php`,
+`tests/Integration/ConsoleEntryTest.php` (mock switch
+`RecEngineMockServer::set_console_entry_link_base()`) and
+`admin/src/components/steps/OpenConsoleButton.test.tsx`.

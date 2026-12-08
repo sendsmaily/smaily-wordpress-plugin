@@ -2517,7 +2517,11 @@ if ( $method === 'POST' && $path === '/api/v1/console/entry' ) {
 		);
 	}
 
-	$engine_base = sprintf( 'http://%s', $_SERVER['HTTP_HOST'] ?? 'localhost:9876' );
+	// `console_entry_link_base` plays an engine answer on another host
+	// (CON-272); unset, the link is on this mock's own origin.
+	$engine_base = isset( $state['console_entry_link_base'] ) && is_string( $state['console_entry_link_base'] )
+		? $state['console_entry_link_base']
+		: sprintf( 'http://%s', $_SERVER['HTTP_HOST'] ?? 'localhost:9876' );
 	reply(
 		200,
 		array(
