@@ -37,7 +37,10 @@
 # Exit codes (suite's own exit code is preserved):
 #   0 — all tests passed (or --restore-only restored successfully)
 #   1 — at least one test failed (or the --restore-only restore failed)
-#   2 — wp-env not running (start it with `npx @wordpress/env start`)
+#   1 — also: phpunit exited 0 but its output shows no test ran
+#   2 — no running wp-env mounts this checkout (start it with
+#       `npx @wordpress/env start`, or name the dev cli container in
+#       WP_ENV_CLI_CONTAINER)
 #   3 — --restore-only found no usable snapshot (of either set)
 #   4 — SMAILY_CONNECT_TEST_ORDER_STORAGE is set to something other than
 #       legacy or hpos
@@ -68,9 +71,9 @@ case "${SMAILY_CONNECT_TEST_ORDER_STORAGE:-}" in
     ;;
 esac
 
+# The dev cli container whose plugin mount is this checkout, or the one
+# WP_ENV_CLI_CONTAINER names; none prints why and the running ones.
 if ! CONTAINER_NAME=$(smly_find_cli_container); then
-  echo "wp-env does not appear to be running. Start it first:" >&2
-  echo "  npx @wordpress/env start" >&2
   exit 2
 fi
 SMLY_CLI_CONTAINER="$CONTAINER_NAME"
@@ -112,7 +115,17 @@ CMD="docker exec ${ORDER_STORAGE_ENV} \"$CONTAINER_NAME\" \
 
 # No `exec` here (it would skip the EXIT trap and the restore): run the
 # suite, remember its exit code, let the trap restore, then exit with it.
+#
+# phpunit's stdout is also kept, so a run that exits 0 without running a
+# test (no "OK (…)" / "Tests: …" summary — e.g. "No tests executed!" from a
+# filter that matches nothing) fails instead of reading green.
+suite_out=$(mktemp)
 suite_rc=0
-smly_run_docker "$CMD" || suite_rc=$?
+smly_run_docker "$CMD" | tee "$suite_out" || suite_rc=${PIPESTATUS[0]}
+if [[ "$suite_rc" == "0" ]] && ! grep -qE 'OK \(|Tests: [0-9]' "$suite_out"; then
+  echo "phpunit exited 0 but ran no tests — failing the run." >&2
+  suite_rc=1
+fi
+rm -f "$suite_out"
 
 exit "$suite_rc"

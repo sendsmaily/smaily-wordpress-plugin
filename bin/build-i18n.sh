@@ -31,26 +31,12 @@ if [ -n "$WP_CLI_BIN" ]; then
 else
 	P=/var/www/html/wp-content/plugins/smaily-connect
 	# The wp-env dev CLI container (not the -tests- one) that mounts THIS checkout
-	# as the plugin: with a second wp-env running, the first `*-cli-1` found can be
-	# another checkout's. WP_ENV_CLI_CONTAINER names it explicitly.
-	CONTAINER="${WP_ENV_CLI_CONTAINER:-}"
-	CANDIDATES=""
-	if [ -z "$CONTAINER" ]; then
-		ROOT="$( pwd -P )"
-		CANDIDATES="$( docker ps --format '{{.Names}}' 2>/dev/null | grep -E 'wp-env.*-cli-1$' | grep -v tests || true )"
-		for c in $CANDIDATES; do
-			src="$( docker inspect "$c" --format "{{range .Mounts}}{{if eq .Destination \"$P\"}}{{.Source}}{{end}}{{end}}" 2>/dev/null || true )"
-			if [ "$src" = "$ROOT" ]; then
-				CONTAINER="$c"
-				break
-			fi
-		done
-	fi
-	if [ -z "$CONTAINER" ]; then
-		echo "!! No running wp-env CLI container mounts this checkout ($( pwd -P )) as the plugin." >&2
-		echo "   Running wp-env CLI containers: $( printf '%s ' ${CANDIDATES:-none} )" >&2
-		echo "   Start this checkout's env (npx @wordpress/env start), name the container in" >&2
-		echo "   WP_ENV_CLI_CONTAINER, or point WP_CLI_BIN at a wp-cli binary (e.g. vendor/bin/wp)." >&2
+	# as the plugin, or the one WP_ENV_CLI_CONTAINER names — the same pick as the
+	# integration wrapper's (bin/lib-smly-snapshot.sh).
+	# shellcheck source=bin/lib-smly-snapshot.sh
+	source bin/lib-smly-snapshot.sh
+	if ! CONTAINER="$( smly_find_cli_container )"; then
+		echo "!! Or point WP_CLI_BIN at a wp-cli binary (e.g. vendor/bin/wp)." >&2
 		exit 1
 	fi
 	wpc() { docker exec "$CONTAINER" sh -c "cd $P && wp i18n $* --allow-root"; }
