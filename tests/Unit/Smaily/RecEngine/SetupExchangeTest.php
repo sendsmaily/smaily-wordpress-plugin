@@ -17,6 +17,7 @@ use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
 use Smaily\Connect\Settings\Credentials;
+use Smaily\Connect\Smaily\RecEngine\Client;
 use Smaily\Connect\Smaily\RecEngine\ExchangeResult;
 use Smaily\Connect\Smaily\RecEngine\SetupExchange;
 use Smaily\Connect\Tests\Unit\Support\StubsConnectionPrefix;
@@ -335,6 +336,21 @@ final class SetupExchangeTest extends TestCase {
 		self::assertArrayNotHasKey( 'body', $sent[0]['args'] );
 		self::assertSame( 0, $sent[0]['args']['redirection'] );
 		self::assertSame( 3, $sent[0]['args']['timeout'] );
+	}
+
+	/**
+	 * The released connection is not the store's: its answer never reaches
+	 * the connection health of the installation report (CON-503), like the
+	 * key-less §21 calls.
+	 */
+	public function test_releasing_a_refused_connection_announces_no_result(): void {
+		$this->engine_replies( $this->reply( 'otherstore' ) );
+		$this->engine_releases();
+		Monkey\Actions\expectDone( Client::RESULT_HOOK )->never();
+
+		$result = ( new SetupExchange( $this->store_accounts( array( 'mystore' ) ) ) )->exchange( 'tok_abc', self::BASE );
+
+		self::assertSame( ExchangeResult::KIND_ACCOUNT_MISMATCH, $result->kind );
 	}
 
 	public function test_a_reply_for_another_smaily_account_is_refused_when_the_release_throws(): void {

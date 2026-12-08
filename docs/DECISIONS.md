@@ -13028,6 +13028,10 @@ never connected, is so again).
 - a failure is swallowed with a debug line of the error code (`http=… error=…`)
   or the error class and `file:line`, never a message (CON-301); the merchant
   sees the same refusal whether or not the call succeeds.
+- the call announces no result on `Client::RESULT_HOOK`
+  (`without_result_announcements()`), like the key-less §21 calls: it is
+  not the store's connection, so a failed release never marks a connected
+  store's engine connection failing in ConnectionHealth.
 Every other refusal of the exchange sends nothing (out of scope).
 **Mock:** no change needed — the mock's §16 route already records every call
 with its key and plays a failing engine (`set_store_uninstall_fails()`).

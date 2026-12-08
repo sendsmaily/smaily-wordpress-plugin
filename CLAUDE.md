@@ -2212,8 +2212,9 @@ test that seeds Smaily credentials and connects is never refused by chance.
 the engine created it before the plugin refuses, so `exchange()` sends §16
 (`Client::store_uninstall()`, single attempt) with the REPLY's key, base URL
 and map before it returns `account_mismatch` — only after the host check, the
-key never stored, a failure swallowed (code + where). No other refusal sends
-anything.
+key never stored, a failure swallowed (code + where), and no `RESULT_HOOK`
+result announced (`Client::without_result_announcements()` — not the store's
+connection). No other refusal sends anything.
 
 ### "Try Intelligence free" — the Smaily password stays on the server; tests build the endpoint on the mock (CON-175)
 `REST\OnboardingEndpoint` calls contract §21 (`/api/v1/onboarding/status`,

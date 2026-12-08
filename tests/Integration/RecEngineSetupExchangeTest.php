@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace Smaily\Connect\Tests\Integration;
 
 use PHPUnit\Framework\TestCase;
+use Smaily\Connect\Report\ConnectionHealth;
 use Smaily\Connect\Settings\Credentials;
 use Smaily\Connect\Settings\RecEngineSettings;
 use Smaily\Connect\Smaily\RecEngine\Backfill\ImportsOnConnect;
@@ -284,6 +285,34 @@ final class RecEngineSetupExchangeTest extends TestCase {
 		self::assertFalse( ( new RecEngineSettings() )->is_connected() );
 		self::assertFalse( get_option( RecEngineSettings::OPTION_API_KEY, false ) );
 		$this->assert_key_not_in_options( (string) self::$engine->state()['api_key'] );
+	}
+
+	/**
+	 * The released connection is not the store's (CON-503): a failing §16
+	 * call leaves a connected store's engine connection health as it was.
+	 */
+	public function test_a_failing_release_leaves_the_stored_connection_health_unchanged(): void {
+		EnvSeed::connect();
+		$this->seed_store_account( 'mystore' );
+		$health = array(
+			'engine' => array(
+				'error_code'   => '',
+				'last_sync_at' => 1700000000,
+			),
+		);
+		update_option( ConnectionHealth::OPTION, $health, false );
+		self::$engine->set_setup_smaily_subdomain( 'otherstore' );
+		self::$engine->set_store_uninstall_fails( true );
+
+		$response = RestRequestHelper::post(
+			'/rec-engine/setup-exchange',
+			array( 'setup_url' => self::$engine->setup_url( 'tok_release_health' ) )
+		);
+
+		self::assertSame( 400, $response->get_status() );
+		self::assertCount( 1, self::$engine->store_uninstall_requests() );
+		self::assertSame( $health, get_option( ConnectionHealth::OPTION ) );
+		self::assertSame( EnvSeed::FIXTURE_API_KEY, ( new RecEngineSettings() )->api_key() );
 	}
 
 	public function test_a_setup_link_for_the_stores_own_smaily_account_connects(): void {

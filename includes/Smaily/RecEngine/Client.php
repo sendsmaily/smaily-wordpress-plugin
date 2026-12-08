@@ -197,6 +197,9 @@ class Client {
 
 	private int $timeout_seconds;
 
+	/** False for a client of a connection that is not the store's (CON-503). */
+	private bool $announces_results = true;
+
 	/**
 	 * @param string                $api_key      Bearer key, e.g. "sk_8f3k2a...".
 	 * @param string                $base_url     Engine origin, e.g. "https://intelligence.smaily.com".
@@ -220,6 +223,16 @@ class Client {
 		$this->max_attempts    = max( 1, $max_attempts );
 		$this->settings        = $settings ?? new RecEngineSettings();
 		$this->timeout_seconds = max( 1, $timeout_seconds );
+	}
+
+	/**
+	 * Announce no answer on RESULT_HOOK: this client calls for a connection
+	 * that is not the store's — the release of a refused setup link
+	 * (CON-503) — so ConnectionHealth must not read it as the store's.
+	 */
+	public function without_result_announcements(): self {
+		$this->announces_results = false;
+		return $this;
 	}
 
 	/**
@@ -862,6 +875,8 @@ class Client {
 			array( $this->base_url . self::PATH_ONBOARDING_START, $this->base_url . self::PATH_ONBOARDING_STATUS ),
 			true
 		);
+		// Neither does a client of a connection that is not the store's.
+		$announce = ! $onboarding && $this->announces_results;
 
 		while ( true ) {
 			++$attempts;
@@ -892,7 +907,7 @@ class Client {
 			$response = wp_remote_request( $url, $args );
 			if ( is_wp_error( $response ) ) {
 				if ( $attempts >= $max_attempts ) {
-					if ( ! $onboarding ) {
+					if ( $announce ) {
 						$this->announce_result( 'network_error', $method, $url );
 					}
 					// The WP_Error's code, never its text (CON-301).
@@ -915,7 +930,7 @@ class Client {
 			$this->check_engine_version( wp_remote_retrieve_header( $response, 'x-engine-version' ) );
 
 			if ( $status >= 200 && $status < 300 ) {
-				if ( ! $onboarding ) {
+				if ( $announce ) {
 					$this->announce_result( '', $method, $url );
 				}
 				return $decoded;
@@ -939,7 +954,7 @@ class Client {
 
 			$retry_after = $status === 429 ? self::retry_after_of( $decoded, $response ) : 0;
 
-			if ( ! $onboarding ) {
+			if ( $announce ) {
 				$this->announce_result( $error_code, $method, $url );
 			}
 

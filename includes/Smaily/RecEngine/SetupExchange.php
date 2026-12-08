@@ -143,12 +143,15 @@ class SetupExchange {
 	 * which lives only in this request and is never stored. Called only for a
 	 * reply that passed is_allowed_reply(), so no other host is ever called.
 	 * One attempt of at most Client::BROWSE_TIMEOUT_SECONDS, no redirect
-	 * (store_uninstall()). A failure is logged by code and place and
-	 * swallowed: the merchant's refusal stays the same.
+	 * (store_uninstall()). It is not the store's connection, so its answer
+	 * never reaches ConnectionHealth. A failure is logged by code and place
+	 * and swallowed: the merchant's refusal stays the same.
 	 */
 	private function release_connection( ExchangeResult $result ): void {
 		try {
-			( new Client( $result->api_key, $result->engine_base_url, $result->endpoints, 1, $this->settings ) )->store_uninstall();
+			( new Client( $result->api_key, $result->engine_base_url, $result->endpoints, 1, $this->settings ) )
+				->without_result_announcements()
+				->store_uninstall();
 		} catch ( ApiException $e ) {
 			DebugLog::write( '[smaily-connect rec-engine] Releasing a refused connection (§16) failed: ' . $e->summary() );
 		} catch ( Throwable $e ) {
