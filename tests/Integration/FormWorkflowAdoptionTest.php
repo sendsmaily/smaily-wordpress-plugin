@@ -201,6 +201,17 @@ final class FormWorkflowAdoptionTest extends TestCase {
 		self::assertSame( $expected, ( new FormWorkflowAdoption() )->form_workflows() );
 	}
 
+	/** The post content is read in batches, so a store with more form pages than one batch is still read whole. */
+	public function test_the_form_pages_of_more_than_one_batch_are_all_read(): void {
+		$expected = array();
+		for ( $i = 1; $i <= FormWorkflowAdoption::CONTENT_BATCH + 1; $i++ ) {
+			$expected[] = 200 + $i;
+			$this->post( 'publish', '<!-- wp:smaily/newsletter-block {"subdomain":"testsub","autoresponderId":"' . ( 200 + $i ) . '"} /-->' );
+		}
+
+		self::assertSame( $expected, ( new FormWorkflowAdoption() )->form_workflows() );
+	}
+
 	// --- helpers -------------------------------------------------------------
 
 	private function post( string $status, string $content ): int {

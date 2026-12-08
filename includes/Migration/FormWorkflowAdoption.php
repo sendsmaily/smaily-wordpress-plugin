@@ -42,8 +42,9 @@ use Smaily\Connect\Smaily\EventQueue;
  * reads no table a migration adds. A failed mapping write leaves the step
  * undone, so the next hourly check schedules it again — MAX_ATTEMPTS times
  * in all, each counted before its work (LegacyOrderDateIndex's shape), so a
- * run PHP stops counts too; then never again. The Elementor data is read
- * ELEMENTOR_BATCH values at a time, never every page's at once.
+ * run PHP stops counts too; then never again. Post content and Elementor
+ * data are read as ids first, then CONTENT_BATCH / ELEMENTOR_BATCH values at
+ * a time, never every page's at once.
  */
 final class FormWorkflowAdoption {
 
@@ -64,6 +65,9 @@ final class FormWorkflowAdoption {
 	public const MAX_ATTEMPTS = 3;
 
 	public const SCAN_LIMIT = 1000;
+
+	/** Post content values read per query. */
+	public const CONTENT_BATCH = 50;
 
 	/** Elementor data values read per query — one page's data can be hundreds of kilobytes. */
 	public const ELEMENTOR_BATCH = 20;
@@ -128,16 +132,24 @@ final class FormWorkflowAdoption {
 
 		$ids = array();
 
-		$contents = $wpdb->get_col(
+		$post_ids = $wpdb->get_col(
 			$wpdb->prepare(
-				"SELECT post_content FROM {$wpdb->posts} WHERE post_status IN ( 'publish', 'private', 'future' ) AND post_type <> 'revision' AND ( post_content LIKE %s OR post_content LIKE %s ) LIMIT %d",
+				"SELECT ID FROM {$wpdb->posts} WHERE post_status IN ( 'publish', 'private', 'future' ) AND post_type <> 'revision' AND ( post_content LIKE %s OR post_content LIKE %s ) LIMIT %d",
 				'%' . $wpdb->esc_like( '<!-- wp:' . self::BLOCK ) . '%',
 				'%' . $wpdb->esc_like( '[' . self::SHORTCODE ) . '%',
 				self::SCAN_LIMIT
 			)
 		);
-		foreach ( is_array( $contents ) ? $contents : array() as $content ) {
-			$ids = array_merge( $ids, $this->content_workflows( (string) $content ) );
+		foreach ( array_chunk( array_map( 'intval', is_array( $post_ids ) ? $post_ids : array() ), self::CONTENT_BATCH ) as $batch ) {
+			$contents = $wpdb->get_col(
+				$wpdb->prepare(
+					"SELECT post_content FROM {$wpdb->posts} WHERE ID IN ( " . implode( ', ', array_fill( 0, count( $batch ), '%d' ) ) . ' )',
+					$batch
+				)
+			);
+			foreach ( is_array( $contents ) ? $contents : array() as $content ) {
+				$ids = array_merge( $ids, $this->content_workflows( (string) $content ) );
+			}
 		}
 
 		$meta_ids = $wpdb->get_col(
