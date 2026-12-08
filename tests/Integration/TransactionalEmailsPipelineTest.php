@@ -311,6 +311,52 @@ final class TransactionalEmailsPipelineTest extends TestCase {
 		);
 	}
 
+	/**
+	 * Pre-3.28.0 audit M1: the Smaily confirmation goes only to an order
+	 * placed at the checkout, so only such an order loses WooCommerce's own
+	 * On hold or Processing email — any other order keeps it.
+	 *
+	 * @dataProvider woocommerce_confirmation_by_where_the_order_was_placed
+	 *
+	 * @param array<int, string> $woocommerce_emails
+	 */
+	public function test_woocommerces_own_confirmation_goes_only_to_an_order_not_placed_at_the_checkout( string $created_via, string $status, int $smaily_sends, array $woocommerce_emails ): void {
+		$this->configure( array( 'order_confirmation' => '4242' ) );
+
+		$product  = $this->make_product( 'Where Placed Product', 30.00 );
+		$order_id = $this->make_checkout_order( 'where-placed@example.test', $product, $created_via );
+
+		$captured = array();
+		$emails   = array();
+		$stop     = $this->capture_woocommerce_emails( $emails );
+		$fake     = $this->fake_transport( $captured );
+		add_filter( 'pre_http_request', $fake, 10, 3 );
+		try {
+			wc_get_order( $order_id )->update_status( $status );
+		} finally {
+			remove_filter( 'pre_http_request', $fake, 10 );
+			$stop();
+		}
+
+		self::assertCount( $smaily_sends, $captured );
+		self::assertSame( $woocommerce_emails, self::confirmation_emails( $emails ) );
+	}
+
+	/**
+	 * @return array<string, array{0: string, 1: string, 2: int, 3: array<int, string>}>
+	 */
+	public static function woocommerce_confirmation_by_where_the_order_was_placed(): array {
+		return array(
+			'wp-admin order on hold'       => array( 'admin', 'on-hold', 0, array( 'customer_on_hold_order' ) ),
+			'wp-admin order processing'    => array( 'admin', 'processing', 0, array( 'customer_processing_order' ) ),
+			'REST API order on hold'       => array( 'rest-api', 'on-hold', 0, array( 'customer_on_hold_order' ) ),
+			'REST API order processing'    => array( 'rest-api', 'processing', 0, array( 'customer_processing_order' ) ),
+			'checkout order on hold'       => array( 'checkout', 'on-hold', 1, array() ),
+			'checkout order processing'    => array( 'checkout', 'processing', 1, array() ),
+			'block checkout order on hold' => array( 'store-api', 'on-hold', 1, array() ),
+		);
+	}
+
 	public function test_shipping_confirmation_sends_once_and_repeated_flips_do_not_resend(): void {
 		$this->configure( array( 'shipping_confirmation' => '5151' ) );
 
@@ -994,7 +1040,7 @@ final class TransactionalEmailsPipelineTest extends TestCase {
 		// match that shape so any other real listener (e.g. WC core's own
 		// POS suppression filter) doesn't choke on a missing arg.
 		$product = $this->make_product( 'Suppression Product', 4.00 );
-		$order   = wc_get_order( $this->make_order( 'suppress@example.test', $product ) );
+		$order   = wc_get_order( $this->make_checkout_order( 'suppress@example.test', $product, 'checkout' ) );
 
 		self::assertFalse(
 			apply_filters( 'woocommerce_email_enabled_customer_processing_order', true, $order, null ),
