@@ -109,6 +109,7 @@ describe('OpenConsoleButton (CON-228)', () => {
     [400, { error: 'no_admin_email' }, /has no valid email address/],
     [403, { code: 'smaily_connect_forbidden', message: 'Your session has expired. Reload the page and try again.' }, /^Your session has expired/],
     [502, { error: 'engine_unavailable' }, /^Campaign Intelligence could not be opened\. Try again in a minute\.$/],
+    [502, { error: 'invalid_engine_response', message: 'Campaign Intelligence answered with a link that does not lead to Campaign Intelligence, so it was not opened. Try again later, and contact Smaily if this keeps happening.' }, /so it was not opened/],
   ])('on %i %j closes the tab, keeps the button and shows its own message', async (status, body, text) => {
     const tab = fakeTab();
     openSpy.mockReturnValue(tab);

@@ -24,7 +24,7 @@ use WP_REST_Request;
 
 final class ConsoleEntryEndpointTest extends TestCase {
 
-	private const LINK = 'https://engine.unit/console-entry#g=seg_1';
+	private const LINK = 'https://intelligence.smaily.com/console-entry#g=seg_1';
 
 	private bool $factory_called = false;
 
@@ -128,12 +128,30 @@ final class ConsoleEntryEndpointTest extends TestCase {
 		}
 	}
 
-	public function test_refuses_an_engine_answer_that_is_not_a_web_link(): void {
-		foreach ( array( 'javascript:alert(1)', 'http://elsewhere.example/x', '' ) as $url ) {
+	/**
+	 * CON-272: the admin's browser follows only a link on the engine host a
+	 * new connection may use (SetupExchange::is_allowed_engine_url()) — any
+	 * other https site included.
+	 */
+	public function test_refuses_a_link_that_is_not_on_the_engine_host(): void {
+		$urls = array(
+			'javascript:alert(1)',
+			'',
+			'http://elsewhere.example/x',
+			'https://elsewhere.example/console-entry#g=seg_1',
+			'http://intelligence.smaily.com/console-entry#g=seg_1',
+			'https://intelligence.smaily.com.elsewhere.example/console-entry#g=seg_1',
+			'https://intelligence.smaily.com:8443/console-entry#g=seg_1',
+			'https://user@intelligence.smaily.com/console-entry#g=seg_1',
+		);
+		foreach ( $urls as $url ) {
 			$response = $this->endpoint( new FakeRecEngineSettings(), $this->stub_client( array( 'url' => $url ) ) )->open( $this->request() );
 
 			self::assertSame( 502, $response->get_status(), $url );
+			self::assertSame( array( 'error', 'message' ), array_keys( $response->get_data() ), $url );
 			self::assertSame( 'invalid_engine_response', $response->get_data()['error'] );
+			self::assertStringContainsString( 'was not opened', $response->get_data()['message'] );
+			self::assertSame( 'no-store, private', $response->get_headers()['Cache-Control'] );
 		}
 	}
 

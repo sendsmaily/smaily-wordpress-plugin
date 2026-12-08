@@ -556,7 +556,8 @@ Backlog: L2, L3.
 |---|---|
 | M1 (Medium) | **Fixed in #299 (CON-268):** the login merge moves to a background job, so the login no longer waits on the engine. |
 | L1 (Low) | **Fixed in #298 (CON-267):** the index is added only by an online build (`ALGORITHM=INPLACE, LOCK=NONE`); a refusal is recorded and never retried with a plain `ADD INDEX`. |
-| L2, L3 (Low) | Backlog, as recommended. |
+| L2 (Low) | **Fixed in PR #437 (CON-272, 2026-12-08):** the route answers a console link only when `SetupExchange::is_allowed_engine_url()` accepts it — the setup exchange's own host rule (`https`, exactly `intelligence.smaily.com`, no port, no user info), not the stored base URL's host the recommendation named; any other link answers `502 invalid_engine_response` with the plugin's own message and is never opened. |
+| L3 (Low) | Backlog, as recommended. |
 | L4 (Low) | **Fixed in #302 (3.21.0 bump):** `readme.txt` External services names the §24 admin email, the login (from a background job: email, store user ID, the visitor cookie and session; the `vs_` cookie set at a consenting login, kept after logout, renewed at each consenting login), the §4 customer scope and the §25 progress counts; the `= 3.21.0 =` changelog adds a "Changed:" line that supersedes the 3.19.0 "main Smaily account" rule (CON-218); the upgrade notice names the imports a connected store starts after the update (CON-247, I11) and the posts-table index (CON-259 / CON-267). |
 | L5, L6, L7 (Low) | Fixed in this PR (#296). |
 | I10 (Info, the contract-sync blocker) | **Resolved by #297:** the contract copy is synced byte for byte to v1.23.0 (engine `a35a94d`); no wire-shape change, so no code or mock change. |

@@ -1130,6 +1130,22 @@ td code{white-space:nowrap}
           </tbody>
         </table>
       </div>
+      <h3>Recommendation slots (Campaign Intelligence)</h3>
+      <p><a href="#set-ci">Campaign Intelligence</a> writes each customer's current recommendations to their Smaily contact in its nightly update, in nine slots: <code>rec_1_…</code> to <code>rec_9_…</code> (N = 1 to 9). Each slot has 11 fields; the table lists the ones documented so far. Put <code>{% if rec_N_sku %}</code> around each slot and <code>{% if rec_1_sku %}</code> around the whole recommendation section, so a slot or a section without a product stays hidden, and use the link fields unchanged.</p>
+      <div class="tw">
+        <table>
+          <thead><tr><th>Merge tag</th><th>Value</th></tr></thead>
+          <tbody>
+            <tr><td><code>rec_N_sku</code></td><td>The product's code.</td></tr>
+            <tr><td><code>rec_N_name</code>, <code>rec_N_description</code></td><td>The product's name and description, in the customer's language.</td></tr>
+            <tr><td><code>rec_N_price</code></td><td>The product's price.</td></tr>
+            <tr><td><code>rec_N_compare_price</code></td><td>The product's price before the sale. The product is on sale only when this price is higher than <code>rec_N_price</code>.</td></tr>
+            <tr><td><code>rec_N_link_url</code></td><td>The full link to the product on the customer's website, in the customer's language.</td></tr>
+            <tr><td><code>rec_N_link_path</code></td><td>The same link without the scheme and domain. Smaily tracks a click only on a link that starts with a literal address, so write <code>https://&lt;your store&gt;/{{rec_N_link_path}}</code>.</td></tr>
+            <tr><td><code>rec_engine_version</code></td><td>The version of Campaign Intelligence that wrote the fields.</td></tr>
+          </tbody>
+        </table>
+      </div>
       <h3>Back-in-stock email (Campaign Intelligence)</h3>
       <p>The back‑in‑stock email of <a href="#set-ci">Campaign Intelligence</a> carries these fields for the product that is back in stock.</p>
       <div class="tw">
@@ -1139,6 +1155,19 @@ td code{white-space:nowrap}
             <tr><td><code>rec_bis_sku</code>, <code>rec_bis_name</code>, <code>rec_bis_price</code>, <code>rec_bis_image_url</code></td><td>The product's code, name, price and image address.</td></tr>
             <tr><td><code>rec_bis_link_url</code></td><td>The full link to the product on your website, in the customer's language, with the tracking parameters.</td></tr>
             <tr><td><code>rec_bis_link_path</code></td><td>The same link without the scheme and domain. Smaily tracks a click only on a link that starts with a literal address, so write <code>https://&lt;your store&gt;/{{rec_bis_link_path}}</code>.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <h3>Replenishment email (Campaign Intelligence)</h3>
+      <p>The replenishment email of <a href="#set-ci">Campaign Intelligence</a> goes out when a customer's recurring product is about to run out. Campaign Intelligence adds these fields to the contact only when this email is sent, not in its nightly update, so the product can differ from the one in recommendation slot 1.</p>
+      <div class="tw">
+        <table>
+          <thead><tr><th>Merge tag</th><th>Value</th></tr></thead>
+          <tbody>
+            <tr><td><code>rec_rep_sku</code>, <code>rec_rep_name</code>, <code>rec_rep_price</code>, <code>rec_rep_image_url</code></td><td>The product's code, name, price and image address.</td></tr>
+            <tr><td><code>rec_rep_link_path</code></td><td>The link to the product without the scheme and domain. Smaily tracks a click only on a link that starts with a literal address, so write <code>https://&lt;your store&gt;/{{rec_rep_link_path}}</code>.</td></tr>
+            <tr><td><code>rec_rep_days</code></td><td>The days until the product runs out; <code>0</code> means it is out or about to run out.</td></tr>
+            <tr><td><code>rec_replenish_sku</code></td><td>A product code that can name another product than <code>rec_rep_sku</code>. Build this email from the <code>rec_rep_*</code> fields.</td></tr>
           </tbody>
         </table>
       </div>
@@ -1275,6 +1304,22 @@ td code{white-space:nowrap}
           </tbody>
         </table>
       </div>
+      <h3>Soovitusslotid (Campaign Intelligence)</h3>
+      <p><a href="#set-ci">Campaign Intelligence</a> kirjutab oma öise uuendusega iga kliendi Smaily kontaktile tema praegused soovitused üheksasse slotti: <code>rec_1_…</code> kuni <code>rec_9_…</code> (N = 1 kuni 9). Igal slotil on 11 välja; tabelis on need, mis on seni kirjeldatud. Pane iga sloti ümber <code>{% if rec_N_sku %}</code> ja kogu soovitusploki ümber <code>{% if rec_1_sku %}</code>, nii et toodeta slot või plokk jääb peitu, ja kasuta linkide välju muutmata kujul.</p>
+      <div class="tw">
+        <table>
+          <thead><tr><th>Märgend</th><th>Väärtus</th></tr></thead>
+          <tbody>
+            <tr><td><code>rec_N_sku</code></td><td>Toote kood.</td></tr>
+            <tr><td><code>rec_N_name</code>, <code>rec_N_description</code></td><td>Toote nimi ja kirjeldus kliendi keeles.</td></tr>
+            <tr><td><code>rec_N_price</code></td><td>Toote hind.</td></tr>
+            <tr><td><code>rec_N_compare_price</code></td><td>Toote hind enne allahindlust. Toode on soodushinnaga ainult siis, kui see hind on suurem kui <code>rec_N_price</code>.</td></tr>
+            <tr><td><code>rec_N_link_url</code></td><td>Täielik link tootele kliendi veebilehel, kliendi keeles.</td></tr>
+            <tr><td><code>rec_N_link_path</code></td><td>Sama link ilma protokolli ja domeenita. Smaily jälgib klikki ainult lingil, mis algab otse kirja pandud aadressiga, seega kirjuta <code>https://&lt;sinu pood&gt;/{{rec_N_link_path}}</code>.</td></tr>
+            <tr><td><code>rec_engine_version</code></td><td>Campaign Intelligence'i versioon, mis väljad kirjutas.</td></tr>
+          </tbody>
+        </table>
+      </div>
       <h3>Laos tagasi kiri (Campaign Intelligence)</h3>
       <p><a href="#set-ci">Campaign Intelligence</a>'i laos tagasi kirjal on need väljad toote kohta, mis on uuesti laos.</p>
       <div class="tw">
@@ -1284,6 +1329,19 @@ td code{white-space:nowrap}
             <tr><td><code>rec_bis_sku</code>, <code>rec_bis_name</code>, <code>rec_bis_price</code>, <code>rec_bis_image_url</code></td><td>Toote kood, nimi, hind ja pildi aadress.</td></tr>
             <tr><td><code>rec_bis_link_url</code></td><td>Täielik link tootele su veebilehel, kliendi keeles ja jälgimisparameetritega.</td></tr>
             <tr><td><code>rec_bis_link_path</code></td><td>Sama link ilma protokolli ja domeenita. Smaily jälgib klikki ainult lingil, mis algab otse kirja pandud aadressiga, seega kirjuta <code>https://&lt;sinu pood&gt;/{{rec_bis_link_path}}</code>.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <h3>Taastäitumise kiri (Campaign Intelligence)</h3>
+      <p><a href="#set-ci">Campaign Intelligence</a>'i taastäitumise kiri läheb välja, kui kliendi korduvalt ostetav toode hakkab otsa saama. Campaign Intelligence lisab need väljad kontaktile ainult selle kirja saatmise hetkel, mitte öise uuendusega, seega võib toode erineda soovitussloti 1 tootest.</p>
+      <div class="tw">
+        <table>
+          <thead><tr><th>Märgend</th><th>Väärtus</th></tr></thead>
+          <tbody>
+            <tr><td><code>rec_rep_sku</code>, <code>rec_rep_name</code>, <code>rec_rep_price</code>, <code>rec_rep_image_url</code></td><td>Toote kood, nimi, hind ja pildi aadress.</td></tr>
+            <tr><td><code>rec_rep_link_path</code></td><td>Link tootele ilma protokolli ja domeenita. Smaily jälgib klikki ainult lingil, mis algab otse kirja pandud aadressiga, seega kirjuta <code>https://&lt;sinu pood&gt;/{{rec_rep_link_path}}</code>.</td></tr>
+            <tr><td><code>rec_rep_days</code></td><td>Päevad toote otsasaamiseni; <code>0</code> tähendab, et toode on otsas või kohe otsas.</td></tr>
+            <tr><td><code>rec_replenish_sku</code></td><td>Tootekood, mis võib nimetada teist toodet kui <code>rec_rep_sku</code>. Ehita see kiri väljadest <code>rec_rep_*</code>.</td></tr>
           </tbody>
         </table>
       </div>

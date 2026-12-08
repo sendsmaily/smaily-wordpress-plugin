@@ -32,6 +32,9 @@ use WP_REST_Response;
  *     of the stored engine origin), 401, 403 (`tenant_inactive`, recorded as
  *     a refused account), 429 (with the engine's Retry-After).
  *   - No connection: no engine call.
+ *   - A link on any host but the engine's (SetupExchange::
+ *     is_allowed_engine_url(), with this suite's test host) is refused with
+ *     the plugin's own message and never reaches the admin (CON-272).
  */
 final class ConsoleEntryTest extends TestCase {
 
@@ -200,6 +203,36 @@ final class ConsoleEntryTest extends TestCase {
 			$response->get_data()
 		);
 		self::assertCount( 1, self::$engine->console_entry_requests(), 'No retry.' );
+	}
+
+	public function test_a_link_on_another_host_is_refused_and_not_handed_to_the_admin(): void {
+		$this->connect( 'tok_console_foreign' );
+		$this->sign_in( 'administrator' );
+		self::$engine->set_console_entry_link_base( 'https://elsewhere.example' );
+
+		$response = $this->press();
+
+		self::assertSame( 502, $response->get_status() );
+		self::assertSame( 'invalid_engine_response', $response->get_data()['error'] );
+		self::assertSame(
+			'Campaign Intelligence answered with a link that does not lead to Campaign Intelligence, so it was not opened. Try again later, and contact Smaily if this keeps happening.',
+			$response->get_data()['message']
+		);
+		self::assertArrayNotHasKey( 'url', $response->get_data() );
+		self::assertStringNotContainsString( 'elsewhere.example', (string) wp_json_encode( $response->get_data() ) );
+		self::assertSame( 'no-store, private', $response->get_headers()['Cache-Control'] );
+		self::assertCount( 1, self::$engine->console_entry_requests(), 'One call, no retry.' );
+	}
+
+	public function test_a_link_on_the_engine_host_reaches_the_admin(): void {
+		$this->connect( 'tok_console_engine_host' );
+		$this->sign_in( 'administrator' );
+		self::$engine->set_console_entry_link_base( 'https://intelligence.smaily.com' );
+
+		$response = $this->press();
+
+		self::assertSame( 200, $response->get_status() );
+		self::assertStringStartsWith( 'https://intelligence.smaily.com/console-entry#g=seg_', (string) $response->get_data()['url'] );
 	}
 
 	/** Press the button: a POST with the given nonce (default: a valid one). */
