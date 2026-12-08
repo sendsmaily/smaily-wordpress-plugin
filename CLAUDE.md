@@ -2226,6 +2226,10 @@ stores the `https://re-fixture.test` fixture through it. The integration mock
 `tests/Integration/bootstrap.php` defines `SMAILY_CONNECT_TEST_ENGINE_HOST`;
 never define it in a wp-config, and don't turn it into a filter. Moving the
 engine to a new host is now a plugin release (`SetupExchange::ENGINE_HOST`).
+The same rule decides which §24 console link the admin's browser may follow
+(`ConsoleEntryEndpoint`, CON-272) — it reads the link the engine answers,
+never the stored connection; any other link answers `502
+invalid_engine_response` with the plugin's own message.
 **The same exchange refuses a link to another Smaily account's engine store
 (CON-289, contract v1.25.0 §1 `smaily_subdomain`)** — kind `account_mismatch`,
 checked inside `exchange()` after the host check, against every Smaily account
