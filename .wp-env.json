@@ -1,5 +1,5 @@
 {
-  "core": "https://wordpress.org/wordpress-7.1.zip",
+  "core": "https://wordpress.org/wordpress-7.2.zip",
   "phpVersion": "8.3",
   "plugins": [
     "https://downloads.wordpress.org/plugin/woocommerce.10.7.0.zip",

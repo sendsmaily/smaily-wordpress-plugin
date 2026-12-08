@@ -1860,7 +1860,7 @@ PRO-3435 covered LEGACY only). So:
 The newest legacy CI leg runs on WC 10.7 legacy storage; since CON-302 the
 oldest-stack leg runs the pilot's WC 6.9.4 on WordPress 6.6.11 and PHP 8.0
 (see the CI section). A bug that needs the pilot's own WordPress still needs
-the pilot-stack override (see "Integration baseline is WP 7.1" below).
+the pilot-stack override (see "Integration baseline is WP 7.2" below).
 
 ### A history import tick is one paced run — test it on a fake clock (CON-236)
 `Bootstrap::on_backfill_tick()` gives a Products/Customers/Orders import one
@@ -2169,12 +2169,16 @@ goes into the restore script's list too. The restore script runs from the
 MAIN checkout's mount, so a worktree's change to it is live only after it
 is on the main checkout.
 
-### Integration baseline is WP 7.1; the pilot stack needs an override to reproduce
-Since 2026-09-07 `.wp-env.json` pins `core:
-https://wordpress.org/wordpress-7.1.zip` (PRO-2363: WordPress 7.1 shipped after
-the 3.11.1 gate and Plugin Check fails an out-of-date `Tested up to`, so the
-suite moved to 7.1 and `readme.txt` declares it — earlier baselines were 7.0,
-and 6.9.4 before that).
+### Integration baseline is WP 7.2; the pilot stack needs an override to reproduce
+Since 2026-12-08 `.wp-env.json` pins `core:
+https://wordpress.org/wordpress-7.2.zip`: WordPress 7.2 shipped after the
+3.27.0 gate, and the 3.28.0 gate's Plugin Check failed with
+`outdated_tested_upto_header` ("Tested up to: 7.1 < 7.2"), so the suite moved
+to 7.2 and `readme.txt` declares it — the same move PRO-2363 made to 7.1 on
+2026-09-07 (earlier baselines were 7.1, 7.0, and 6.9.4 before that). When a
+new WordPress ships, expect the next release gate to fail the same way: move
+this pin, `Tested up to` and the "Tested up to" columns (README, INSTALL, the
+docs site EN + ET) together, after the suite runs green on it.
 The PILOT still runs the OLD stack — WC 6.9.4, legacy order storage, older WP —
 so a pilot bug may NOT reproduce on the default env. To stand up a
 pilot-faithful env, drop in a `.wp-env.override.json` (gitignored-by-use,
