@@ -312,6 +312,17 @@ reject either; the pinning lives in unit + integration payload asserts). If you
 add a new order money field, put it on the gross basis and extend the invariant
 tests.
 
+### The order confirmation goes out on the paid status change, never at checkout (CON-500)
+`TransactionalEmailHookHandler::on_order_status_changed()` sends it on the
+order's first arrival in Processing, Completed or On hold, only for an
+order whose `created_via` is `checkout` or `store-api`; the checkout hooks
+only start the payment reminder's wait. **Integration-test trap:** firing
+`woocommerce_checkout_order_processed` no longer sends a confirmation, and
+`wc_create_order()` leaves `created_via` empty, so a status change of such
+an order sends none either — a test that needs one sets `created_via` and
+pays the order (`payment_complete()`), as `TransactionalEmailsPipelineTest`
+does.
+
 ### Event Log "Details" shows the real request + engine response (F3-44)
 Order/catalog/Smaily queue rows enqueue an EMPTY `payload` (the flusher builds the
 wire object fresh at send), so Details used to show `Payload: []`. The flushers now
