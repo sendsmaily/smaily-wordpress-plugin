@@ -69,8 +69,12 @@ configured welcome discount code now goes to anyone who posts the form (L2);
 the queue rows carry an unkeyed hash of the address that the erasure keeps
 (L3); and the throttle's sliding window closes the form for every shopper of
 a store whose server does not see the shopper's address (L4). **RESULT: 3.28.0
-may proceed once Erkki has dispositioned L1–L4 and the code-quality report's
-M1, and its release gate — Plugin Check on the built ZIP — is green.**
+may proceed** as far as this audit goes — Erkki dispositioned L1–L4 and the
+code-quality report's M1 on 2026-12-08 (see "Disposition": all fixed by
+#431 / #432, L2 capped as he decided). **The release gate on the bump commit
+is NOT green yet:** Plugin Check reports 1 ERROR (`outdated_tested_upto_header`
+— WordPress 7.2 shipped after the 3.27.0 gate) and one warning outside the
+accepted set (see "Release gate").
 
 ## Findings
 
@@ -299,19 +303,43 @@ say in the docs that a proxied store needs its server's real-IP setting.
 
 ## Release gate — not part of this audit
 
-No ZIP was built and **Plugin Check was not run**: both belong to the 3.28.0
-release gate on the bump commit, which runs Plugin Check 2.2.0 against the
-built ZIP. **Expectation from the code:** 0 ERRORS / 17 WARNINGS, the
-accepted set, with three lines moved by the delta — `DynamicHooknameFound` at
-`TransactionalPayloadBuilder.php:200` (was 165) and `:271` (was 236) and
-`HookHandler.php:383` (was 314); the rest unchanged (`BackfillJob.php:790`,
-`IngestQueue.php:523` and `:552`, `QueueJanitor.php:298`,
-`EventsEndpoint.php:848`, `MarketingConsent.php:42`, `CartSessionStore.php:310`
-and `:334`, `GdprHandler.php:732` — none of those files changed). The new
-queries in `FormWorkflowAdoption.php` sit under its file-level disable and
-interpolate only `$wpdb` table properties or a prefix + constant name; the
-delta adds no `do_action` / `apply_filters` with a dynamic name. Only the run
-settles it.
+No ZIP was built and Plugin Check was not run during the audit itself. The
+**expectation from the code** was 0 ERRORS / 17 WARNINGS, the accepted set,
+with `DynamicHooknameFound` moved to `TransactionalPayloadBuilder.php:200`,
+`:271` and `HookHandler.php:383`.
+
+**Run on the 3.28.0 bump commit `31be6f7` (2026-12-08, branch
+`erkki/release-3.28.0`, on top of main `da62d1a`):** local ZIP built per
+CLAUDE.md steps 2–6 in the worktree (translations on the host with
+`WP_CLI_BIN=vendor/bin/wp`; the regenerated `.pot` / `-et.po` — 873 msgids
+against the committed 876, the removed form strings of CQ I8 — reverted, only
+the `.mo` / `.json` build artifacts kept). **ZIP 1 150 353 B, SHA256
+`9435c611cb43d2f65a7685d1168bcaae75cd1463122a9c9405a85dadd3c6c5de`,
+build-hash `31be6f7`, 448 entries, `bin/verify-release-zip.sh … 3.28.0`
+VERIFY OK (43 checks).** Plugin Check 2.2.0 on that ZIP (own worktree
+wp-env, WordPress 7.1, `smaily-connect-pkg`, `--slug=smaily-connect
+--exclude-directories=vendor`): **1 ERROR / 18 WARNINGS — not the expected
+0 / 17:**
+
+- **ERROR `outdated_tested_upto_header` (`readme.txt`)** — "Tested up to: 7.1
+  < 7.2". WordPress 7.2 is the current release (wordpress.org version check,
+  2026-12-08); the 3.27.0 gate on 2026-11-27 drew no finding. Not fixed here:
+  moving `Tested up to` to 7.2 follows PRO-2363's precedent (the integration
+  baseline in `.wp-env.json` moves to 7.2 and the suite runs green on it
+  first). It blocks the release.
+- **New WARNING `NonPrefixedHooknameFound` at `CartPayloadBuilder.php:359`**
+  — `apply_filters( 'advanced_woo_discount_rules_get_product_discount_percentage', … )`,
+  the Discount Rules for WooCommerce hook that CON-495 (#421) copied from
+  `integrations/woocommerce/helper.class.php` (code-quality I1). A third
+  party's hook name, so not a defect; not in the accepted set, so it needs
+  Erkki's acceptance (or a `phpcs:ignore` with the reason) before the release.
+- The accepted 17, compared by file and code: `DirectQuery` + `NoCaching` at
+  `BackfillJob.php:790`, `IngestQueue.php:523` and `:552`,
+  `QueueJanitor.php:298`, `EventsEndpoint.php:848`; `DynamicHooknameFound`
+  at `TransactionalPayloadBuilder.php:200`, `:271`, `HookHandler.php:402`
+  (predicted 383: #432, merged after the audit baseline, added 19 lines
+  above it), `MarketingConsent.php:42`; `UnescapedDBParameter` at
+  `CartSessionStore.php:310`, `:334`, `GdprHandler.php:732`.
 
 ## Conclusion
 
@@ -323,17 +351,17 @@ signup — who can mint signed settings, the welcome code, an unkeyed hash left
 after erasure, and a throttle that can close the form for a proxied store.
 None blocks on its own; Erkki decides which to fix before 3.28.0.
 
-## Disposition
+## Disposition (2026-12-08, Erkki)
 
 | # | Disposition |
 |---|---|
-| L1 (Low) | |
-| L2 (Low) | |
-| L3 (Low) | |
-| L4 (Low) | |
-| I1 | |
-| I2 | |
-| I3 | |
-| I4 | |
-| I5 | |
-| I6 | |
+| L1 (Low) | **Fixed in PR #432, merged as main `da62d1a`** — the route drops every hidden field the plugin owns on the contact and keeps the return pages on the store (DECISIONS "CON-478" addendum). |
+| L2 (Low) | **Erkki's decision: form signups keep the welcome's discount code, capped at 3 per posting address (`REMOTE_ADDR`) per 24 h** — fixed in PR #432, merged as main `da62d1a`; a later welcome goes out without a code. The 3.28.0 changelog in `readme.txt` says so. |
+| L3 (Low) | **Fixed in PR #432, merged as main `da62d1a`** — a form row's name is a keyed hash (`wp_hash`). |
+| L4 (Low) | **Fixed in PR #432, merged as main `da62d1a`** — `RequestThrottle` keeps a fixed window for every caller, and every refusal past the account check answers the form post with a 303 to its failure page. |
+| I1 | Accepted — product decision (DECISIONS "CON-478"), no change for 3.28.0. |
+| I2 | Accepted — by design, no change for 3.28.0. |
+| I3 | Accepted as Info — the cooldown's read-then-write race is bounded by the throttle; no change for 3.28.0. |
+| I4 | Accepted, no change for 3.28.0; adding the national-ID key names to the secret-name rule is a STATUS follow-up. |
+| I5 | Accepted, no change for 3.28.0; removing `GET /smaily/v1/autoresponders` is a STATUS follow-up. |
+| I6 | Accepted — out of scope in DECISIONS "CON-503", no change for 3.28.0. |

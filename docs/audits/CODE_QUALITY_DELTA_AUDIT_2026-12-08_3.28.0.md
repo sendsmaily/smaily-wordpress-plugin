@@ -32,7 +32,13 @@ checkout orders (CON-500), while the WooCommerce emails it replaces — now the
 On hold email too (CON-502) — are suppressed for every order, so an order made
 in wp-admin or through the REST API that goes On hold gets no email at all.
 L1 is the one-time adoption step's unbounded retry. **M1 should be fixed (one
-condition) or accepted in DECISIONS before 3.28.0.**
+condition) or accepted in DECISIONS before 3.28.0.** **RESULT: 3.28.0 may
+proceed** as far as this audit goes — M1 was fixed by #431 and L1 / L2 by
+#431 / #432 (see "Disposition", Erkki 2026-12-08). The release gate on the
+bump commit is not green yet: Plugin Check reports 1 ERROR (`Tested up to`
+7.1 < 7.2) and one new warning, from I1's copied Discount Rules hook (the
+security report's "Release gate" and the 3.28.0 row of
+[`INDEX.md`](INDEX.md)).
 
 ## Findings
 
@@ -209,18 +215,18 @@ should bring its case:
   `set -euo pipefail`, so `… | tee … || suite_rc=${PIPESTATUS[0]}` keeps
   phpunit's exit code; the no-test check reads a file, not a `grep -q` pipe.
 
-## Disposition
+## Disposition (2026-12-08, Erkki)
 
 | # | Disposition |
 |---|---|
-| M1 (Medium) | |
-| L1 (Low) | |
-| L2 (Low) | |
-| I1 | |
-| I2 | |
-| I3 | |
-| I4 | |
-| I5 | |
-| I6 | |
-| I7 | |
-| I8 | |
+| M1 (Medium) | **Fixed in PR #431, merged as main `fdcadce`** — the suppression returns WooCommerce's own setting for an order `PaymentReminderCheck::placed_at_checkout()` does not accept, so an order made in wp-admin or through the REST API keeps WooCommerce's On hold and Processing emails. |
+| L1 (Low) | **Fixed in PR #432, merged as main `da62d1a`** — the step stops after 3 attempts and reads the Elementor data 20 values a query. |
+| L2 (Low) | **Fixed in PRs #431 and #432** — `TransactionalEmailsPipelineTest` pins WooCommerce's own email for a non-checkout order (#431); `NewsletterSignupTest` pins the code cap and the row name after an erasure (#432). |
+| I1 | Accepted, no change for 3.28.0; a shared price helper is a STATUS follow-up. |
+| I2 | Fixed in PR #432: the docblock names every caller. |
+| I3 | Fixed in PR #432 with security L4: every refusal past the account check answers with a 303 to the form's failure page. |
+| I4 | Accepted, no change for 3.28.0 (both transients expire by themselves). |
+| I5 | Accepted — in the 3.28.0 release notes (`readme.txt` changelog: `order_total` is text with a currency code, and a segment that uses it as a number stops matching). |
+| I6 | Accepted — in the 3.28.0 release notes (`readme.txt` changelog: the adopted workflow switches the welcome on for every signup it covers). |
+| I7 | Accepted, no change for 3.28.0; a STATUS follow-up. |
+| I8 | Accepted, no change for 3.28.0; a container `bin/build-i18n.sh` run drops the strings (STATUS follow-up). |
