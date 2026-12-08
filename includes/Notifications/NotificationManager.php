@@ -472,7 +472,7 @@ final class NotificationManager {
 
 		printf(
 			'<div class="notice notice-info"><p>%1$s %2$s | %3$s | %4$s %5$s</p></div>',
-			esc_html__( 'Connect your store to Smaily to sync contacts and set up automated emails.', 'smaily-connect' ),
+			esc_html__( 'Smaily Connect: connect your store to Smaily to sync contacts and set up automated emails.', 'smaily-connect' ),
 			wp_kses_post( $this->settings_link( 'connection', __( 'Connect your Smaily account', 'smaily-connect' ) ) ),
 			wp_kses_post( $this->external_link( Constants::SIGNUP_URL, __( 'Create a Smaily account', 'smaily-connect' ) ) ),
 			wp_kses_post( $this->external_link( Constants::docs_url() . '#step1', __( 'User guide to create API credentials', 'smaily-connect' ) ) ),
