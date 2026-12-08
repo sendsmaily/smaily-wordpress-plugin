@@ -524,6 +524,12 @@ export interface WizardState {
   /** Addresses, phone and order note in both confirmations (PRO-3190) — off by default. */
   transactionalPersonalData: boolean;
   /**
+   * The order fields ticked for the transactional emails (CON-501) — ids as
+   * the server lists them (`billing_company`, `shipping_company`,
+   * `meta:<key>`). None by default.
+   */
+  transactionalOrderFields: string[];
+  /**
    * What each confirmation card's status line says (PRO-4091) — computed by
    * the server from the saved settings (TransactionalStatus), refreshed by
    * every Settings save. Empty until the server sent one.
@@ -703,6 +709,7 @@ export type WizardAction =
   | { type: 'SET_PAYMENT_REMINDER_ENABLED'; payload: boolean }
   | { type: 'SET_PAYMENT_REMINDER_DELAY_MINUTES'; payload: number }
   | { type: 'SET_TRANSACTIONAL_PERSONAL_DATA'; payload: boolean }
+  | { type: 'TOGGLE_TRANSACTIONAL_ORDER_FIELD'; payload: { id: string } }
   | { type: 'SET_TRANSACTIONAL_STATUS'; payload: Partial<Record<TransactionalTrigger, TransactionalSendStatus>> }
 
   // Step 4: Recommendations -------------------------------------------------

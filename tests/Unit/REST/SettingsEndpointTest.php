@@ -617,6 +617,37 @@ final class SettingsEndpointTest extends TestCase {
 		self::assertArrayNotHasKey( 'smly_plus_credentials_transactional', $this->option_writes );
 	}
 
+	public function test_woocommerce_tab_persists_the_ticked_order_fields_without_a_secret_one(): void {
+		$endpoint        = new SettingsEndpoint();
+		$GLOBALS['wpdb'] = $this->fake_wpdb_with_mappings();
+
+		$request = new WP_REST_Request();
+		$request->set_param( 'tab', 'woocommerce' );
+		$request->set_param(
+			'data',
+			array(
+				'automationMappings'       => array(),
+				'transactionalOrderFields' => array( 'meta:_delivery_time', 'meta:api_key', 'billing_company', 7 ),
+			)
+		);
+
+		self::assertTrue( $endpoint->handle( $request )->get_data()['saved'] );
+		self::assertSame( array( 'meta:_delivery_time', 'billing_company' ), $this->option_writes['smly_plus_transactional_order_fields'] );
+	}
+
+	public function test_woocommerce_tab_without_the_order_field_list_leaves_it_as_stored(): void {
+		$endpoint        = new SettingsEndpoint();
+		$GLOBALS['wpdb'] = $this->fake_wpdb_with_mappings();
+
+		$request = new WP_REST_Request();
+		$request->set_param( 'tab', 'woocommerce' );
+		$request->set_param( 'data', array( 'automationMappings' => array() ) );
+
+		$endpoint->handle( $request );
+
+		self::assertArrayNotHasKey( 'smly_plus_transactional_order_fields', $this->option_writes );
+	}
+
 	public function test_woocommerce_tab_persists_the_follow_up_email_settings(): void {
 		$endpoint        = new SettingsEndpoint();
 		$GLOBALS['wpdb'] = $this->fake_wpdb_with_mappings();

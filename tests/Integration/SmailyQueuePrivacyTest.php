@@ -244,6 +244,47 @@ final class SmailyQueuePrivacyTest extends TestCase {
 		}
 	}
 
+	public function test_an_erasure_blanks_the_ticked_order_fields_a_sent_confirmation_carried(): void {
+		// CON-501: a ticked order field rides the transactional row's merge
+		// tags like every built-in one, so the same redaction blanks it.
+		$id = $this->insert_raw(
+			'transactional.order_confirmation',
+			(string) wp_json_encode(
+				array(
+					'to'          => self::SUBJECT,
+					'workflow_id' => 'wf-7',
+					'context'     => array( 'order_meta_delivery_time' => 'Door code 4321' ),
+				)
+			),
+			EventQueue::STATUS_SENT
+		);
+		$this->set_exchange(
+			$id,
+			(string) wp_json_encode( array( 'context' => array( 'order_meta_delivery_time' => 'Door code 4321' ) ) ),
+			(string) wp_json_encode( array( 'outcome' => 'sent' ) )
+		);
+		$queued = $this->insert_raw(
+			'transactional.order_confirmation',
+			(string) wp_json_encode(
+				array(
+					'to'      => self::SUBJECT,
+					'context' => array( 'order_meta_delivery_time' => 'Door code 4321' ),
+				)
+			),
+			EventQueue::STATUS_PENDING
+		);
+
+		$this->run_eraser( self::SUBJECT );
+
+		self::assertNull( $this->row( $queued ), 'A confirmation still waiting to go out is deleted.' );
+		$row = $this->row( $id );
+		self::assertNotNull( $row );
+		foreach ( array( 'payload', 'sent_payload' ) as $column ) {
+			self::assertStringNotContainsString( 'Door code 4321', (string) $row[ $column ], $column . ' carries no order field value.' );
+			self::assertStringContainsString( 'order_meta_delivery_time', (string) $row[ $column ], $column . ' keeps the merge tag.' );
+		}
+	}
+
 	public function test_a_neighbouring_address_is_never_erased_with_the_subject(): void {
 		// Key-less rows of OTHER people: one differing only by an accent from
 		// the erased address (the column's collation counts `a` as `ä`), and

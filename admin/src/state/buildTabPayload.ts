@@ -50,6 +50,7 @@ export function buildTabPayload(
         paymentReminderEnabled: state.paymentReminderEnabled,
         paymentReminderDelayMinutes: state.paymentReminderDelayMinutes,
         transactionalPersonalData: state.transactionalPersonalData,
+        transactionalOrderFields: state.transactionalOrderFields,
       };
     case 'recommendations':
       return {

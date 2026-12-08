@@ -205,6 +205,7 @@ export interface BootPayload {
     paymentReminderEnabled?: boolean;
     paymentReminderDelayMinutes?: number;
     transactionalPersonalData?: boolean;
+    transactionalOrderFields?: string[];
     /** Each confirmation card's status line (PRO-4091) — see WizardState.transactionalStatus. */
     transactionalStatus?: Partial<Record<TransactionalTrigger, TransactionalSendStatus>>;
     /**
@@ -294,6 +295,7 @@ export function hydrateState(boot: BootPayload | null, inSettings: boolean): Wiz
       paymentReminderEnabled: false,
       paymentReminderDelayMinutes: FALLBACK_PAYMENT_REMINDER_DELAY_LIMITS.default,
       transactionalPersonalData: false,
+      transactionalOrderFields: [],
       transactionalStatus: {},
       recEngineFeatures: {
         trackBrowsing: false,
@@ -394,6 +396,7 @@ export function hydrateState(boot: BootPayload | null, inSettings: boolean): Wiz
       s.paymentReminderDelayMinutes ??
       (env.paymentReminderDelayLimits ?? FALLBACK_PAYMENT_REMINDER_DELAY_LIMITS).default,
     transactionalPersonalData: s.transactionalPersonalData ?? false,
+    transactionalOrderFields: s.transactionalOrderFields ?? [],
     // PHP sends an empty map as `[]`.
     transactionalStatus:
       s.transactionalStatus !== undefined && !Array.isArray(s.transactionalStatus) ? s.transactionalStatus : {},
