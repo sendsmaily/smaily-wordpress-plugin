@@ -20,6 +20,7 @@ import {
   engineTriggerStatus,
   fallbackLanguage,
   issuesByTrigger,
+  minCooldownDays,
   pickRecipe,
   setFallbackLanguage,
   updateLanguageWorkflow,
@@ -490,6 +491,8 @@ function CooldownField({
 }): React.JSX.Element {
   // null = not editing → render the committed row value.
   const [draft, setDraft] = useState<string | null>(null);
+  // The engine still stores a lower value; it never sends sooner (§11 v1.38.0).
+  const minimum = minCooldownDays(trigger);
 
   const commit = (): void => {
     if (draft === null) {
@@ -525,6 +528,25 @@ function CooldownField({
       <p className="mt-1 text-xs text-text-tertiary">
         { __( 'Minimum days between two fires of this automation for the same customer (1–365).', 'smaily-connect' ) }
       </p>
+      {minimum !== null && (
+        <p className="mt-1 text-xs text-text-secondary">
+          {sprintf(
+            // translators: %d is a number of days, e.g. 30.
+            __( 'Campaign Intelligence waits at least %d days between two of these emails to the same customer.', 'smaily-connect' ),
+            minimum,
+          )}
+        </p>
+      )}
+      {minimum !== null && row.cooldown_days < minimum && (
+        <p className="mt-1 text-xs text-warning-soft-text">
+          {sprintf(
+            // translators: 1: the cooldown the store set, 2: the minimum that applies instead, both in days.
+            __( 'Not applied: %1$d days is below the minimum, so Campaign Intelligence waits %2$d days.', 'smaily-connect' ),
+            row.cooldown_days,
+            minimum,
+          )}
+        </p>
+      )}
       <FieldIssues issues={issues} field="cooldown_days" />
     </div>
   );

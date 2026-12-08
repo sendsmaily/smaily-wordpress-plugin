@@ -13,6 +13,7 @@ import {
   engineTriggerStatus,
   fallbackLanguage,
   issuesByTrigger,
+  minCooldownDays,
   pickRecipe,
   saveEngineAutomations,
   setFallbackLanguage,
@@ -112,6 +113,25 @@ describe('buildRows — dynamic catalog-driven rows', () => {
     expect(rows[0]?.test_emails).toEqual([]);
   });
 
+  it('starts a new row at the engine minimum when it is longer than the default (CON-504)', () => {
+    const withMinimum = (days: number): AutomationCatalogTrigger => ({
+      ...catalogTrigger('winback_rescue'),
+      engine_rules: [{ key: 'min_cooldown', params: { cooldown_days: days } }],
+    });
+
+    expect(buildRows([withMinimum(30)], [], null, 'single').rows[0]?.cooldown_days).toBe(30);
+    // A minimum below the default keeps the default.
+    expect(buildRows([withMinimum(3)], [], null, 'single').rows[0]?.cooldown_days).toBe(7);
+    // A stored value is never changed, even below the minimum.
+    const stored = buildRows(
+      [withMinimum(30)],
+      [configuredRow({ trigger_key: 'winback_rescue', cooldown_days: 14 })],
+      null,
+      'single',
+    );
+    expect(stored.rows[0]?.cooldown_days).toBe(14);
+  });
+
   it('derives per_language for default rows on multilingual sites', () => {
     const { rows } = buildRows([catalogTrigger('t')], [], null, 'per_language');
     expect(rows[0]?.language_mode).toBe('per_language');
@@ -140,13 +160,13 @@ describe('buildRows — dynamic catalog-driven rows', () => {
 
   it('drops a config row whose trigger is missing from the catalog (not rendered, not sent)', () => {
     const { rows } = buildRows(
-      [catalogTrigger('winback_risk')],
+      [catalogTrigger('winback_rescue')],
       [configuredRow({ trigger_key: 'retired_trigger' })],
       null,
       'single',
     );
 
-    expect(rows.map((r) => r.trigger_key)).toEqual(['winback_risk']);
+    expect(rows.map((r) => r.trigger_key)).toEqual(['winback_rescue']);
   });
 
   it('preserves a dirty draft over the server row, appending defaults for catalog newcomers', () => {
@@ -253,6 +273,27 @@ describe('pickRecipe — forward-compatible recipe locale pick (T2.4/5)', () => 
 
   it('always shows recipe_et to Estonian locales', () => {
     expect(pickRecipe({ recipe_et: 'Retsept', recipe_en: 'Recipe' }, true)).toBe('Retsept');
+  });
+});
+
+describe('minCooldownDays — the §11 min_cooldown rule (CON-504)', () => {
+  it('reads params.cooldown_days of the min_cooldown rule', () => {
+    expect(
+      minCooldownDays({
+        engine_rules: [
+          { key: 'spacing', params: { min_gap_days: 3 } },
+          { key: 'min_cooldown', params: { cooldown_days: 30 } },
+        ],
+      }),
+    ).toBe(30);
+  });
+
+  it('answers null when the email has no minimum or the rule carries no usable number', () => {
+    expect(minCooldownDays({})).toBeNull();
+    expect(minCooldownDays({ engine_rules: [{ key: 'spacing', params: { min_gap_days: 3 } }] })).toBeNull();
+    expect(minCooldownDays({ engine_rules: [{ key: 'min_cooldown' }] })).toBeNull();
+    expect(minCooldownDays({ engine_rules: [{ key: 'min_cooldown', params: { cooldown_days: '30' } }] })).toBeNull();
+    expect(minCooldownDays({ engine_rules: [{ key: 'min_cooldown', params: { cooldown_days: 0 } }] })).toBeNull();
   });
 });
 

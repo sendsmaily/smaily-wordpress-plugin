@@ -33,6 +33,20 @@ export interface AutomationCatalogTrigger {
   description_en: string;
   recipe_et: string;
   recipe_en?: string;
+  /** The engine's read-only send checks (§11, v1.15.0); absent on an older engine. */
+  engine_rules?: AutomationEngineRule[];
+}
+
+/**
+ * One §11 `engine_rules[]` item. Only `min_cooldown`'s
+ * `params.cooldown_days` is read (CON-504): §11 says the engine applies
+ * the larger of it and the stored `cooldown_days`.
+ */
+export interface AutomationEngineRule {
+  key: string;
+  label_et?: string;
+  label_en?: string;
+  params?: Record<string, unknown>;
 }
 
 export interface AutomationsCatalogResponse {
