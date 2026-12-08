@@ -8483,6 +8483,8 @@ store's mode. Repeats are allowed; there is no once-per-contact record.
   guest, source `checkout` | `block_checkout` | `registration` | `my_account` ).
   `force_opt_in` stays `false`. One welcome per address per request: an
   account created at a checkout with the box ticked reaches it from two hooks.
+  *Superseded by CON-510 (2026-12-09): a storefront tick starts the welcome
+  whatever contact sync sends, with `force_opt_in` true.*
 - **The newsletter block, shortcode and widget are not covered** (Erkki): they
   post straight to Smaily, the store never sees the signup, and they start the
   workflow chosen in their own settings. The docs say so.
@@ -13490,6 +13492,77 @@ holder's lock when it finishes.
 `tests/Integration/UpgradeLockTakeoverTest.php` (two takeovers of one stale
 value; a second `acquire()` that read the same stale value, which acquired on
 the old code) and `tests/Unit/Support/UpgradeLockTest.php`.
+
+### CON-510 — A shopper's own newsletter tick starts the welcome whatever the contact sync setting (Erkki, 2026-12-09)
+
+**Context:** the cross-connector rule of 27 Nov 2026 (CON-397) is that the
+welcome follows the shopper's own act of subscribing, not the contact sync
+setting. Magento (CON-477) and Shopify follow it, and in WooCommerce the
+newsletter forms do since 3.28.0 (CON-478). A tick at checkout (classic or
+block), on the My Account registration form or in My Account → Account
+details still started the welcome only where contact sync sent that
+contact (PRO-4093): never with the switch off, and in the checkout-only
+mode never for a registration or My Account tick.
+**Decision:** every storefront tick with the welcome allowed (setup
+completed, the toggle, `smaily_connect_welcome_eligible`) starts it,
+whatever the contact sync switch and mode say. This supersedes PRO-4093's
+gate "contact sync sending the contact" and its "`force_opt_in` stays
+`false`" for these ticks. All tick welcomes go through
+`HookHandler::enqueue_tick_welcome()`:
+- **Where contact sync does not send the contact with the tick** — the
+  switch off, or a mode whose audience (`ContactAudience`) leaves it out —
+  the tick first queues the contact itself, the form path's minimal write:
+  email, language, `is_unsubscribed` 0, routed to the language's account
+  (`ContactAccount`, CON-446), entity `<user>:consent` for an account,
+  `order:<id>` for a guest. It is queued before the welcome, so the contact
+  carries the language when the workflow starts and can branch on it.
+  Nothing else of the contact is written by it; contact sync itself still
+  sends nothing.
+- **Where contact sync sends the contact**, it is unchanged: contact sync
+  writes the contact (the consent change, CON-442's checkout subscribe) and
+  the tick adds only the welcome.
+- **`force_opt_in` true on every tick welcome**, as on a form signup
+  (CON-478), Contact Form 7 (PRO-3824) and the Elementor Pro action
+  (PRO-3806): a tick is new consent. Before this, a checkout tick with the
+  switch on already re-subscribed an unsubscribed contact through its contact
+  write (consent change; CON-442 for every mode), but a tick with the switch
+  off re-subscribed no one, and neither did a My Account or registration
+  tick under legitimate interest, whose contact sync sends no status. The
+  welcome now re-subscribes in all of them, and reaches a contact whose
+  subscribe row has not gone through yet.
+- **Unchanged:** an account created or an order placed without a tick
+  starts nothing; a staff edit in wp-admin, an import and the consent
+  sync-back (`ContactReconciler`) write `user_newsletter` outside
+  `run_as_storefront_optin()` and start no welcome — with the switch off they
+  reach Smaily not at all. In consent mode the tick is still the consent
+  record (`user_newsletter` 1, PRO-3406). One welcome per address per
+  request.
+**Magento (CON-477) differs in the write:** it sends no separate contact
+write; with no contact sync queued the welcome request carries the whole
+contact payload, `language` included, and `force_opt_in` stays false — its
+STATUS lists "with contact sync off, a contact who unsubscribed in Smaily and
+resubscribes in the store gets no welcome" as an open point. WooCommerce
+follows its own form path instead, so the forms and the ticks do one thing.
+**Rationale:** one rule for every signup point in every Smaily store plugin:
+the shopper asked, so the welcome goes.
+**Alternatives:** only the switch, not the mode (a checkout-only store's My
+Account tick would still get no welcome) — rejected, the rule says "not the
+contact sync setting", and the mode is part of it; Magento's welcome-only
+request — not chosen, it leaves an unsubscribed contact unsubscribed.
+**Erkki's decisions (2026-12-09):** besides the direction (the form path's
+write where contact sync does not send the contact), Erkki confirmed two
+choices made in the change: (1) `force_opt_in` true on every tick welcome,
+with contact sync on or off; (2) in the "Checkout opt-in only" mode a
+registration or My Account tick is written to Smaily as a subscriber and
+gets the welcome.
+**Relationships:** supersedes PRO-4093's contact-sync gate and its
+`force_opt_in` bullet for the ticks; builds on CON-478 (the form path),
+CON-446 (account routing), CON-442 (the checkout tick's subscribe), CON-395
+(a retried subscribe never undoes a newer status). Pinned by
+`tests/Integration/WelcomeTriggerAudienceTest.php` (contact sync on and off,
+classic and block checkout, My Account, no tick, staff / import / sync-back),
+`tests/Integration/ContactSyncToggleTest.php` and the PRO-4093 / CON-510
+cases of `tests/Unit/Integrations/WooCommerce/HookHandlerTest.php`.
 
 ### CON-511 — The unsubscribe sync-back runs every 15 minutes on its own action (2026-12-09)
 

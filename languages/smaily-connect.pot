@@ -3096,7 +3096,7 @@ msgid "Read more here."
 msgstr ""
 
 #: admin/src/components/steps/Step3WooCommerce.tsx:60
-msgid "Sent when a shopper subscribes to marketing emails in your store: through a newsletter form, whatever the contact sync setting, or with the checkout box or in My Account when contact sync sends them to Smaily. Creating an account alone does not send it, nor does an opt-in added in WordPress admin or by an import. A shopper who subscribes again gets it again."
+msgid "Sent when a shopper subscribes to marketing emails in your store through a newsletter form, with the checkout box or in My Account, whatever the contact sync setting. Creating an account alone does not send it, nor does an opt-in added in WordPress admin or by an import. A shopper who subscribes again gets it again."
 msgstr ""
 
 #: admin/src/components/steps/Step3WooCommerce.tsx:74

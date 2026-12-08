@@ -436,7 +436,7 @@ final class Flusher {
 				$contact_data,
 				$fields,
 				fn (): array => $this->discount_codes->fields( $id, $trigger, $payload ),
-				// A newsletter form signup is new consent (CON-478).
+				// A newsletter form signup or a storefront tick is new consent (CON-478, CON-510).
 				$trigger === 'welcome' && ( $payload['force_opt_in'] ?? false ) === true
 			);
 			// The email is set (dispatch() checked it), so false means no

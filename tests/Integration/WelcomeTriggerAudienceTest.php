@@ -1,13 +1,15 @@
 <?php
 /**
  * Integration: the welcome starts on the shopper's own marketing opt-in in the
- * store, within what contact sync sends (PRO-4093).
+ * store (PRO-4093), whatever the contact sync setting (CON-510).
  *
  * The welcome used to start when WooCommerce created an account (PRO-1682), so
  * every account became a welcomed marketing contact whether or not the shopper
  * asked for marketing. It now follows the opt-in: the checkout box (classic and
  * block), the My Account registration form and My Account → Account details.
  * An account alone, a staff edit in wp-admin and an import start nothing.
+ * Where contact sync does not send the contact, the tick writes it first —
+ * subscribed, with its language — as a newsletter form signup does (CON-478).
  *
  * These cases fire the REAL WordPress / WooCommerce hooks with the argument
  * lists WooCommerce itself passes, drain the REAL queue through the REAL
@@ -27,6 +29,7 @@ use Smaily\Connect\Smaily\ContactAudience;
 use Smaily\Connect\Smaily\ContactReconciler;
 use Smaily\Connect\Smaily\ContactSyncMode;
 use Smaily\Connect\Smaily\EventQueue;
+use Smaily\Connect\Support\ContactLanguageResolver;
 use Smaily\Connect\Tests\Integration\Support\EnvScrub;
 use Smaily\Connect\Tests\Integration\Support\RestRequestHelper;
 use Smaily_Connect\Includes\Options;
@@ -96,6 +99,7 @@ final class WelcomeTriggerAudienceTest extends TestCase {
 		remove_filter( 'woocommerce_email_enabled_customer_new_account', '__return_false' );
 		remove_filter( 'pre_http_request', $this->no_http, 20 );
 		remove_all_filters( HookHandler::FILTER_WELCOME_ELIGIBLE );
+		remove_all_filters( ContactLanguageResolver::FILTER_LANGUAGE );
 		$this->forget_hooks( $this->settings );
 
 		foreach ( $this->created_orders as $order_id ) {
@@ -258,25 +262,137 @@ final class WelcomeTriggerAudienceTest extends TestCase {
 		$this->assert_welcomed_once( $this->flush(), $this->email_of( $user_id ) );
 	}
 
-	public function test_no_welcome_where_contact_sync_does_not_send_the_contact(): void {
-		// Contact sync switched off: a guest's checkout tick and a registration
-		// tick send nothing.
+	/**
+	 * CON-510, criteria 1 and 5: with contact sync off a checkout tick —
+	 * classic or block, a guest's or an account's — still gets the welcome.
+	 * Contact sync sends nothing, so the tick writes the contact first:
+	 * subscribed, with its language, so the workflow can branch on it.
+	 *
+	 * @dataProvider provide_every_mode
+	 */
+	public function test_with_contact_sync_off_a_checkout_tick_gets_the_welcome_after_its_own_subscribe( string $mode ): void {
+		$this->set_mode( $mode );
 		update_option( ContactSyncMode::OPTION_SYNC_ENABLED, '' );
-		$guest = 'smly-welcome-guest-' . wp_generate_password( 6, false ) . '@example.test';
-		$order = $this->make_order( 0, $guest );
-		do_action( 'woocommerce_checkout_order_processed', $order->get_id(), $this->posted_checkout( $guest, 1 ), $order );
+		$this->speak_estonian();
 
-		$_POST   = array(
+		$classic_guest = 'smly-welcome-guest-' . wp_generate_password( 6, false ) . '@example.test';
+		$order         = $this->make_order( 0, $classic_guest );
+		do_action( 'woocommerce_checkout_order_processed', $order->get_id(), $this->posted_checkout( $classic_guest, 1 ), $order );
+
+		$classic_account = $this->make_customer();
+		$this->classic_checkout( $classic_account );
+
+		$block_guest = 'smly-welcome-guest-' . wp_generate_password( 6, false ) . '@example.test';
+		$this->block_checkout( 0, $block_guest );
+
+		$block_account = $this->make_customer();
+		$this->block_checkout( $block_account, $this->email_of( $block_account ) );
+
+		$bodies = $this->flush();
+		$emails = array( $classic_guest, $this->email_of( $classic_account ), $block_guest, $this->email_of( $block_account ) );
+		self::assertEqualsCanonicalizing( $emails, array_column( $this->welcome_addresses( $bodies ), 'email' ), 'One welcome per tick.' );
+		foreach ( $emails as $email ) {
+			$this->assert_subscribed_before_the_welcome( $bodies, $email );
+		}
+	}
+
+	/** CON-510, criteria 2 and 5: the same for a My Account opt-in. */
+	public function test_with_contact_sync_off_a_my_account_tick_gets_the_welcome_after_its_own_subscribe(): void {
+		update_option( ContactSyncMode::OPTION_SYNC_ENABLED, '' );
+		$this->speak_estonian();
+
+		$_POST      = array(
 			'woocommerce-register-nonce' => wp_create_nonce( 'woocommerce-register' ),
 			'register'                   => 'Register',
 			'user_newsletter'            => '1',
 		);
-		$user_id = $this->create_wc_customer();
+		$registrant = $this->create_wc_customer();
+		$_POST      = array();
+
+		$shopper = $this->make_customer();
+		wp_set_current_user( $shopper );
+		$_REQUEST = array( 'save-account-details-nonce' => wp_create_nonce( 'save_account_details' ) );
+		$_POST    = array(
+			'action'          => 'save_account_details',
+			'user_newsletter' => '1',
+		);
+		do_action( 'woocommerce_save_account_details', $shopper );
+
+		$bodies = $this->flush();
+		$emails = array( $this->email_of( $registrant ), $this->email_of( $shopper ) );
+		self::assertSame( $emails, array_column( $this->welcome_addresses( $bodies ), 'email' ) );
+		foreach ( $emails as $email ) {
+			$this->assert_subscribed_before_the_welcome( $bodies, $email );
+		}
+	}
+
+	/** CON-510, criterion 3: no tick, no welcome — with contact sync off too. */
+	public function test_with_contact_sync_off_an_account_or_an_order_without_a_tick_gets_no_welcome(): void {
+		update_option( ContactSyncMode::OPTION_SYNC_ENABLED, '' );
+
+		$account = $this->create_wc_customer();
+		$guest   = 'smly-welcome-guest-' . wp_generate_password( 6, false ) . '@example.test';
+		$order   = $this->make_order( 0, $guest );
+		do_action( 'woocommerce_checkout_order_processed', $order->get_id(), $this->posted_checkout( $guest, '' ), $order );
+
+		$block_order = $this->make_order( $account, $this->email_of( $account ) );
+		$request     = new \WP_REST_Request( 'POST', '/wc/store/v1/checkout' );
+		$request->set_param( 'extensions', array( 'smaily-checkout-optin' => array( 'user_newsletter' => false ) ) );
+		do_action( 'woocommerce_store_api_checkout_update_order_from_request', $block_order, $request );
+		$block_order->save();
+		do_action( 'woocommerce_store_api_checkout_order_processed', $block_order );
 
 		$bodies = $this->flush();
 		self::assertSame( array(), $this->welcome_addresses( $bodies ) );
 		self::assertFalse( $this->reached_smaily( $bodies, $guest ) );
-		self::assertFalse( $this->reached_smaily( $bodies, $this->email_of( $user_id ) ) );
+		self::assertFalse( $this->reached_smaily( $bodies, $this->email_of( $account ) ) );
+	}
+
+	/** CON-510, criterion 4: staff, an import and the consent sync-back start nothing with contact sync off. */
+	public function test_with_contact_sync_off_an_opt_in_by_staff_an_import_or_the_sync_back_gets_no_welcome(): void {
+		update_option( ContactSyncMode::OPTION_SYNC_ENABLED, '' );
+		$staff_edited = $this->make_customer();
+		$imported     = $this->make_customer();
+		$synced_back  = $this->make_customer();
+
+		if ( ! function_exists( 'set_current_screen' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/class-wp-screen.php';
+			require_once ABSPATH . 'wp-admin/includes/screen.php';
+		}
+		set_current_screen( 'user-edit' );
+		$_REQUEST = array( '_wpnonce' => wp_create_nonce( 'update-user_' . $staff_edited ) );
+		$_POST    = array( 'user_newsletter' => '1' );
+		do_action( 'edit_user_profile_update', $staff_edited );
+		$GLOBALS['current_screen'] = null;
+
+		update_user_meta( $imported, ContactAudience::OPTIN_META, '1' );
+		ContactReconciler::run_suppressed(
+			static function () use ( $synced_back ): void {
+				update_user_meta( $synced_back, ContactAudience::OPTIN_META, '1' );
+			}
+		);
+
+		self::assertSame( '1', get_user_meta( $staff_edited, ContactAudience::OPTIN_META, true ), 'The staff edit must really record the opt-in, else this proves nothing.' );
+
+		$bodies = $this->flush();
+		self::assertSame( array(), $this->welcome_addresses( $bodies ) );
+		foreach ( array( $staff_edited, $imported, $synced_back ) as $user_id ) {
+			self::assertFalse( $this->reached_smaily( $bodies, $this->email_of( $user_id ) ), 'Contact sync is off: nothing reaches Smaily.' );
+		}
+	}
+
+	/**
+	 * With contact sync on the tick's welcome needs no write of its own:
+	 * contact sync already subscribed the contact (CON-510 leaves it as it was).
+	 */
+	public function test_with_contact_sync_on_a_guest_tick_is_written_once_and_welcomed(): void {
+		$guest = 'smly-welcome-guest-' . wp_generate_password( 6, false ) . '@example.test';
+		$this->block_checkout( 0, $guest );
+
+		$bodies = $this->flush();
+		$this->assert_welcomed_once( $bodies, $guest );
+		self::assertCount( 1, $this->contact_rows( $bodies, $guest ), 'Only the contact sync\'s own write.' );
+		$this->assert_subscribed_before_the_welcome( $bodies, $guest );
 	}
 
 	public function test_an_opt_in_recorded_by_staff_or_an_import_gets_no_welcome(): void {
@@ -403,6 +519,54 @@ final class WelcomeTriggerAudienceTest extends TestCase {
 			'billing_email'   => $email,
 			'user_newsletter' => $newsletter,
 		);
+	}
+
+	/** Every contact's language resolves to `et`, through the resolver's final filter. */
+	private function speak_estonian(): void {
+		add_filter( ContactLanguageResolver::FILTER_LANGUAGE, static fn (): string => 'et' );
+	}
+
+	/**
+	 * The tick's contact write reaches Smaily before its welcome, subscribed
+	 * and with the language; the welcome forces the opt-in, as a form's does.
+	 *
+	 * @param array<int, mixed> $bodies
+	 */
+	private function assert_subscribed_before_the_welcome( array $bodies, string $email ): void {
+		$rows = $this->contact_rows( $bodies, $email );
+		self::assertNotSame( array(), $rows, "The contact is written ({$email})." );
+		self::assertSame( 0, (int) ( $rows[0]['is_unsubscribed'] ?? -1 ), 'The tick subscribes.' );
+		self::assertLessThan( $this->first_index( $bodies, $email, true ), $this->first_index( $bodies, $email, false ), 'Smaily gets the contact before the welcome.' );
+		foreach ( $bodies as $body ) {
+			if ( is_array( $body ) && isset( $body['autoresponder'] ) && in_array( $email, array_column( (array) $body['addresses'], 'email' ), true ) ) {
+				self::assertTrue( (bool) $body['force_opt_in'], 'A tick is new consent.' );
+			}
+		}
+		if ( has_filter( ContactLanguageResolver::FILTER_LANGUAGE ) ) {
+			self::assertSame( 'et', $rows[0]['language'] ?? null, 'The workflow can branch on the language.' );
+		}
+	}
+
+	/**
+	 * The contact writes (not welcomes) that carried $email.
+	 *
+	 * @param array<int, mixed> $bodies
+	 *
+	 * @return array<int, array<string, mixed>>
+	 */
+	private function contact_rows( array $bodies, string $email ): array {
+		$rows = array();
+		foreach ( $bodies as $body ) {
+			if ( ! is_array( $body ) || isset( $body['autoresponder'] ) ) {
+				continue;
+			}
+			foreach ( $body as $row ) {
+				if ( is_array( $row ) && ( $row['email'] ?? '' ) === $email ) {
+					$rows[] = $row;
+				}
+			}
+		}
+		return $rows;
 	}
 
 	/**
