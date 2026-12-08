@@ -40,7 +40,10 @@ use Smaily\Connect\Smaily\EventQueue;
  * Never in a request: ensure_scheduled() schedules one Action Scheduler
  * action from the hourly recurring-jobs check, and run() is that action. It
  * reads no table a migration adds. A failed mapping write leaves the step
- * undone, so the next hourly check schedules it again.
+ * undone, so the next hourly check schedules it again — MAX_ATTEMPTS times
+ * in all, each counted before its work (LegacyOrderDateIndex's shape), so a
+ * run PHP stops counts too; then never again. The Elementor data is read
+ * ELEMENTOR_BATCH values at a time, never every page's at once.
  */
 final class FormWorkflowAdoption {
 
@@ -55,7 +58,15 @@ final class FormWorkflowAdoption {
 	/** The notice the step leaves: `{workflows: int[], adopted: bool}`, deleted when dismissed. */
 	public const OPTION_NOTICE = 'smly_plus_form_workflow_notice';
 
+	/** Attempts the step has begun (autoload=false); a smly_plus_* option, so uninstall sweeps it. */
+	public const OPTION_ATTEMPTS = 'smly_plus_form_workflow_attempts';
+
+	public const MAX_ATTEMPTS = 3;
+
 	public const SCAN_LIMIT = 1000;
+
+	/** Elementor data values read per query — one page's data can be hundreds of kilobytes. */
+	public const ELEMENTOR_BATCH = 20;
 
 	private const BLOCK = 'smaily/newsletter-block';
 
@@ -70,6 +81,7 @@ final class FormWorkflowAdoption {
 
 	public function ensure_scheduled(): void {
 		if ( get_option( self::OPTION_DONE ) !== false
+			|| self::attempts() >= self::MAX_ATTEMPTS
 			|| ! function_exists( 'as_has_scheduled_action' )
 			|| ! function_exists( 'as_schedule_single_action' )
 			|| as_has_scheduled_action( self::HOOK, array(), self::AS_GROUP ) ) {
@@ -81,9 +93,11 @@ final class FormWorkflowAdoption {
 
 	/** The Action Scheduler action. */
 	public function run(): void {
-		if ( get_option( self::OPTION_DONE ) !== false ) {
+		$attempts = self::attempts();
+		if ( get_option( self::OPTION_DONE ) !== false || $attempts >= self::MAX_ATTEMPTS ) {
 			return;
 		}
+		update_option( self::OPTION_ATTEMPTS, $attempts + 1, false );
 
 		$workflows = $this->form_workflows();
 		if ( $workflows !== array() && ! $this->welcome_has_workflow() ) {
@@ -126,15 +140,23 @@ final class FormWorkflowAdoption {
 			$ids = array_merge( $ids, $this->content_workflows( (string) $content ) );
 		}
 
-		$elementor = $wpdb->get_col(
+		$meta_ids = $wpdb->get_col(
 			$wpdb->prepare(
-				"SELECT m.meta_value FROM {$wpdb->postmeta} m INNER JOIN {$wpdb->posts} p ON p.ID = m.post_id WHERE m.meta_key = '_elementor_data' AND p.post_status IN ( 'publish', 'private', 'future' ) AND p.post_type <> 'revision' AND m.meta_value LIKE %s LIMIT %d",
+				"SELECT m.meta_id FROM {$wpdb->postmeta} m INNER JOIN {$wpdb->posts} p ON p.ID = m.post_id WHERE m.meta_key = '_elementor_data' AND p.post_status IN ( 'publish', 'private', 'future' ) AND p.post_type <> 'revision' AND m.meta_value LIKE %s LIMIT %d",
 				'%' . $wpdb->esc_like( self::ELEMENTOR_WIDGET ) . '%',
 				self::SCAN_LIMIT
 			)
 		);
-		foreach ( is_array( $elementor ) ? $elementor : array() as $data ) {
-			$ids = array_merge( $ids, $this->elementor_workflows( json_decode( (string) $data, true ) ) );
+		foreach ( array_chunk( array_map( 'intval', is_array( $meta_ids ) ? $meta_ids : array() ), self::ELEMENTOR_BATCH ) as $batch ) {
+			$elementor = $wpdb->get_col(
+				$wpdb->prepare(
+					"SELECT meta_value FROM {$wpdb->postmeta} WHERE meta_id IN ( " . implode( ', ', array_fill( 0, count( $batch ), '%d' ) ) . ' )',
+					$batch
+				)
+			);
+			foreach ( is_array( $elementor ) ? $elementor : array() as $data ) {
+				$ids = array_merge( $ids, $this->elementor_workflows( json_decode( (string) $data, true ) ) );
+			}
 		}
 
 		$widgets = get_option( self::WIDGET_OPTION, array() );
@@ -210,6 +232,10 @@ final class FormWorkflowAdoption {
 		}
 
 		return $ids;
+	}
+
+	private static function attempts(): int {
+		return (int) get_option( self::OPTION_ATTEMPTS, 0 );
 	}
 
 	private function welcome_has_workflow(): bool {

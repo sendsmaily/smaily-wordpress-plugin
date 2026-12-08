@@ -13104,6 +13104,71 @@ routing), CON-250 (the public-route guards). Pinned by
 `tests/Integration/NewsletterSignupTest.php` and
 `tests/Integration/FormWorkflowAdoptionTest.php`.
 
+**CON-478 addendum — pre-3.28.0 audit fixes (Erkki approved all, 2026-12-08).**
+The pre-3.28.0 audits
+(`docs/audits/SECURITY_DELTA_AUDIT_2026-12-08_3.28.0.md`,
+`docs/audits/CODE_QUALITY_DELTA_AUDIT_2026-12-08_3.28.0.md`) found that some
+of the guarantees above hold only against anonymous requests. Changes:
+- **S-L1 — the route, not the signature, keeps the plugin's fields and the
+  return pages.** The site signs whatever a block, shortcode or widget
+  renders, a Contributor's preview included, so "signed" means "rendered
+  here", not "chosen by an admin". `SignupEndpoint::merchant_fields()` drops,
+  compared lower-cased, every hidden field the plugin owns on the contact:
+  `email`, `language`, `is_unsubscribed`, every `smaily_rec_*`, the three
+  automation date markers (`welcome_automation_at`,
+  `first_order_automation_at`, `abandoned_cart_automation_at`) and
+  `abandoned_cart_purchased_at` (workflow exit conditions), and the six
+  discount code fields (`AutomationDiscount::FIELDS`). The cart template
+  fields (`product_*_N`, `is_abandoned_cart`) are content, not state, and
+  stay allowed. The return pages pass `wp_validate_redirect()` (so the
+  `allowed_redirect_hosts` filter can add a merchant's other domain); a page
+  on another host — and every answer for a form whose settings this site did
+  not sign — goes to the form's own page (the request's `Referer`, when it
+  is on the store), else the front page.
+- **S-L3 — the form rows' name is a keyed hash:** `form:` +
+  `substr( wp_hash( lower-cased address ), 0, 16 )`, like the cooldown key
+  and CON-431's `anonymous_id()`. The eraser still nulls `contact_key` and
+  keeps the name, which no longer matches a candidate address. Nothing
+  reads the name: the exporter, the eraser, the checkout withdrawal and
+  `StaleSubscription` all key on `contact_key`, which is unchanged.
+- **S-L4 — a fixed window, for every caller.** `RequestThrottle::exceeded()`
+  keeps `{count, start}` and writes each hit with the expiry its window began
+  with; it used to re-arm the 60 s on every hit, so a trickle kept a full
+  bucket closed. Changed generically: every caller (`/relay`,
+  `/recommendations`, `/land`, `/signup`, the onboarding start) already
+  documented a fixed window, and a fixed window never lets through less than
+  the sliding one did (at most twice the ceiling across a window boundary). A bare count an older version stored starts a new window. Every
+  refusal past the account check — the throttle, another site, settings this
+  site did not sign, an address that is not one — answers the plain form
+  post with a 303 to the failure page this site signed (`code` 500, or 204
+  for the address; the forms read any code but 101 as a failure), never a
+  page of JSON. The forms post without script, so no JSON answer is kept;
+  only the 404 without a Smaily account stays a bare answer.
+- **S-L2 — form welcomes keep the welcome's discount code, capped (Erkki's
+  decision):** at most `HookHandler::FORM_WELCOME_CODES_PER_ADDRESS` = 3
+  form welcomes per posting address (`REMOTE_ADDR` only, never a forwarding
+  header) in 24 h carry a code — counted when the welcome is queued, in a
+  `RequestThrottle` fixed window under `smly_form_codes_<wp_hash(address)>`
+  (finite TTL, so autoload off). A later one is queued with
+  `discount_code_withheld` true (`AutomationDiscount::PAYLOAD_WITHHELD`):
+  the welcome still goes out, its code fields empty as CON-495 sends them,
+  and the Event Log's Details note says why. Plus-addressing therefore
+  yields three codes a day per posting address, not one per POST. A store
+  behind a proxy that does not restore the shopper's address shares one
+  count — the same real-IP setting the signup limit needs.
+- **CQ L1 — the one-time adoption step is bounded:** at most
+  `FormWorkflowAdoption::MAX_ATTEMPTS` = 3 runs, each counted in
+  `smly_plus_form_workflow_attempts` before its work (LegacyOrderDateIndex's
+  shape, so a run PHP stops counts too); then never scheduled again. The
+  Elementor data is read as ids first and then 20 values a query
+  (`ELEMENTOR_BATCH`), never up to 1,000 blobs at once.
+**Relationships:** pinned by `tests/Unit/REST/RequestThrottleTest.php`,
+`tests/Unit/REST/SignupEndpointTest.php`,
+`tests/Integration/NewsletterSignupTest.php` (the code cap, the row name after
+an erasure, the reserved field, the return pages, the 303 refusals) and
+`tests/Integration/FormWorkflowAdoptionTest.php` (three attempts, more
+Elementor pages than one batch).
+
 ### CON-503 — A refused link to another Smaily account's engine store releases the engine's new connection (2026-12-08)
 
 **Context:** the setup exchange refuses a link whose engine store belongs to

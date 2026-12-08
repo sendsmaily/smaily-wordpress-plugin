@@ -96,6 +96,13 @@ class AutomationDiscount {
 		'abandoned_cart' => array( 'abandoned_cart_coupon_code', 'abandoned_cart_coupon_expires_at' ),
 	);
 
+	/**
+	 * A row whose payload has this key true goes without its code: a
+	 * newsletter-form welcome past the codes one posting address may get
+	 * (HookHandler::enqueue_form_signup(), CON-478 audit).
+	 */
+	public const PAYLOAD_WITHHELD = 'discount_code_withheld';
+
 	/** WooCommerce's own discount types — the only ones a template may have. */
 	public const TEMPLATE_TYPES = array( 'percent', 'fixed_cart', 'fixed_product' );
 
@@ -299,7 +306,8 @@ class AutomationDiscount {
 	 * automation itself is switched off (CON-255 — the merchant's saved
 	 * discount setting stays while the automation is off, and makes no code
 	 * then), or when the row already
-	 * carries its code (a retry — the fields are in its payload). Otherwise
+	 * carries its code (a retry — the fields are in its payload). No code
+	 * and the reason when the row's PAYLOAD_WITHHELD is true. Otherwise
 	 * the address's unused code of this automation and template when it has
 	 * one (unused_code()), else a new code — which the caller writes into
 	 * the row's payload before the post (DiscountCodeIssuer); or no code and
@@ -324,6 +332,13 @@ class AutomationDiscount {
 		$setting = self::settings()[ $trigger ];
 		if ( ! $setting['enabled'] || ! self::automation_enabled( $trigger ) ) {
 			return $none;
+		}
+
+		if ( ( $payload[ self::PAYLOAD_WITHHELD ] ?? false ) === true ) {
+			return array(
+				'fields' => array(),
+				'note'   => sprintf( self::NOTE, sprintf( 'newsletter-form signups from one address get at most %d codes a day', HookHandler::FORM_WELCOME_CODES_PER_ADDRESS ) ),
+			);
 		}
 
 		$problem = class_exists( '\WC_Coupon' ) ? self::template_problem( $setting['template_id'] ) : 'WooCommerce is not active';

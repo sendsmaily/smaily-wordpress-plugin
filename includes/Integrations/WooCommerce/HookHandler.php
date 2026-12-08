@@ -12,6 +12,7 @@ namespace Smaily\Connect\Integrations\WooCommerce;
 defined( 'ABSPATH' ) || exit;
 
 use Smaily\Connect\Constants;
+use Smaily\Connect\REST\RequestThrottle;
 use Smaily\Connect\Settings\Credentials;
 use Smaily\Connect\Settings\RecEngineSettings;
 use Smaily\Connect\Settings\SetupState;
@@ -87,6 +88,16 @@ class HookHandler {
 
 	/** Transient prefix of that window; the rest of the key is wp_hash() of the address. */
 	public const FORM_WELCOME_COOLDOWN_PREFIX = 'smly_form_welcome_';
+
+	/**
+	 * At most this many newsletter-form welcomes from one posting address
+	 * (REMOTE_ADDR) in FORM_WELCOME_COOLDOWN carry the welcome's discount
+	 * code; a later one goes without it (CON-478 audit, Erkki's decision).
+	 */
+	public const FORM_WELCOME_CODES_PER_ADDRESS = 3;
+
+	/** Transient prefix of that count; the rest of the key is wp_hash() of the posting address. */
+	public const FORM_WELCOME_CODES_PREFIX = 'smly_form_codes_';
 
 	public const OPTION_WELCOME_ENABLED     = 'smly_plus_welcome_enabled';
 	public const OPTION_FIRST_ORDER_ENABLED = 'smly_plus_first_order_enabled';
@@ -335,7 +346,9 @@ class HookHandler {
 			$contact['language'] = $language;
 		}
 
-		$entity_id = 'form:' . substr( EventQueue::contact_key( $email ), 0, 16 );
+		// A keyed hash: the eraser clears contact_key but keeps the row's
+		// name, so an unkeyed one could be matched against an erased address.
+		$entity_id = 'form:' . substr( wp_hash( strtolower( trim( $email ) ) ), 0, 16 );
 		$subscribe = self::with_account( $contact + array( 'is_unsubscribed' => 0 ), $language );
 		if ( $this->queue->enqueue( self::EVENT_CONTACT_SYNC, $entity_id, $subscribe ) === null ) {
 			return false;
@@ -352,6 +365,12 @@ class HookHandler {
 			$welcome                 = $contact;
 			$welcome['fields']       = array_merge( $fields, EmailParameters::automation( 'welcome' ) );
 			$welcome['force_opt_in'] = true;
+			// Anyone can post the form, so one posting address gets a few
+			// discount codes a day; past that the welcome goes without one.
+			// REMOTE_ADDR only, under a keyed hash, in a fixed window.
+			if ( RequestThrottle::exceeded( self::FORM_WELCOME_CODES_PREFIX . wp_hash( RequestThrottle::client_ip() ), self::FORM_WELCOME_CODES_PER_ADDRESS, self::FORM_WELCOME_COOLDOWN ) ) {
+				$welcome[ AutomationDiscount::PAYLOAD_WITHHELD ] = true;
+			}
 			$this->enqueue_welcome( $entity_id, $welcome );
 		}
 
