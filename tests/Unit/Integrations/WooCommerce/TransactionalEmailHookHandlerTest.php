@@ -54,6 +54,10 @@ final class TransactionalEmailHookHandlerTest extends TestCase {
 		);
 		// The real builder's WC formatting helpers (tests that use it).
 		Functions\when( 'wc_get_price_decimals' )->justReturn( 2 );
+		Functions\when( 'get_bloginfo' )->justReturn( 'Shop' );
+		Functions\when( 'home_url' )->justReturn( 'https://shop.example.test' );
+		Functions\when( 'untrailingslashit' )->alias( static fn ( string $value ): string => rtrim( $value, '/\\' ) );
+		Functions\when( 'wp_strip_all_tags' )->alias( static fn ( string $value ): string => trim( strip_tags( $value ) ) );
 		Functions\when( 'wc_format_decimal' )->alias(
 			static function ( $number, $dp ) {
 				return number_format( (float) $number, (int) $dp, '.', '' );
@@ -722,13 +726,9 @@ final class TransactionalEmailHookHandlerTest extends TestCase {
 		};
 	}
 
-	/** The real builder, only its WC price/image seams stubbed. */
+	/** The real builder, only its WC image seam stubbed. */
 	private function real_builder(): TransactionalPayloadBuilder {
 		return new class() extends TransactionalPayloadBuilder {
-			protected function price_display( float $amount ): string {
-				return (string) $amount;
-			}
-
 			protected function product_image_url( \WC_Product $product ): string {
 				return '';
 			}

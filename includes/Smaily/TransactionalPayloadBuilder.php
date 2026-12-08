@@ -35,8 +35,14 @@ use Smaily\Connect\Support\DebugLog;
  * again here, unlike an order ITEM's get_total() which is net and needs
  * + get_total_tax() (see product_fields()).
  *
- * Not final: unit tests subclass to stub the price-display seam (needs a
- * real WC pricing stack), mirroring CartPayloadBuilder.
+ * Every amount reads in the common email format (CON-495): `99.99 EUR`,
+ * the store's price decimals and the order's currency code
+ * (EmailParameters::amount()). `store_name` and `store_url` name the shop,
+ * and the description is plain text — the common parameters every Connect
+ * plugin sends.
+ *
+ * Not final: unit tests subclass to stub the image seam (needs a real WC
+ * media stack), mirroring CartPayloadBuilder.
  */
 class TransactionalPayloadBuilder {
 
@@ -119,21 +125,23 @@ class TransactionalPayloadBuilder {
 		$tax      = (float) $order->get_total_tax();
 		$shipping = (float) $order->get_shipping_total() + (float) $order->get_shipping_tax();
 		$status   = (string) $order->get_status();
+		$currency = $this->currency( $order );
+		$store    = EmailParameters::store();
 
 		$context = array(
 			'order_number'       => $this->escape( (string) $order->get_order_number() ),
 			// Already gross (products + shipping + tax − discounts, as
 			// charged) — do not add get_total_tax() on top (PRO-1241).
-			'order_total'        => $this->price_display( $total ),
-			'currency'           => $this->currency( $order ),
+			'order_total'        => EmailParameters::amount( $total, $currency ),
+			'currency'           => $currency,
 			'payment_method'     => $this->escape( (string) $order->get_payment_method_title() ),
 			'shipping_method'    => $this->escape( (string) $order->get_shipping_method() ),
 			'first_name'         => $this->escape( (string) $order->get_billing_first_name() ),
 			'last_name'          => $this->escape( (string) $order->get_billing_last_name() ),
 			// PRO-3190: the rest of what a real confirmation shows.
-			'order_subtotal'     => $this->price_display( $subtotal ),
-			'order_tax'          => $this->price_display( $tax ),
-			'order_shipping'     => $this->price_display( $shipping ),
+			'order_subtotal'     => EmailParameters::amount( $subtotal, $currency ),
+			'order_tax'          => EmailParameters::amount( $tax, $currency ),
+			'order_shipping'     => EmailParameters::amount( $shipping, $currency ),
 			'order_total_raw'    => $this->raw_amount( $total ),
 			'order_subtotal_raw' => $this->raw_amount( $subtotal ),
 			'order_tax_raw'      => $this->raw_amount( $tax ),
@@ -142,6 +150,10 @@ class TransactionalPayloadBuilder {
 			'order_status_id'    => $this->escape( $status ),
 			'payment_method_id'  => $this->escape( (string) $order->get_payment_method() ),
 			'shipping_method_id' => $this->escape( $this->shipping_method_ids( $order ) ),
+			// CON-495: the shop, like every Connect plugin names it. A URL,
+			// like product_url: not HTML-escaped.
+			'store_name'         => $this->escape( $store['store_name'] ),
+			'store_url'          => $store['store_url'],
 		);
 
 		if ( $trigger === TransactionalGate::TRIGGER_PAYMENT_REMINDER ) {
@@ -161,7 +173,7 @@ class TransactionalPayloadBuilder {
 			$context[ $tag ] ??= $this->escape( mb_substr( $value, 0, self::EXTRA_VALUE_LENGTH ) );
 		}
 
-		$context += $this->product_fields( $order, $items );
+		$context += $this->product_fields( $order, $items, $currency );
 
 		// Built-in keys always win: an extra may use none of them, nor a
 		// personal-data or over_10_products key that is absent right now.
@@ -234,7 +246,7 @@ class TransactionalPayloadBuilder {
 	 *
 	 * @return array<string, string>
 	 */
-	private function product_fields( \WC_Order $order, array $valid_items ): array {
+	private function product_fields( \WC_Order $order, array $valid_items, string $currency ): array {
 		$reserved   = array_fill_keys( self::PRODUCT_KEYS, '' );
 		$extra_keys = array();
 		$extras     = array();
@@ -256,7 +268,7 @@ class TransactionalPayloadBuilder {
 		return ProductMatrixBuilder::fill(
 			$fields,
 			$valid_items,
-			function ( \WC_Order_Item_Product $item ) use ( $extras, &$slot ): array {
+			function ( \WC_Order_Item_Product $item ) use ( $extras, &$slot, $currency ): array {
 				$line_extras = $extras[ $slot ] ?? array();
 				++$slot;
 
@@ -272,9 +284,9 @@ class TransactionalPayloadBuilder {
 					'product_name'             => $this->escape( (string) $item->get_name() ),
 					'product_sku'              => $product instanceof \WC_Product ? (string) $product->get_sku() : '',
 					'product_quantity'         => (string) $qty,
-					'product_price'            => $qty > 0 ? $this->price_display( $total_gross / $qty ) : '',
-					'product_base_price'       => $qty > 0 ? $this->price_display( $subtotal_gross / $qty ) : '',
-					'product_description'      => $product instanceof \WC_Product ? $this->escape( (string) $product->get_description() ) : '',
+					'product_price'            => $qty > 0 ? EmailParameters::amount( $total_gross / $qty, $currency ) : '',
+					'product_base_price'       => $qty > 0 ? EmailParameters::amount( $subtotal_gross / $qty, $currency ) : '',
+					'product_description'      => $product instanceof \WC_Product ? $this->escape( EmailParameters::plain_text( (string) $product->get_description() ) ) : '',
 					'product_image_url'        => $product instanceof \WC_Product ? $this->product_image_url( $product ) : '',
 					'product_url'              => $product instanceof \WC_Product ? ProductMatrixBuilder::product_url( $product, $item ) : '',
 					'product_discount_percent' => $this->discount_percent( $total_gross, $subtotal_gross ),
@@ -386,17 +398,6 @@ class TransactionalPayloadBuilder {
 	 */
 	private function raw_amount( float $amount ): string {
 		return (string) wc_format_decimal( $amount, wc_get_price_decimals() );
-	}
-
-	/**
-	 * Display-formatted price (currency-symboled, HTML-tag-stripped) — ready
-	 * to drop straight into an email merge tag. Protected seam: needs a real
-	 * WC pricing stack, so unit tests stub it (mirrors CartPayloadBuilder).
-	 */
-	protected function price_display( float $amount ): string {
-		$price = wc_price( $amount );
-
-		return wp_strip_all_tags( html_entity_decode( $price, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 ) );
 	}
 
 	/**

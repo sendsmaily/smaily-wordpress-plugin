@@ -37,6 +37,10 @@ final class TransactionalPayloadBuilderTest extends TestCase {
 			}
 		);
 		Functions\when( 'wc_get_price_decimals' )->justReturn( 2 );
+		Functions\when( 'get_bloginfo' )->justReturn( 'Kass &amp; Koer' );
+		Functions\when( 'home_url' )->justReturn( 'https://shop.example.test/' );
+		Functions\when( 'untrailingslashit' )->alias( static fn ( string $value ): string => rtrim( $value, '/\\' ) );
+		Functions\when( 'wp_strip_all_tags' )->alias( static fn ( string $value ): string => trim( strip_tags( $value ) ) );
 		Functions\when( 'wc_format_decimal' )->alias(
 			static function ( $number, $dp ) {
 				return number_format( (float) $number, (int) $dp, '.', '' );
@@ -87,12 +91,28 @@ final class TransactionalPayloadBuilderTest extends TestCase {
 		$context = $this->builder()->build( $order );
 
 		self::assertSame( '1001', $context['order_number'] );
-		self::assertSame( 'display:55.8', $context['order_total'], 'order_total is already GROSS (get_total) — no extra tax added.' );
+		self::assertSame( '55.80 EUR', $context['order_total'], 'order_total is already GROSS (get_total) — no extra tax added; the common amount format (CON-495).' );
 		self::assertSame( 'EUR', $context['currency'] );
 		self::assertSame( 'Bank transfer', $context['payment_method'] );
 		self::assertSame( 'DPD', $context['shipping_method'] );
 		self::assertSame( 'Mari', $context['first_name'] );
 		self::assertSame( 'Maasikas', $context['last_name'] );
+	}
+
+	public function test_the_store_is_named_and_linked(): void {
+		// CON-495: the common email parameters; the store name is escaped like
+		// every other text field, the address is a link and is not.
+		$context = $this->builder()->build( $this->fake_order( array() ) );
+
+		self::assertSame( 'Kass &amp; Koer', $context['store_name'] );
+		self::assertSame( 'https://shop.example.test', $context['store_url'] );
+	}
+
+	public function test_an_order_in_another_currency_reads_in_that_currency(): void {
+		$context = $this->builder()->build( $this->fake_order( array( 'total' => 1234.5, 'currency' => 'USD' ) ) );
+
+		self::assertSame( '1234.50 USD', $context['order_total'] );
+		self::assertSame( 'USD', $context['currency'] );
 	}
 
 	public function test_subtotal_tax_and_shipping_are_formatted_like_the_total(): void {
@@ -115,10 +135,10 @@ final class TransactionalPayloadBuilderTest extends TestCase {
 
 		$context = $this->builder()->build( $order );
 
-		self::assertSame( 'display:32.24', $context['order_total'] );
-		self::assertSame( 'display:28.52', $context['order_subtotal'], 'After discounts, tax included: 18.00 + 4.32 + 5.00 + 1.20.' );
-		self::assertSame( 'display:6.24', $context['order_tax'] );
-		self::assertSame( 'display:3.72', $context['order_shipping'], 'Shipping carries its tax, like every other amount.' );
+		self::assertSame( '32.24 EUR', $context['order_total'] );
+		self::assertSame( '28.52 EUR', $context['order_subtotal'], 'After discounts, tax included: 18.00 + 4.32 + 5.00 + 1.20.' );
+		self::assertSame( '6.24 EUR', $context['order_tax'] );
+		self::assertSame( '3.72 EUR', $context['order_shipping'], 'Shipping carries its tax, like every other amount.' );
 	}
 
 	public function test_unformatted_amounts_are_sent_and_free_shipping_reads_as_zero(): void {
@@ -138,7 +158,7 @@ final class TransactionalPayloadBuilderTest extends TestCase {
 		self::assertSame( '24.90', $context['order_subtotal_raw'] );
 		self::assertSame( '4.82', $context['order_tax_raw'] );
 		self::assertSame( '0.00', $context['order_shipping_raw'], 'Free shipping is a zero, not an empty field.' );
-		self::assertSame( 'display:0', $context['order_shipping'] );
+		self::assertSame( '0.00 EUR', $context['order_shipping'] );
 	}
 
 	public function test_status_is_sent_as_the_shown_name_and_as_the_code(): void {
@@ -200,7 +220,7 @@ final class TransactionalPayloadBuilderTest extends TestCase {
 		self::assertSame(
 			array(
 				'order_number'    => '1001',
-				'order_total'     => 'display:24.9',
+				'order_total'     => '24.90 EUR',
 				'currency'        => 'EUR',
 				'payment_method'  => 'Card',
 				'shipping_method' => 'Courier',
@@ -212,8 +232,8 @@ final class TransactionalPayloadBuilderTest extends TestCase {
 		self::assertSame( 'A', $context['product_name_1'] );
 		self::assertSame( 'A-1', $context['product_sku_1'] );
 		self::assertSame( '2', $context['product_quantity_1'] );
-		self::assertSame( 'display:5', $context['product_price_1'] );
-		self::assertSame( 'display:5', $context['product_base_price_1'] );
+		self::assertSame( '5.00 EUR', $context['product_price_1'] );
+		self::assertSame( '5.00 EUR', $context['product_base_price_1'] );
 		self::assertSame( '', $context['product_name_2'], 'An unused slot is still sent empty.' );
 		self::assertArrayNotHasKey( 'over_10_products', $context, 'Still absent at 10 products or fewer.' );
 	}
@@ -300,7 +320,7 @@ final class TransactionalPayloadBuilderTest extends TestCase {
 		self::assertSame( array( array(), $order, 'order_confirmation' ), $seen, 'The filter gets an empty list, the order and which email is being built.' );
 		self::assertSame( '120', $context['loyalty_points'] );
 		self::assertSame( 'Happy &lt;b&gt;birthday&lt;/b&gt;', $context['gift_message'], 'Escaped like every built-in text field.' );
-		self::assertSame( 'display:10', $context['order_total'], 'A built-in field always wins.' );
+		self::assertSame( '10.00 EUR', $context['order_total'], 'A built-in field always wins.' );
 		self::assertSame( 'A', $context['product_name_1'] );
 		self::assertArrayNotHasKey( 'billing_phone', $context, 'A personal-data key stays out while the switch is off, even from a filter.' );
 	}
@@ -493,7 +513,7 @@ final class TransactionalPayloadBuilderTest extends TestCase {
 				'name' => '<script>alert(1)</script>',
 				'qty'  => 1,
 				'total' => 1.0,
-				'product' => $this->fake_product_with_description( '<b onmouseover="alert(1)">desc</b>' ),
+				'product' => $this->fake_product_with_description( '<b onmouseover="alert(1)">Tom &amp; Jerry &lt;script&gt;</b>' ),
 			)
 		);
 		$order = $this->fake_order( array( 'items' => array( $item ) ) );
@@ -501,7 +521,7 @@ final class TransactionalPayloadBuilderTest extends TestCase {
 		$context = $this->builder()->build( $order );
 
 		self::assertSame( '&lt;script&gt;alert(1)&lt;/script&gt;', $context['product_name_1'] );
-		self::assertSame( '&lt;b onmouseover=&quot;alert(1)&quot;&gt;desc&lt;/b&gt;', $context['product_description_1'] );
+		self::assertSame( 'Tom &amp; Jerry &lt;script&gt;', $context['product_description_1'], 'Plain text without the tags (CON-495), still escaped.' );
 	}
 
 	public function test_every_product_slot_is_prefilled_empty_for_template_parity(): void {
@@ -540,8 +560,8 @@ final class TransactionalPayloadBuilderTest extends TestCase {
 		self::assertSame( 'Dog food', $context['product_name_1'] );
 		self::assertSame( 'DOG-1', $context['product_sku_1'] );
 		self::assertSame( '2', $context['product_quantity_1'] );
-		self::assertSame( 'display:11.16', $context['product_price_1'] );
-		self::assertSame( 'display:12.4', $context['product_base_price_1'] );
+		self::assertSame( '11.16 EUR', $context['product_price_1'] );
+		self::assertSame( '12.40 EUR', $context['product_base_price_1'] );
 	}
 
 	public function test_a_coupon_discounted_line_carries_its_whole_number_discount_percent(): void {
@@ -689,15 +709,10 @@ final class TransactionalPayloadBuilderTest extends TestCase {
 	}
 
 	/**
-	 * Builder with the WC-pricing/image seams stubbed (unit env has no WC
-	 * pricing stack) — mirrors CartPayloadBuilderTest's approach.
+	 * Builder with the image seam stubbed (unit env has no WC media stack).
 	 */
 	private function builder(): TransactionalPayloadBuilder {
 		return new class extends TransactionalPayloadBuilder {
-			protected function price_display( float $amount ): string {
-				return 'display:' . round( $amount, 4 );
-			}
-
 			protected function product_image_url( \WC_Product $product ): string {
 				return '';
 			}
