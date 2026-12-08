@@ -1583,7 +1583,8 @@ final class HookHandlerTest extends TestCase {
 
 	public function test_the_welcome_carries_the_common_email_parameters_whatever_the_field_selection(): void {
 		// CON-495: the names ride the welcome even when the merchant's contact
-		// sync selection leaves them out; a name the account lacks is sent empty.
+		// sync selection leaves them out; a name the account lacks is left out,
+		// so Smaily keeps the name it holds.
 		$this->welcome_store( ContactSyncMode::MODE_CONSENT, array( SubscriberPayloadBuilder::OPTION_SYNC_FIELDS => array( 'customer_id' ) ) );
 		$handler = new HookHandler( $this->queue );
 		$this->wire_user_meta( $handler );
@@ -1593,7 +1594,7 @@ final class HookHandlerTest extends TestCase {
 
 		$fields = $this->welcomes()[0]['payload']['fields'];
 		self::assertSame( 'Mari', $fields['first_name'] );
-		self::assertSame( '', $fields['last_name'], 'A name the platform cannot give is sent empty.' );
+		self::assertArrayNotHasKey( 'last_name', $fields, 'A contact field the store does not know is left out.' );
 		self::assertSame( 'Kass & Koer', $fields['store_name'] );
 		self::assertSame( 'https://shop.example.test', $fields['store_url'] );
 		self::assertSame( '', $fields['welcome_coupon_code'], 'Empty until the flusher issues a code.' );

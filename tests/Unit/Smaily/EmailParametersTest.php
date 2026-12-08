@@ -84,6 +84,12 @@ final class EmailParametersTest extends TestCase {
 		self::assertArrayNotHasKey( 'welcome_automation_at', $fields, 'An automation carries only its own fields.' );
 	}
 
+	public function test_a_name_the_store_does_not_know_is_left_out(): void {
+		// A contact field: Smaily wipes one sent empty and keeps one left out.
+		self::assertSame( array( 'first_name' => 'Mari' ), EmailParameters::names( ' Mari ', '' ) );
+		self::assertSame( array(), EmailParameters::names( '', '  ' ) );
+	}
+
 	public function test_text_is_plain(): void {
 		self::assertSame( 'Soft & warm. Size M', EmailParameters::plain_text( '<p>Soft &amp; warm.</p> <strong>Size M</strong>' ) );
 	}

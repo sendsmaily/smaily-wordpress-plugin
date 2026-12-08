@@ -259,14 +259,17 @@ final class CartPayloadBuilderTest extends TestCase {
 		self::assertSame( 'Maasikas', $payload['fields']['last_name'] );
 	}
 
-	public function test_an_unknown_name_is_sent_empty(): void {
-		// CON-495: every common parameter rides every reminder; a name the
-		// store does not know is sent empty (it used to be omitted, F3-47).
+	public function test_an_unknown_name_is_omitted_rather_than_sent_empty(): void {
+		// Contact-level omit rule (F3-47, kept by CON-495): Smaily leaves an
+		// ABSENT field intact and WIPES an empty one, so a shopper we have no
+		// name for must not clear the name their contact already carries. (The
+		// opposite of the product slots, which are deliberately overwritten
+		// empty.)
 		$payload = $this->builder()->build( $this->row() );
 
 		self::assertNotNull( $payload );
-		self::assertSame( '', $payload['fields']['first_name'] );
-		self::assertSame( '', $payload['fields']['last_name'] );
+		self::assertArrayNotHasKey( 'first_name', $payload['fields'] );
+		self::assertArrayNotHasKey( 'last_name', $payload['fields'] );
 	}
 
 	public function test_the_reminder_carries_the_common_email_parameters(): void {

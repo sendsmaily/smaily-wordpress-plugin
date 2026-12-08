@@ -25,6 +25,9 @@ final class TransactionalPayloadBuilderTest extends TestCase {
 	/** @var array<string, mixed> */
 	private array $options = array();
 
+	/** The store currency get_woocommerce_currency() answers. */
+	private string $store_currency = 'EUR';
+
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
@@ -37,6 +40,13 @@ final class TransactionalPayloadBuilderTest extends TestCase {
 			}
 		);
 		Functions\when( 'wc_get_price_decimals' )->justReturn( 2 );
+		$this->store_currency = 'EUR';
+		$store_currency       = &$this->store_currency;
+		Functions\when( 'get_woocommerce_currency' )->alias(
+			static function () use ( &$store_currency ): string {
+				return $store_currency;
+			}
+		);
 		Functions\when( 'get_bloginfo' )->justReturn( 'Kass &amp; Koer' );
 		Functions\when( 'home_url' )->justReturn( 'https://shop.example.test/' );
 		Functions\when( 'untrailingslashit' )->alias( static fn ( string $value ): string => rtrim( $value, '/\\' ) );
@@ -113,6 +123,24 @@ final class TransactionalPayloadBuilderTest extends TestCase {
 
 		self::assertSame( '1234.50 USD', $context['order_total'] );
 		self::assertSame( 'USD', $context['currency'] );
+	}
+
+	public function test_an_order_without_a_currency_reads_in_the_store_currency(): void {
+		$this->store_currency = 'USD';
+
+		$context = $this->builder()->build( $this->fake_order( array( 'total' => 5, 'currency' => '' ) ) );
+
+		self::assertSame( 'USD', $context['currency'] );
+		self::assertSame( '5.00 USD', $context['order_total'] );
+	}
+
+	public function test_an_unknown_currency_is_never_guessed(): void {
+		$this->store_currency = '';
+
+		$context = $this->builder()->build( $this->fake_order( array( 'total' => 5, 'currency' => '' ) ) );
+
+		self::assertSame( '', $context['currency'], 'No code rather than a guessed EUR.' );
+		self::assertSame( '5.00', $context['order_total'], 'The amount alone when the code is unknown.' );
 	}
 
 	public function test_subtotal_tax_and_shipping_are_formatted_like_the_total(): void {

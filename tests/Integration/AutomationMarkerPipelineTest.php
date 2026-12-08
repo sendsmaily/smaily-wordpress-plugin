@@ -169,9 +169,9 @@ final class AutomationMarkerPipelineTest extends TestCase {
 		$address = $this->automation_address( PipelineFixture::flush( EventQueue::FLUSH_HOOK ), '4242' );
 
 		$this->assert_store( $address );
-		self::assertSame( '', $address['first_name'], 'A name the account lacks is sent empty.' );
-		self::assertSame( '', $address['last_name'] );
-		self::assertSame( '', $address['welcome_coupon_code'] );
+		self::assertArrayNotHasKey( 'first_name', $address, 'A contact field the account lacks is left out, so Smaily keeps the name it holds.' );
+		self::assertArrayNotHasKey( 'last_name', $address );
+		self::assertSame( '', $address['welcome_coupon_code'], 'An email-only field is sent empty.' );
 		self::assertSame( '', $address['welcome_coupon_expires_at'] );
 	}
 
@@ -196,7 +196,7 @@ final class AutomationMarkerPipelineTest extends TestCase {
 		self::assertSame( $currency, $address['currency'] );
 		self::assertSame( $currency, $address['order_currency'], 'An older name keeps its value.' );
 		self::assertSame( 'Mari', $address['first_name'] );
-		self::assertSame( '', $address['last_name'] );
+		self::assertArrayNotHasKey( 'last_name', $address );
 		self::assertSame( '', $address['first_order_coupon_code'] );
 		self::assertSame( '', $address['first_order_coupon_expires_at'] );
 	}
@@ -238,9 +238,65 @@ final class AutomationMarkerPipelineTest extends TestCase {
 		self::assertSame( '12.00 ' . $currency, $address['product_base_price_1'] );
 		self::assertSame( 'Soft &amp; warm', $address['product_description_1'], 'Plain text, escaped like every product text.' );
 		self::assertSame( get_permalink( $product_id ), $address['product_url_1'] );
-		self::assertSame( '', $address['first_name'] );
+		self::assertArrayNotHasKey( 'first_name', $address );
 		self::assertSame( '', $address['abandoned_cart_coupon_code'] );
 		self::assertSame( '', $address['abandoned_cart_coupon_expires_at'] );
+	}
+
+	public function test_the_reminders_prices_include_tax_when_the_shop_shows_them_without(): void {
+		// CON-495: prices include tax and are per unit, whatever the shop shows.
+		$this->configure_triggers(
+			array(
+				'abandonedCartEnabled'       => true,
+				'abandonedCartCutoffMinutes' => 10,
+			),
+			'abandoned_cart',
+			'6262'
+		);
+		update_option( 'woocommerce_calc_taxes', 'yes' );
+		update_option( 'woocommerce_prices_include_tax', 'no' );
+		update_option( 'woocommerce_tax_display_shop', 'excl' );
+		$rate_id = \WC_Tax::_insert_tax_rate(
+			array(
+				'tax_rate_country'  => '',
+				'tax_rate'          => '20.0000',
+				'tax_rate_name'     => 'CON-495 VAT',
+				'tax_rate_priority' => 1,
+				'tax_rate_order'    => 1,
+				'tax_rate_class'    => '',
+			)
+		);
+
+		try {
+			$user_id = $this->store->make_user( 'cart-tax' );
+			wp_set_current_user( $user_id );
+
+			$product_id = $this->store->make_product( 'Taxed Cart Product' );
+			$product    = wc_get_product( $product_id );
+			$product->set_sale_price( '10.00' );
+			$product->save();
+			$this->boot_wc_cart();
+			WC()->cart->add_to_cart( $product_id, 2 );
+
+			$handler = new CartHookHandler( new CartSessionStore() );
+			CartHookHandler::reset_request_guard();
+			$handler->on_cart_updated();
+
+			PipelineFixture::rewind_tracker_row( 30 * MINUTE_IN_SECONDS );
+			do_action( 'smly_plus_abandoned_cart' );
+
+			$address = $this->automation_address( PipelineFixture::flush( CartFlusher::FLUSH_HOOK, PipelineFixture::subscribed_contact_read() ), '6262' );
+		} finally {
+			\WC_Tax::_delete_tax_rate( $rate_id );
+			delete_option( 'woocommerce_calc_taxes' );
+			delete_option( 'woocommerce_prices_include_tax' );
+			delete_option( 'woocommerce_tax_display_shop' );
+		}
+
+		$currency = get_woocommerce_currency();
+		self::assertSame( '12.00 ' . $currency, $address['product_price_1'], 'One unit of the sale price, 20% tax included.' );
+		self::assertSame( '14.40 ' . $currency, $address['product_base_price_1'], 'One unit of the regular price, tax included.' );
+		self::assertSame( '2', $address['product_quantity_1'] );
 	}
 
 	// --- helpers -------------------------------------------------------------

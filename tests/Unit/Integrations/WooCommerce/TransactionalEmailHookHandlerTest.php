@@ -55,6 +55,7 @@ final class TransactionalEmailHookHandlerTest extends TestCase {
 		// The real builder's WC formatting helpers (tests that use it).
 		Functions\when( 'wc_get_price_decimals' )->justReturn( 2 );
 		Functions\when( 'get_bloginfo' )->justReturn( 'Shop' );
+		Functions\when( 'get_woocommerce_currency' )->justReturn( 'EUR' );
 		Functions\when( 'home_url' )->justReturn( 'https://shop.example.test' );
 		Functions\when( 'untrailingslashit' )->alias( static fn ( string $value ): string => rtrim( $value, '/\\' ) );
 		Functions\when( 'wp_strip_all_tags' )->alias( static fn ( string $value ): string => trim( strip_tags( $value ) ) );
