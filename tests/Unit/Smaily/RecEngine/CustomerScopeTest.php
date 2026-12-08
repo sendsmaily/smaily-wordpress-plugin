@@ -156,7 +156,7 @@ final class CustomerScopeTest extends TestCase {
 		self::assertStringContainsString( 'o.customer_id > 0', $sql );
 		self::assertSame( 'shop_order', $args[0] );
 		self::assertSame( '2021-10-29 12:00:00', end( $args ) );
-		self::assertCount( count( OrderPayloadBuilder::non_sale_wc_statuses() ) + 2, $args );
+		self::assertCount( count( OrderPayloadBuilder::non_sale_wc_statuses() ) + 3, $args );
 		self::assertContains( 'wc-pending', $args );
 		self::assertContains( 'trash', $args, 'WP core statuses keep their unprefixed form.' );
 	}
@@ -170,6 +170,18 @@ final class CustomerScopeTest extends TestCase {
 		self::assertStringContainsString( 'o.post_status NOT IN', $sql );
 		self::assertStringContainsString( 'o.post_date_gmt >= %s', $sql );
 		self::assertSame( 'shop_order', $args[0] );
+	}
+
+	public function test_a_cancelled_order_counts_only_with_a_payment_date_on_both_storages(): void {
+		// CON-329: a cancelled order that was never paid is no sale — the
+		// payment date as WooCommerce stores it on each storage.
+		list( $hpos_sql, $hpos_args )     = CustomerScope::buyers_sql( true, 'wp_', '2021-10-29 12:00:00' );
+		list( $legacy_sql, $legacy_args ) = CustomerScope::buyers_sql( false, 'wp_', '2021-10-29 12:00:00' );
+
+		self::assertStringContainsString( 'NOT ( o.status = %s AND NOT EXISTS ( SELECT 1 FROM wp_wc_order_operational_data p WHERE p.order_id = o.id AND p.date_paid_gmt IS NOT NULL ) )', $hpos_sql );
+		self::assertStringContainsString( "NOT ( o.post_status = %s AND NOT EXISTS ( SELECT 1 FROM wp_postmeta p WHERE p.post_id = o.ID AND p.meta_key IN ( '_date_paid', '_paid_date' ) AND p.meta_value <> '' ) )", $legacy_sql );
+		self::assertContains( 'wc-cancelled', $hpos_args );
+		self::assertContains( 'wc-cancelled', $legacy_args );
 	}
 
 	public function test_the_per_user_lookup_narrows_to_that_customer_on_both_storages(): void {

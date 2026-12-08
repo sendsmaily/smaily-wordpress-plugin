@@ -13323,8 +13323,13 @@ reached without processing has no payment date and still goes through as a
 sale (F3-42); `refunded` is untouched. A cash-on-delivery order reaches
 processing, so WooCommerce stamps a payment date and a later cancel is sent.
 An order already sent stays in the engine (no delete). The registered buyer
-of such an order is not queued by the live hook (no order row); the customer
-scope's buyer query (`CustomerScope`, CON-246) still reads cancelled orders.
+of such an order is not queued by the live hook (no order row).
+**The customer scope follows (same PR):** `CustomerScope::buyers_sql()` — the
+live check and the customer import's page query — counts a cancelled order
+only with a payment date (HPOS `wc_order_operational_data.date_paid_gmt`,
+legacy `_date_paid` / 2.6's `_paid_date` postmeta, as `WC_Order` reads it); the
+orders import's own total (`OrderBackfillJob::count_orders()`) is another
+query and is left as it is.
 **Relationships:** F3-42 (the status denylist), CON-330 (the flusher's terminal
 skips), CON-248 (the import's count). Pinned by
 `tests/Unit/Smaily/RecEngine/OrderPayloadBuilderTest.php`,
