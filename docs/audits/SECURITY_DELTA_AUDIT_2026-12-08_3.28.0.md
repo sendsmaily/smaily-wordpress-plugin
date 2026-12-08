@@ -72,9 +72,9 @@ a store whose server does not see the shopper's address (L4). **RESULT: 3.28.0
 may proceed** — Erkki dispositioned L1–L4 and the code-quality report's M1 on
 2026-12-08 (see "Disposition": all fixed by #431 / #432, L2 capped as he
 decided), and Plugin Check on the rebuilt ZIP shows only the accepted set
-(see "Release gate"). Two integration tests fail on WordPress 7.2, the new
-baseline; both read WordPress internals that 7.2 changed (recorded
-there), and neither is yet checked in a browser on 7.2.
+(see "Release gate"). The integration suite is green on WordPress 7.2, the
+new baseline, after two tests stopped reading WordPress internals that 7.2
+changed (recorded there; the store's output was right).
 
 ## Findings
 
@@ -339,14 +339,18 @@ by file and code — `DirectQuery` + `NoCaching` at `BackfillJob.php:790`,
 it), `MarketingConsent.php:42`; `UnescapedDBParameter` at
 `CartSessionStore.php:310`, `:334`, `GdprHandler.php:732`.
 
-**Integration suite on WordPress 7.2** (HPOS, 905 tests): 2 failures, both
-passing on WordPress 7.1 in the same env, not fixed here —
-`InvitationBannersTest` (7.2's `wp_kses()` writes the logo's SVG attributes
-sorted and lower-cased, so the test's literal `<path fill="currentColor"
-d=…` no longer matches) and `StorefrontBeaconTest`'s attribution-writer test
-(`wp_scripts()->get_data( …, 'before' )[1]` reads `''` on 7.2). The first
-run on the freshly started env failed 223 tests that pass alone and in the
-second run; cause not found.
+**Integration suite on WordPress 7.2** (HPOS, 905 tests): first 2
+failures that passed on 7.1, both in the tests, not in what a store prints —
+`InvitationBannersTest` searched the banner's literal SVG markup, which
+7.2's `wp_kses()` writes with its attributes sorted and lower-cased; the
+landing test read `get_data( …, 'before' )[1]`, and 7.2's
+`WP_Scripts::add_inline_script()` no longer stores 7.1's leading `false`, so
+the blob sits at `[0]` and still prints before the `sc-landing.js` tag.
+`3199a68` makes both tests read what is printed (tests only); both classes
+pass on 7.1 and 7.2. Then **905 tests, 0 failures, 5 skipped** as the first
+run of a destroyed-and-recreated 7.2 env. An earlier first run on an env
+updated from 7.1 in place failed 223 tests that passed alone and on the
+rerun; the fresh env did not reproduce it.
 
 ## Conclusion
 
