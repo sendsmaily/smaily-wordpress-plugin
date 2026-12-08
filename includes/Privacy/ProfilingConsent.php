@@ -17,6 +17,7 @@ defined( 'ABSPATH' ) || exit;
 
 use Smaily\Connect\Settings\Credentials;
 use Smaily\Connect\Settings\RecEngineSettings;
+use Smaily\Connect\Smaily\ApiException as SmailyApiException;
 use Smaily\Connect\Smaily\Client as SmailyClient;
 use Smaily\Connect\Smaily\RecEngine\ApiException;
 use Smaily\Connect\Smaily\RecEngine\PrivacyRequests;
@@ -64,7 +65,7 @@ class ProfilingConsent {
 	 * forever (PRO-2435). A finite TTL makes it a regular non-autoloaded,
 	 * self-expiring row; a year outlives any Smaily outage it is there for.
 	 */
-	private const STALE_CACHE_TTL    = YEAR_IN_SECONDS;
+	private const STALE_CACHE_TTL = YEAR_IN_SECONDS;
 
 	/**
 	 * PRO-3434: how far in the future a contact's profiling timestamp may lie
@@ -73,6 +74,24 @@ class ProfilingConsent {
 	 * (NTP keeps that to seconds); anything later is not a real moment.
 	 */
 	private const CLOCK_SKEW_ALLOWANCE = 300;
+
+	/**
+	 * CON-63: how long a storefront read waits for Smaily, in seconds — a
+	 * logged-in shopper's cards request and the My Account dashboard, where
+	 * a shopper's request waits on it. One attempt; the client never retries.
+	 */
+	public const STOREFRONT_READ_TIMEOUT_SECONDS = 3;
+
+	/**
+	 * CON-63: after a storefront read Smaily did not answer (a timeout, a
+	 * network failure) or answered 5xx, no storefront request reads that
+	 * Smaily account for this long, in seconds; the shopper is then not
+	 * profiled. A finite TTL, so the transient is stored with autoload off.
+	 */
+	public const READ_PAUSE_TTL = 2 * MINUTE_IN_SECONDS;
+
+	/** The pause transient's prefix; the account key completes it. */
+	public const READ_PAUSE_PREFIX = 'smly_profiling_paused_';
 
 	private RecEngineSettings $settings;
 
@@ -149,6 +168,23 @@ class ProfilingConsent {
 	}
 
 	/**
+	 * The gate for a shopper's own storefront request — the cards request
+	 * and the browse relay (CON-63). As may_profile(), but its Smaily read waits at most
+	 * STOREFRONT_READ_TIMEOUT_SECONDS, and when that read fails, or the
+	 * account's reads are paused, the shopper is not profiled and nothing is
+	 * stored: no guess in the daily cache, no last-known state.
+	 */
+	public function may_profile_on_storefront( string $email ): bool {
+		$account = $this->account( $email );
+		$cached  = get_transient( self::cache_key( $email, $account ) );
+		if ( $cached !== false ) {
+			return $cached === '1';
+		}
+
+		return $this->refresh_on_storefront( $email, $account ) ?? false;
+	}
+
+	/**
 	 * Does the store already know this contact objected to profiling? Reads
 	 * only what is stored here — the daily cache, the durable opt-out, the
 	 * last fetched state — and never Smaily or the engine, so a shopper's
@@ -181,30 +217,7 @@ class ProfilingConsent {
 
 		if ( $client instanceof SmailyClient ) {
 			try {
-				$consent    = $client->get_contact_consent( $email );
-				$allowed    = self::is_allowed( $consent['is_unsubscribed'], $consent['smaily_rec_profiling'] )
-					&& ( $consent['found'] || ! $this->objected_elsewhere( $email, $account ) );
-				$carried_at = null;
-				if ( $allowed && $this->is_durably_opted_out( $email ) && ! $this->is_newer_opt_in( $email, $consent ) ) {
-					// PRO-3191: a durable store-side opt-out holds until an
-					// EXPLICIT opt-in ('1' here, or opt_in()). A contact with no
-					// preference (or no contact at all) is not one — it is an
-					// opt-out whose Smaily write never landed. PRO-3192: nor is
-					// a '1' older than the opt-out, or one with no timestamp.
-					$allowed   = false;
-					$profiling = $consent['smaily_rec_profiling'] ?? '';
-					if ( $consent['found'] && ( $profiling === '' || $profiling === '1' ) ) {
-						// Carry the opt-out to the contact that lacks it or holds
-						// the older answer. Never for a not-found contact: the
-						// upsert would create one.
-						$carried_at = $this->write( $email, $account, false, true );
-					}
-				}
-				$this->remember( $email, $account, $allowed, $carried_at );
-				if ( ! $allowed ) {
-					$this->engine_opt_out( $email );
-				}
-				return $allowed;
+				return $this->read_back( $client, $email, $account, false );
 			} catch ( \Throwable $e ) {
 				// Fall through to the shared error/unconfigured fallback below.
 			}
@@ -216,20 +229,112 @@ class ProfilingConsent {
 	}
 
 	/**
+	 * The storefront's read-back (CON-63): the short wait and the read
+	 * pause. Null when Smaily could not be read or its reads are paused —
+	 * then nothing is stored. A store with no Smaily client for the account
+	 * has nothing to wait on and answers as refresh() does.
+	 */
+	private function refresh_on_storefront( string $email, string $account ): ?bool {
+		$client = $this->client( $account );
+		if ( ! $client instanceof SmailyClient ) {
+			return $this->refresh_in( $email, $account );
+		}
+
+		try {
+			return $this->read_back( $client, $email, $account, true );
+		} catch ( \Throwable $e ) {
+			return null;
+		}
+	}
+
+	/**
+	 * Read the consent back from Smaily and remember the decision.
+	 *
+	 * @throws \Throwable When Smaily cannot be read.
+	 */
+	private function read_back( SmailyClient $client, string $email, string $account, bool $storefront ): bool {
+		$consent    = $this->read_consent( $client, $account, $email, $storefront );
+		$allowed    = self::is_allowed( $consent['is_unsubscribed'], $consent['smaily_rec_profiling'] )
+			&& ( $consent['found'] || ! $this->objected_elsewhere( $email, $account, $storefront ) );
+		$carried_at = null;
+		if ( $allowed && $this->is_durably_opted_out( $email ) && ! $this->is_newer_opt_in( $email, $consent ) ) {
+			// PRO-3191: a durable store-side opt-out holds until an
+			// EXPLICIT opt-in ('1' here, or opt_in()). A contact with no
+			// preference (or no contact at all) is not one — it is an
+			// opt-out whose Smaily write never landed. PRO-3192: nor is
+			// a '1' older than the opt-out, or one with no timestamp.
+			$allowed   = false;
+			$profiling = $consent['smaily_rec_profiling'] ?? '';
+			if ( $consent['found'] && ( $profiling === '' || $profiling === '1' ) ) {
+				// Carry the opt-out to the contact that lacks it or holds
+				// the older answer. Never for a not-found contact: the
+				// upsert would create one.
+				$carried_at = $this->write( $email, $account, false, true );
+			}
+		}
+		$this->remember( $email, $account, $allowed, $carried_at );
+		if ( ! $allowed ) {
+			$this->engine_opt_out( $email );
+		}
+		return $allowed;
+	}
+
+	/**
+	 * One account's read of the contact. A storefront read (CON-63) is not
+	 * made while the account's reads are paused, waits at most
+	 * STOREFRONT_READ_TIMEOUT_SECONDS, and pauses the account's reads when
+	 * Smaily does not answer it (pauses_storefront_reads()).
+	 *
+	 * @return array{found: bool, is_unsubscribed: ?string, smaily_rec_profiling: ?string, smaily_rec_profiling_ts: ?string}
+	 *
+	 * @throws \Throwable When the account cannot be read, or its reads are paused.
+	 */
+	private function read_consent( SmailyClient $client, string $account, string $email, bool $storefront ): array {
+		if ( ! $storefront ) {
+			return $client->get_contact_consent( $email );
+		}
+
+		$pause_key = self::READ_PAUSE_PREFIX . $account;
+		if ( get_transient( $pause_key ) !== false ) {
+			throw new \RuntimeException( 'Smaily reads are paused' );
+		}
+
+		try {
+			return $client->get_contact_consent( $email, self::STOREFRONT_READ_TIMEOUT_SECONDS );
+		} catch ( \Throwable $e ) {
+			if ( self::pauses_storefront_reads( $e ) ) {
+				\Smaily\Connect\Support\DebugLog::write( sprintf( '[smaily-connect profiling-consent] Smaily did not answer (%s) — no storefront reads of account %s for %d seconds', self::describe( $e ), $account, self::READ_PAUSE_TTL ) );
+				set_transient( $pause_key, 1, self::READ_PAUSE_TTL );
+			}
+			throw $e;
+		}
+	}
+
+	/**
+	 * Does this failed read pause the storefront's reads (CON-63)? Only when
+	 * Smaily gave no answer — a timeout, a network failure — or a 5xx. An
+	 * answer (a 4xx, 429 included) is about this request, not Smaily's health.
+	 */
+	public static function pauses_storefront_reads( \Throwable $e ): bool {
+		return $e instanceof SmailyApiException && ( 0 === $e->getCode() || $e->getCode() >= 500 );
+	}
+
+	/**
 	 * CON-480: a contact the own account does not hold can be kept in
 	 * another account — synced before CON-446, or its language changed.
 	 * Did it object to profiling (or unsubscribe) in any of them? A read
-	 * that fails throws, so the caller answers fallback_on_error().
+	 * that fails throws, so the caller answers fallback_on_error() — or, on
+	 * the storefront, nothing (CON-63).
 	 *
 	 * @throws \Throwable When another account cannot be read.
 	 */
-	private function objected_elsewhere( string $email, string $account ): bool {
+	private function objected_elsewhere( string $email, string $account, bool $storefront ): bool {
 		foreach ( ( $this->other_accounts )( $account ) as $other ) {
 			$client = ( $this->smaily_client_factory )( $other );
 			if ( ! $client instanceof SmailyClient ) {
 				throw new \RuntimeException( 'no Smaily client for another account' );
 			}
-			$consent = $client->get_contact_consent( $email );
+			$consent = $this->read_consent( $client, $other, $email, $storefront );
 			if ( $consent['found'] && ! self::is_allowed( $consent['is_unsubscribed'], $consent['smaily_rec_profiling'] ) ) {
 				return true;
 			}
@@ -277,12 +382,16 @@ class ProfilingConsent {
 	 * My Account section, PRO-2513). Null means nothing reliable is known:
 	 * exactly the case where `may_profile()` fails open, and where the daily
 	 * cache may hold that fail-open `true`, so the cache can't be trusted for
-	 * display. Calls `may_profile()` first so a cache miss still reads back
-	 * from Smaily as before; the gate's answer and its caches are unchanged.
+	 * display. A daily-cache miss reads back from Smaily the storefront's way
+	 * (CON-63: the short wait, the read pause), since the dashboard renders
+	 * while the shopper waits; a read that fails or is paused stores nothing
+	 * and leaves what was known before.
 	 */
 	public function known_preference( string $email ): ?bool {
 		$account = $this->account( $email );
-		$this->may_profile_in( $email, $account );
+		if ( get_transient( self::cache_key( $email, $account ) ) === false ) {
+			$this->refresh_on_storefront( $email, $account );
+		}
 		return $this->stored_preference( $email, $account );
 	}
 

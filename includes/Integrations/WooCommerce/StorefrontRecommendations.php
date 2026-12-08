@@ -381,7 +381,7 @@ class StorefrontRecommendations {
 				return null;
 			}
 			$email = strtolower( trim( (string) $user->user_email ) );
-			if ( '' === $email || ! $this->profiling->may_profile( $email ) ) {
+			if ( '' === $email || ! $this->profiling->may_profile_on_storefront( $email ) ) {
 				return null;
 			}
 			return array(

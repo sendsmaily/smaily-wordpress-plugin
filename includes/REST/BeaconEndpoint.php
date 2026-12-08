@@ -435,7 +435,10 @@ class BeaconEndpoint {
 	 * gate (unchanged). This ADDITIONALLY checks the (a).1 profiling gate for the
 	 * resolved email before attaching it — an opted-out contact's event is
 	 * forwarded UNCHANGED (stays anonymous), never dropped: we simply never add
-	 * the identity hint, mirroring the §6 "sender-side anonymous mode".
+	 * the identity hint, mirroring the §6 "sender-side anonymous mode". The
+	 * gate is the storefront read (CON-63): a Smaily read waits at most 3 s,
+	 * and one that fails or is paused attaches no identity — the event goes
+	 * on anonymous, as for an opted-out contact.
 	 *
 	 * Also returns the (a).1 decision so `filter_by_profiling()` doesn't need to
 	 * re-check the same email per event (PRO-1389 follow-up; still true after
@@ -455,7 +458,7 @@ class BeaconEndpoint {
 			);
 		}
 
-		$allowed = $this->profiling === null || $this->profiling->may_profile( $email );
+		$allowed = $this->profiling === null || $this->profiling->may_profile_on_storefront( $email );
 		if ( ! $allowed ) {
 			return array(
 				'events'           => $events,

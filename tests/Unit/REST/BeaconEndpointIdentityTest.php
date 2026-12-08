@@ -411,14 +411,14 @@ final class BeaconEndpointIdentityTest extends TestCase {
 				$this->opted_out = $opted_out;
 			}
 
-			public function may_profile( string $email ): bool {
+			public function may_profile_on_storefront( string $email ): bool {
 				return ! in_array( $email, $this->opted_out, true );
 			}
 		};
 	}
 
 	/**
-	 * Like profiling_stub(), but records every email may_profile() was called
+	 * Like profiling_stub(), but records every email may_profile_on_storefront() was called
 	 * with (in call order) — pins the PRO-1389 follow-up dedup property.
 	 *
 	 * @param array<int, string> $opted_out_emails
@@ -437,7 +437,7 @@ final class BeaconEndpointIdentityTest extends TestCase {
 				$this->opted_out = $opted_out;
 			}
 
-			public function may_profile( string $email ): bool {
+			public function may_profile_on_storefront( string $email ): bool {
 				$this->calls[] = $email;
 				return ! in_array( $email, $this->opted_out, true );
 			}

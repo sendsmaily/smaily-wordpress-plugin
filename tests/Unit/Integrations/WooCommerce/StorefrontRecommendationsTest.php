@@ -399,7 +399,7 @@ final class StorefrontRecommendationsTest extends TestCase {
 				$this->allowed = $allowed;
 			}
 
-			public function may_profile( string $email ): bool {
+			public function may_profile_on_storefront( string $email ): bool {
 				return $this->allowed;
 			}
 		};

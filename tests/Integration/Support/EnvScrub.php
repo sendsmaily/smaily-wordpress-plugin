@@ -50,8 +50,9 @@ final class EnvScrub {
 		// form welcomes' discount-code count (per posting address) are
 		// transients (`_transient_smly_form_welcome_*`, `_transient_smly_form_codes_*`),
 		// which the sweep above does not match; delete_transient() also drops
-		// their cached values.
-		foreach ( array( \Smaily\Connect\Integrations\WooCommerce\HookHandler::FORM_WELCOME_COOLDOWN_PREFIX, \Smaily\Connect\Integrations\WooCommerce\HookHandler::FORM_WELCOME_CODES_PREFIX ) as $prefix ) {
+		// their cached values. So is the storefront's Smaily read pause per
+		// account (CON-63, `_transient_smly_profiling_paused_*`).
+		foreach ( array( \Smaily\Connect\Integrations\WooCommerce\HookHandler::FORM_WELCOME_COOLDOWN_PREFIX, \Smaily\Connect\Integrations\WooCommerce\HookHandler::FORM_WELCOME_CODES_PREFIX, \Smaily\Connect\Privacy\ProfilingConsent::READ_PAUSE_PREFIX ) as $prefix ) {
 			$form_transients = $wpdb->get_col(
 				$wpdb->prepare(
 					"SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s",

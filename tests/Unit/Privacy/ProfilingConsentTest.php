@@ -14,6 +14,7 @@ use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
 use Smaily\Connect\Privacy\ProfilingConsent;
 use Smaily\Connect\Settings\RecEngineSettings;
+use Smaily\Connect\Smaily\ApiException as SmailyApiException;
 use Smaily\Connect\Smaily\Client as SmailyClient;
 use Smaily\Connect\Smaily\RecEngine\PrivacyRequests;
 use Smaily\Connect\Smaily\RecEngine\Support\IsoDate;
@@ -950,5 +951,229 @@ final class ProfilingConsentTest extends TestCase {
 		self::assertTrue( $this->resolver( $this->smaily_contact( '1', '2026-09-01T00:00:00Z', $writes ) )->may_profile( 'a@example.com' ) );
 		self::assertArrayNotHasKey( md5( 'a@example.com' ), (array) $options['smly_profiling_optouts'] );
 		self::assertSame( array(), $writes );
+	}
+
+	// --- CON-63: the storefront's short read and the read pause -----------
+
+	/**
+	 * Which failed read pauses the storefront's reads of that account: no
+	 * answer (a timeout, a network failure) or a 5xx. An answer Smaily gave —
+	 * a 4xx, 429 included — never does.
+	 *
+	 * @dataProvider pause_rule_cases
+	 */
+	public function test_the_pause_rule( \Throwable $failure, bool $pauses ): void {
+		self::assertSame( $pauses, ProfilingConsent::pauses_storefront_reads( $failure ) );
+	}
+
+	/**
+	 * @return array<string, array{0: \Throwable, 1: bool}>
+	 */
+	public static function pause_rule_cases(): array {
+		return array(
+			'no answer (timeout, network)' => array( new SmailyApiException( 'Smaily HTTP transport error: http_request_failed', 0 ), true ),
+			'500'                          => array( new SmailyApiException( 'HTTP 500', 500 ), true ),
+			'503'                          => array( new SmailyApiException( 'HTTP 503', 503 ), true ),
+			'401'                          => array( new SmailyApiException( 'HTTP 401', 401 ), false ),
+			'404'                          => array( new SmailyApiException( 'HTTP 404', 404 ), false ),
+			'429'                          => array( new SmailyApiException( 'HTTP 429', 429 ), false ),
+			'not a Smaily answer'          => array( new \RuntimeException( 'something else' ), false ),
+		);
+	}
+
+	/**
+	 * A transient store that keeps each write's lifetime too.
+	 *
+	 * @param array<string, string> $seed
+	 * @return array<string, array{value: string, ttl: int}> The live store (by reference).
+	 */
+	private function &timed_transients( array $seed = array() ): array {
+		$store = array();
+		foreach ( $seed as $key => $value ) {
+			$store[ $key ] = array(
+				'value' => $value,
+				'ttl'   => 0,
+			);
+		}
+		Functions\when( 'get_transient' )->alias(
+			static function ( string $key ) use ( &$store ) {
+				return isset( $store[ $key ] ) ? $store[ $key ]['value'] : false;
+			}
+		);
+		Functions\when( 'set_transient' )->alias(
+			static function ( string $key, $value, int $ttl = 0 ) use ( &$store ): bool {
+				$store[ $key ] = array(
+					'value' => (string) $value,
+					'ttl'   => $ttl,
+				);
+				return true;
+			}
+		);
+		return $store;
+	}
+
+	public function test_a_storefront_read_waits_the_short_timeout_and_is_remembered_as_before(): void {
+		Functions\when( 'get_option' )->justReturn( array() );
+		$store  = &$this->timed_transients();
+		$smaily = $this->createMock( SmailyClient::class );
+		$smaily->expects( self::once() )
+			->method( 'get_contact_consent' )
+			->with( 'a@example.com', ProfilingConsent::STOREFRONT_READ_TIMEOUT_SECONDS )
+			->willReturn( array( 'found' => true, 'is_unsubscribed' => '0', 'smaily_rec_profiling' => '1', 'smaily_rec_profiling_ts' => null ) );
+		$resolver = $this->resolver( $smaily );
+
+		self::assertTrue( $resolver->may_profile_on_storefront( 'a@example.com' ) );
+		self::assertSame( '1', $store[ 'smly_profiling_' . md5( 'a@example.com' ) ]['value'] ?? null, 'The answer is cached for the day, as a gate read caches it.' );
+		self::assertSame( '1', $store[ 'smly_profiling_stale_' . md5( 'a@example.com' ) ]['value'] ?? null );
+		self::assertTrue( $resolver->may_profile_on_storefront( 'a@example.com' ), 'The next request reads the daily cache.' );
+	}
+
+	public function test_a_storefront_read_of_an_objection_profiles_nobody(): void {
+		Functions\when( 'get_option' )->justReturn( array() );
+		Functions\when( 'update_option' )->justReturn( true );
+		$this->timed_transients();
+
+		self::assertFalse(
+			$this->resolver( $this->smaily_reading( array( 'found' => true, 'is_unsubscribed' => '0', 'smaily_rec_profiling' => '0' ) ) )
+				->may_profile_on_storefront( 'a@example.com' )
+		);
+	}
+
+	/**
+	 * @dataProvider unanswered_codes
+	 */
+	public function test_a_storefront_read_smaily_does_not_answer_pauses_the_accounts_reads_and_profiles_nobody( int $code ): void {
+		Functions\expect( 'update_option' )->never();
+		Functions\when( 'get_option' )->justReturn( array() );
+		// An earlier read said yes: a failure still profiles nobody.
+		$store  = &$this->timed_transients( array( 'smly_profiling_stale_' . md5( 'a@example.com' ) => '1' ) );
+		$smaily = $this->createMock( SmailyClient::class );
+		$smaily->expects( self::once() )->method( 'get_contact_consent' )->willThrowException( new SmailyApiException( 'failed', $code ) );
+
+		self::assertFalse( $this->resolver( $smaily )->may_profile_on_storefront( 'a@example.com' ) );
+
+		self::assertSame( ProfilingConsent::READ_PAUSE_TTL, $store[ ProfilingConsent::READ_PAUSE_PREFIX . 'default' ]['ttl'] ?? null, 'The account\'s storefront reads pause, with a finite lifetime.' );
+		self::assertArrayNotHasKey( 'smly_profiling_' . md5( 'a@example.com' ), $store, 'No guess goes into the daily cache.' );
+		self::assertSame( '1', $store[ 'smly_profiling_stale_' . md5( 'a@example.com' ) ]['value'], 'The last known answer is left as it was.' );
+	}
+
+	/**
+	 * @return array<string, array{0: int}>
+	 */
+	public static function unanswered_codes(): array {
+		return array(
+			'no answer' => array( 0 ),
+			'5xx'       => array( 503 ),
+		);
+	}
+
+	/**
+	 * @dataProvider refusing_codes
+	 */
+	public function test_a_storefront_read_smaily_refuses_profiles_nobody_without_a_pause( int $code ): void {
+		Functions\expect( 'update_option' )->never();
+		Functions\when( 'get_option' )->justReturn( array() );
+		$store  = &$this->timed_transients();
+		$smaily = $this->createMock( SmailyClient::class );
+		$smaily->method( 'get_contact_consent' )->willThrowException( new SmailyApiException( 'refused', $code ) );
+
+		self::assertFalse( $this->resolver( $smaily )->may_profile_on_storefront( 'a@example.com' ) );
+		self::assertSame( array(), $store, 'No pause, and nothing cached.' );
+	}
+
+	/**
+	 * @return array<string, array{0: int}>
+	 */
+	public static function refusing_codes(): array {
+		return array(
+			'401' => array( 401 ),
+			'429' => array( 429 ),
+		);
+	}
+
+	public function test_while_reads_are_paused_the_storefront_asks_smaily_nothing(): void {
+		Functions\expect( 'update_option' )->never();
+		Functions\when( 'get_option' )->justReturn( array() );
+		$pause  = ProfilingConsent::READ_PAUSE_PREFIX . 'default';
+		$store  = &$this->timed_transients( array( $pause => '1' ) );
+		$smaily = $this->createMock( SmailyClient::class );
+		$smaily->expects( self::never() )->method( 'get_contact_consent' );
+		$resolver = $this->resolver( $smaily );
+
+		self::assertFalse( $resolver->may_profile_on_storefront( 'a@example.com' ), 'Nobody is profiled.' );
+		self::assertNull( $resolver->known_preference( 'a@example.com' ), 'My Account shows the preference as not loaded.' );
+
+		$store[ 'smly_profiling_stale_' . md5( 'a@example.com' ) ] = array(
+			'value' => '0',
+			'ttl'   => 0,
+		);
+		self::assertFalse( $resolver->known_preference( 'a@example.com' ), 'A known answer is still shown.' );
+		self::assertSame( array( $pause, 'smly_profiling_stale_' . md5( 'a@example.com' ) ), array_keys( $store ), 'Nothing is written.' );
+	}
+
+	public function test_my_account_waits_the_short_timeout_and_pauses_like_the_cards(): void {
+		Functions\expect( 'update_option' )->never();
+		Functions\when( 'get_option' )->justReturn( array() );
+		$store  = &$this->timed_transients();
+		$smaily = $this->createMock( SmailyClient::class );
+		$smaily->expects( self::once() )
+			->method( 'get_contact_consent' )
+			->with( 'a@example.com', ProfilingConsent::STOREFRONT_READ_TIMEOUT_SECONDS )
+			->willThrowException( new SmailyApiException( 'failed', 0 ) );
+
+		self::assertNull( $this->resolver( $smaily )->known_preference( 'a@example.com' ) );
+		self::assertSame( array( ProfilingConsent::READ_PAUSE_PREFIX . 'default' ), array_keys( $store ), 'The pause, and no guess.' );
+	}
+
+	public function test_the_gate_outside_the_storefront_keeps_its_wait_and_ignores_the_pause(): void {
+		Functions\when( 'get_option' )->justReturn( array() );
+		$this->timed_transients( array( ProfilingConsent::READ_PAUSE_PREFIX . 'default' => '1' ) );
+		$args   = array();
+		$smaily = $this->createMock( SmailyClient::class );
+		$smaily->expects( self::once() )->method( 'get_contact_consent' )->willReturnCallback(
+			static function () use ( &$args ): array {
+				$args = func_get_args();
+				return array( 'found' => true, 'is_unsubscribed' => '0', 'smaily_rec_profiling' => '1', 'smaily_rec_profiling_ts' => null );
+			}
+		);
+
+		self::assertTrue( $this->resolver( $smaily )->may_profile( 'a@example.com' ) );
+		self::assertSame( array( 'a@example.com', SmailyClient::TIMEOUT_SECONDS ), $args, 'The client\'s own timeout.' );
+	}
+
+	public function test_the_pause_is_kept_per_account(): void {
+		Functions\when( 'get_option' )->justReturn( array() );
+		$store   = &$this->timed_transients();
+		$reads   = array();
+		$factory = function ( string $account_key ) use ( &$reads ): SmailyClient {
+			$client = $this->createMock( SmailyClient::class );
+			$client->method( 'get_contact_consent' )->willReturnCallback(
+				static function () use ( &$reads, $account_key ): array {
+					$reads[] = $account_key;
+					if ( 'default' === $account_key ) {
+						throw new SmailyApiException( 'failed', 0 );
+					}
+					return array( 'found' => false, 'is_unsubscribed' => null, 'smaily_rec_profiling' => null, 'smaily_rec_profiling_ts' => null );
+				}
+			);
+			return $client;
+		};
+		$resolver = new ProfilingConsent(
+			$this->createMock( RecEngineSettings::class ),
+			$factory,
+			$this->createMock( PrivacyRequests::class ),
+			static fn ( string $address ): string => 'account_et',
+			static fn ( string $account_key ): array => array( 'default' )
+		);
+
+		// The own account lacks the contact; the other account does not answer.
+		self::assertFalse( $resolver->may_profile_on_storefront( 'a@example.com' ) );
+		self::assertSame( array( 'account_et', 'default' ), $reads );
+		self::assertArrayHasKey( ProfilingConsent::READ_PAUSE_PREFIX . 'default', $store, 'The account that did not answer pauses.' );
+		self::assertArrayNotHasKey( ProfilingConsent::READ_PAUSE_PREFIX . 'account_et', $store, 'The account that answered does not.' );
+
+		// Next request: the own account is read, the paused one is not.
+		self::assertFalse( $resolver->may_profile_on_storefront( 'a@example.com' ) );
+		self::assertSame( array( 'account_et', 'default', 'account_et' ), $reads );
 	}
 }

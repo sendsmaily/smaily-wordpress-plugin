@@ -1639,6 +1639,17 @@ timeout/network failure/5xx on §15 sets `StorefrontRecommendations::PAUSE_KEY`
 for `PAUSE_TTL` (2 min): every shopper's cache miss answers empty with no call;
 an answer or a 4xx never pauses. An integration test that trips it must
 `delete_transient()` it (EnvScrub does not sweep transients).
+**The logged-in shopper's Smaily consent read pauses too (CON-63):** the
+cards' `identity()` and the relay's `attach_logged_in_identity()` ask
+`ProfilingConsent::may_profile_on_storefront()`, and My Account's
+`known_preference()` reads the same way: a daily-cache miss reads Smaily with
+`STOREFRONT_READ_TIMEOUT_SECONDS` (3 s), and a timeout, network failure or
+5xx sets `smly_profiling_paused_<account key>` for `READ_PAUSE_TTL` (2 min) —
+no storefront read of that account then, consent not given (no cards; the
+relay forwards the events anonymous, never drops them), nothing stored for
+the failure. Every other `may_profile()` caller (the login merge's background
+action) keeps the client's 30 s read; don't route one through the storefront
+read without deciding it. EnvScrub sweeps that prefix.
 
 **Who creates a `vs_` token — two places, one issuer (CON-251).** Only
 `LandingCapture::issue_visitor_token()` makes one (server `Set-Cookie`, the

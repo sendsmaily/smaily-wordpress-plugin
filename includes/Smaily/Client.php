@@ -49,6 +49,13 @@ class Client {
 	 */
 	public const RESULT_HOOK = 'smaily_connect_smaily_api_result';
 
+	/**
+	 * How long a request waits for Smaily, in seconds (the whole request, connect
+	 * included). A caller that must not wait that long names its own wait
+	 * (get_contact_consent()'s $timeout, CON-63).
+	 */
+	public const TIMEOUT_SECONDS = 30;
+
 	private string $subdomain;
 	private string $username;
 	private string $password;
@@ -173,13 +180,15 @@ class Client {
 	 * `{code:206, message:"Could not find requested email address"}` status on a
 	 * miss (HTTP 200 either way — probe-confirmed against the live API).
 	 *
+	 * @param int $timeout How long to wait for Smaily, in seconds.
+	 *
 	 * @return array{found: bool, is_unsubscribed: ?string, smaily_rec_profiling: ?string, smaily_rec_profiling_ts: ?string}
 	 *         Values come back as STRINGS ("0"/"1") — callers compare as strings.
 	 *         `smaily_rec_profiling_ts` is the moment the preference was written
 	 *         (as `write_profiling_consent()` sent it), or null when absent.
 	 */
-	public function get_contact_consent( string $email ): array {
-		$body = $this->request( 'GET', 'contact', array( 'email' => $email ) );
+	public function get_contact_consent( string $email, int $timeout = self::TIMEOUT_SECONDS ): array {
+		$body = $this->request( 'GET', 'contact', array( 'email' => $email ), false, $timeout );
 		$keys = array( 'is_unsubscribed', 'smaily_rec_profiling', 'smaily_rec_profiling_ts' );
 
 		// A status payload ({code, message}) = not-found / error, never a contact.
@@ -329,12 +338,13 @@ class Client {
 	 *                                                           (message/send.php) instead
 	 *                                                           of the default form encoding
 	 *                                                           every other endpoint uses.
+	 * @param int                                      $timeout  How long to wait, in seconds.
 	 *
 	 * @throws ApiException On HTTP transport errors and on non-2xx responses.
 	 *
 	 * @return mixed Decoded JSON body.
 	 */
-	private function request( string $method, string $endpoint, array $data, bool $json = false ) {
+	private function request( string $method, string $endpoint, array $data, bool $json = false, int $timeout = self::TIMEOUT_SECONDS ) {
 		$url = sprintf( 'https://%s.sendsmaily.net/api/%s.php', $this->subdomain, $endpoint );
 
 		// Record the request for the Event Log (F3-44) — method/endpoint/body
@@ -353,7 +363,7 @@ class Client {
 				'Authorization' => 'Basic ' . base64_encode( $this->username . ':' . $this->password ),
 			),
 			'user-agent' => $this->user_agent(),
-			'timeout'    => 30,
+			'timeout'    => $timeout,
 		);
 
 		if ( $method === 'GET' ) {
