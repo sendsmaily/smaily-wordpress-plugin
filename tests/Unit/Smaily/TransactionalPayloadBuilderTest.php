@@ -235,7 +235,7 @@ final class TransactionalPayloadBuilderTest extends TestCase {
 		self::assertSame( '5.00 EUR', $context['product_price_1'] );
 		self::assertSame( '5.00 EUR', $context['product_base_price_1'] );
 		self::assertSame( '', $context['product_name_2'], 'An unused slot is still sent empty.' );
-		self::assertArrayNotHasKey( 'over_10_products', $context, 'Still absent at 10 products or fewer.' );
+		self::assertSame( '', $context['over_10_products'], 'Sent empty at 10 products or fewer, like the other common parameters (CON-495).' );
 	}
 
 	public function test_by_default_no_address_phone_or_note_is_sent(): void {
@@ -535,7 +535,7 @@ final class TransactionalPayloadBuilderTest extends TestCase {
 				self::assertSame( '', $context[ $key . '_' . $i ] );
 			}
 		}
-		self::assertArrayNotHasKey( 'over_10_products', $context );
+		self::assertSame( '', $context['over_10_products'] );
 	}
 
 	public function test_product_line_uses_gross_paid_price_not_live_product_price(): void {

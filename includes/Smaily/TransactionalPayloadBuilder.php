@@ -176,8 +176,8 @@ class TransactionalPayloadBuilder {
 		$context += $this->product_fields( $order, $items, $currency );
 
 		// Built-in keys always win: an extra may use none of them, nor a
-		// personal-data or over_10_products key that is absent right now.
-		$reserved = $context + array_fill_keys( self::PERSONAL_DATA_KEYS, '' ) + array( 'over_10_products' => '' );
+		// personal-data key that is absent right now.
+		$reserved = $context + array_fill_keys( self::PERSONAL_DATA_KEYS, '' );
 		$accepted = array();
 
 		return $context + $this->clean_extras(
@@ -237,7 +237,7 @@ class TransactionalPayloadBuilder {
 	/**
 	 * The `product_<field>_1..10` matrix, mirroring CartPayloadBuilder's
 	 * legacy-parity shape: every slot prefilled '', filled per order line,
-	 * `over_10_products` flagged past slot 10.
+	 * `over_10_products` prefilled '' too and flagged past slot 10 (CON-495).
 	 *
 	 * A merchant's per-line extras join the matrix: every slot prefilled ''
 	 * for each extra key any line returned.
@@ -262,7 +262,7 @@ class TransactionalPayloadBuilder {
 			);
 		}
 
-		$fields = ProductMatrixBuilder::prefill( array_merge( self::PRODUCT_KEYS, array_keys( $extra_keys ) ) );
+		$fields = ProductMatrixBuilder::prefill( array_merge( self::PRODUCT_KEYS, array_keys( $extra_keys ) ) ) + array( 'over_10_products' => '' );
 		$slot   = 0;
 
 		return ProductMatrixBuilder::fill(
