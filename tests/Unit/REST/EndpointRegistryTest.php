@@ -80,10 +80,13 @@ final class EndpointRegistryTest extends TestCase {
 		// The Dashboard's state (CON-464).
 		self::assertContains( 'GET /dashboard', $paths );
 
+		// The transactional emails' extra order fields (CON-501).
+		self::assertContains( 'GET /transactional/order-fields', $paths );
+
 		// Pin the TOTAL so a route can't silently drop out of the list
 		// (PRO-1258: the /events triple was missing for months and nothing
 		// failed). A new endpoint bumps this number on purpose.
-		self::assertCount( 26, $paths );
+		self::assertCount( 27, $paths );
 		self::assertSame( $paths, array_unique( $paths ), 'Duplicate method+path pair in expected_routes()' );
 	}
 

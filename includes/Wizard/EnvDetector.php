@@ -33,6 +33,7 @@ use Smaily\Connect\Smaily\RecEngine\Backfill\OrderBackfillJob;
 use Smaily\Connect\Smaily\RecEngine\CustomerScope;
 use Smaily\Connect\Smaily\SubscriberPayloadBuilder;
 use Smaily\Connect\Smaily\TransactionalGate;
+use Smaily\Connect\Smaily\TransactionalOrderFields;
 use Smaily\Connect\Smaily\TransactionalPayloadBuilder;
 
 /**
@@ -619,6 +620,8 @@ class EnvDetector {
 			'paymentReminderDelayMinutes'   => TransactionalGate::payment_reminder_delay_minutes(),
 			// PRO-3190: addresses, phone and order note in both confirmations — off by default.
 			'transactionalPersonalData'     => (bool) get_option( TransactionalPayloadBuilder::OPTION_PERSONAL_DATA, false ),
+			// CON-501: the ids of the order fields ticked for the emails — none by default.
+			'transactionalOrderFields'      => TransactionalOrderFields::selected(),
 			// PRO-4091: each confirmation card's status line.
 			'transactionalStatus'           => $with_transactional_status ? $this->transactional_status() : array(),
 

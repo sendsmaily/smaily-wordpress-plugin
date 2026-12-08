@@ -221,6 +221,8 @@ final class EndpointRegistry {
 			// The Dashboard's state (CON-464): local queue counts and the
 			// health check's stored state — no engine or Smaily call.
 			new DashboardEndpoint( new RecEngineSettings() ),
+			// The order fields the transactional emails can carry (CON-501).
+			new TransactionalOrderFieldsEndpoint(),
 		);
 	}
 
@@ -359,6 +361,10 @@ final class EndpointRegistry {
 			array(
 				'method' => 'GET',
 				'path'   => '/dashboard',
+			),
+			array(
+				'method' => 'GET',
+				'path'   => '/transactional/order-fields',
 			),
 		);
 	}

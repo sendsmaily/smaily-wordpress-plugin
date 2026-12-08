@@ -217,8 +217,11 @@ final class TransactionalOrderFields {
 				'limit'       => self::SAMPLE_ORDERS,
 				'type'        => 'shop_order',
 				'created_via' => self::CREATED_VIA,
-				'orderby'     => 'date',
-				'order'       => 'DESC',
+				// The order id breaks a tie of two orders placed in one second.
+				'orderby'     => array(
+					'date' => 'DESC',
+					'ID'   => 'DESC',
+				),
 			)
 		);
 
