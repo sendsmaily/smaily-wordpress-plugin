@@ -2113,7 +2113,18 @@ PRO-3888 `snapshot` pings the engine before it saves** (`bin/probe-smly-rec-
 connection.php`, piped over STDIN into `wp eval-file -`): a key the engine
 refuses (401/403) is never saved over the durable snapshot — the guard prints
 "tenant '…': connection refused (http=…) — mint a fresh SANDBOX setup token" — while an
-unreachable engine still saves, with a note that the key is unverified. Walk scripts
+unreachable engine still saves, with a note that the key is unverified.
+**A mock or fixture connection is never saved or restored (8 Dec 2026):**
+`smly_classify_snapshot()` is the one rule — FIXTURE when the engine base
+URL fails `SetupExchange::is_allowed_engine_url()`'s rule (https, exactly
+`intelligence.smaily.com`, no port, no user info; mirrored in the host
+php) or the tenant name is a quoted literal in `tests/Integration` (the
+mock's `'Mock Tenant'`; `MiuMjau` stays PRODUCTION). The scar: a filtered
+run left the mock's `http://127.0.0.1:<port>` "Mock Tenant" connection in a
+worktree's env, the next guarded runs saved it "unverified" (the ping could
+not reach it) and both `smly_rec_snapshot.json` and its `.prev.json` ended
+up holding it; `--restore-only` now refuses such a file (exit 3, "mint a
+fresh SANDBOX setup token"). Walk scripts
 opt in via `require('./lib-smly-snapshot.cjs').guardSmlyRec()` at the top —
 snapshot now + restore on process exit, crash included. **The wired example
 is `bin/walk-3.1.cjs` — the only existing walk that writes/deletes the

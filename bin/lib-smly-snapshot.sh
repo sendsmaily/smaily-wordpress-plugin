@@ -129,6 +129,15 @@ smly_find_cli_container() {
 # Classify a snapshot JSON file by its NON-SECRET fields. Prints one line:
 #   GOOD|FIXTURE|PRODUCTION|DISCONNECTED|EMPTY tenant=<name> base=<url>
 # Reads only tenant/base/connected — never touches the api_key value.
+# FIXTURE is the one rule that keeps a test connection out of the durable
+# snapshot and out of every restore (both read this function): the engine
+# base URL fails SetupExchange::is_allowed_engine_url()'s rule — https,
+# exactly intelligence.smaily.com, no port, no user info; mirrored here, the
+# host php has no WordPress — or the tenant name is a quoted literal in
+# tests/Integration (the mock's 'Mock Tenant'; 'MiuMjau' stays PRODUCTION).
+# 8 Dec 2026: the mock's http://127.0.0.1:<port> connection, left in a
+# worktree's env, was saved as GOOD ("unverified") and pushed the real
+# connection out of both snapshot files.
 smly_classify_snapshot() {
   php -r '
     $rows = json_decode( (string) @file_get_contents( $argv[1] ), true );
@@ -144,10 +153,22 @@ smly_classify_snapshot() {
     $conn   = $o["smly_rec_connected"] ?? "";
     $tail   = " tenant=" . $tenant . " base=" . $base;
     if ( $conn === "" || $conn === "0" )                { echo "DISCONNECTED" . $tail; exit; }
-    if ( strpos( $base, ".test" ) !== false )           { echo "FIXTURE" . $tail; exit; }
+    $p = preg_match( "/[\\x00-\\x20\\x7f\\\\]/", $base ) === 1 ? false : parse_url( $base );
+    $engine_url = is_array( $p ) && strtolower( (string) ( $p["scheme"] ?? "" ) ) === "https"
+      && strtolower( (string) ( $p["host"] ?? "" ) ) === "intelligence.smaily.com"
+      && ! isset( $p["port"] ) && ! isset( $p["user"] ) && ! isset( $p["pass"] );
+    $suite_tenant = false;
+    if ( $tenant !== "" ) {
+      $files = new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $argv[2], FilesystemIterator::SKIP_DOTS ) );
+      foreach ( $files as $f ) {
+        if ( strpos( (string) @file_get_contents( $f->getPathname() ), "\x27" . $tenant . "\x27" ) !== false ) { $suite_tenant = true; break; }
+      }
+    }
+    if ( ! $engine_url )                                { echo "FIXTURE" . $tail; exit; }
     if ( $tenant === "MiuMjau" )                        { echo "PRODUCTION" . $tail; exit; }
+    if ( $suite_tenant )                                { echo "FIXTURE" . $tail; exit; }
     echo "GOOD" . $tail;
-  ' "$1"
+  ' "$1" "$SMLY_LIB_DIR/../tests/Integration"
 }
 
 # Classify a Smaily settings snapshot by its credential rows. Prints one line:
@@ -456,7 +477,7 @@ smly_restore_rec_from_durable_snapshot() {
     GOOD*) ;;
     *)
       echo "ERROR: snapshot at $SMLY_SNAPSHOT_FILE is not usable — ${state} — refusing to restore it." >&2
-      echo "Reconnect the dev site to the 'Smaily Connect test' sandbox with a fresh setup token instead." >&2
+      echo "Reconnect the dev site to the 'Smaily Connect test' sandbox instead — mint a fresh SANDBOX setup token (CLAUDE.md live-walk note)." >&2
       return 3
       ;;
   esac
