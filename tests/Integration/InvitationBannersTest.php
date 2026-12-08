@@ -29,7 +29,10 @@ use WP_REST_Response;
 
 final class InvitationBannersTest extends TestCase {
 
-	private const TEXT = 'Smaily Connect: connect your store to Smaily to sync contacts and set up automated emails.';
+	/** The banner's sentence; the one-line notice opens with "Smaily Connect:" (CON-324). */
+	private const TEXT = 'Connect your store to Smaily to sync contacts and set up automated emails.';
+
+	private const NOTICE_TEXT = 'Smaily Connect: connect your store to Smaily to sync contacts and set up automated emails.';
 
 	/** @var array<int, int> */
 	private array $created_users = array();
@@ -122,7 +125,7 @@ final class InvitationBannersTest extends TestCase {
 		$html = $this->render_on( 'edit-post' );
 
 		self::assertStringContainsString( 'notice-info', $html );
-		self::assertStringContainsString( self::TEXT, $html );
+		self::assertStringContainsString( self::NOTICE_TEXT, $html );
 		self::assertStringNotContainsString( 'smaily-connect-banner', $html );
 	}
 
@@ -130,13 +133,14 @@ final class InvitationBannersTest extends TestCase {
 		$html = $this->render_on( 'toplevel_page_smaily-connect-wizard' );
 
 		self::assertStringNotContainsString( self::TEXT, $html );
+		self::assertStringNotContainsString( self::NOTICE_TEXT, $html );
 	}
 
 	public function test_closing_it_hides_banner_and_notice_for_ninety_days(): void {
 		$this->manager()->dismiss( NotificationManager::INVITE_KEY );
 
 		self::assertStringNotContainsString( self::TEXT, $this->render_on( 'dashboard' ) );
-		self::assertStringNotContainsString( self::TEXT, $this->render_on( 'edit-post' ) );
+		self::assertStringNotContainsString( self::NOTICE_TEXT, $this->render_on( 'edit-post' ) );
 
 		update_option(
 			NotificationManager::OPTION_DISMISSED,
@@ -151,7 +155,7 @@ final class InvitationBannersTest extends TestCase {
 		$this->store_account();
 
 		self::assertStringNotContainsString( self::TEXT, $this->render_on( 'dashboard' ) );
-		self::assertStringNotContainsString( self::TEXT, $this->render_on( 'edit-post' ) );
+		self::assertStringNotContainsString( self::NOTICE_TEXT, $this->render_on( 'edit-post' ) );
 	}
 
 	public function test_a_user_who_cannot_manage_the_plugin_sees_nothing(): void {

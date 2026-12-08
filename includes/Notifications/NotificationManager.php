@@ -522,7 +522,7 @@ final class NotificationManager {
 					<span class="smaily-connect-banner__logo" aria-hidden="true"><?php echo wp_kses( self::smaily_logo_svg(), self::SVG_ALLOWED ); ?></span>
 					<h2 class="smaily-connect-banner__title">Smaily</h2>
 				</div>
-				<p class="smaily-connect-banner__body"><?php echo esc_html__( 'Smaily Connect: connect your store to Smaily to sync contacts and set up automated emails.', 'smaily-connect' ); ?></p>
+				<p class="smaily-connect-banner__body"><?php echo esc_html__( 'Connect your store to Smaily to sync contacts and set up automated emails.', 'smaily-connect' ); ?></p>
 				<p class="smaily-connect-banner__actions">
 					<a class="smaily-connect-banner__cta" href="<?php echo esc_url( admin_url( 'admin.php?page=smaily-connect-settings#connection' ) ); ?>"><?php echo esc_html__( 'Connect your Smaily account', 'smaily-connect' ); ?></a>
 					<a class="smaily-connect-banner__link" href="<?php echo esc_url( Constants::SIGNUP_URL ); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html__( 'Create a Smaily account', 'smaily-connect' ); ?></a>

@@ -23,10 +23,7 @@ export function SmailyInvitationBanner({
       logo="smaily"
       label="Smaily"
       title="Smaily"
-      body={__(
-        'Smaily Connect: connect your store to Smaily to sync contacts and set up automated emails.',
-        'smaily-connect',
-      )}
+      body={__('Connect your store to Smaily to sync contacts and set up automated emails.', 'smaily-connect')}
       actions={
         <>
           {connectHref !== undefined ? (
