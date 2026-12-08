@@ -137,10 +137,11 @@ final class ContactSyncToggleTest extends TestCase {
 		);
 	}
 
-	public function test_the_welcome_automation_follows_the_contact_sync_switch(): void {
-		// PRO-4093 (partly superseding PRO-1742): the welcome follows the
-		// shopper's opt-in only where contact sync sends the contact — with the
-		// switch off it sends no one.
+	public function test_the_welcome_follows_the_shoppers_tick_whatever_the_contact_sync_switch(): void {
+		// CON-510 (superseding PRO-4093's contact sync gate): with the switch
+		// off the shopper's own tick still starts the welcome. The only
+		// contact write is the tick's own subscribe before it, as a newsletter
+		// form signup's (CON-478) — contact sync itself still sends nothing.
 		$this->save_toggle( false );
 		self::assertSame(
 			200,
@@ -158,11 +159,16 @@ final class ContactSyncToggleTest extends TestCase {
 
 		$queued = array();
 		foreach ( ( new EventQueue() )->pending( 50 ) as $row ) {
-			$queued[] = (string) $row['event_type'];
+			$queued[] = (string) $row['event_type'] . '|' . (string) $row['entity_id'];
 		}
 
-		self::assertNotContains( HookHandler::EVENT_AUTOMATION_WELCOME, $queued, 'Contact sync switched off: the shopper\'s opt-in starts no welcome either.' );
-		self::assertNotContains( HookHandler::EVENT_CONTACT_SYNC, $queued );
+		self::assertSame(
+			array(
+				HookHandler::EVENT_CONTACT_SYNC . '|' . $user_id . ':consent',
+				HookHandler::EVENT_AUTOMATION_WELCOME . '|' . $user_id,
+			),
+			$queued
+		);
 	}
 
 	// --- helpers -------------------------------------------------------------

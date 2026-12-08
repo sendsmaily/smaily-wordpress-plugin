@@ -1511,7 +1511,7 @@ final class HookHandlerTest extends TestCase {
 		);
 	}
 
-	public function test_checkout_only_mode_welcomes_a_checkout_tick_and_nothing_else(): void {
+	public function test_checkout_only_mode_welcomes_every_tick_and_subscribes_an_account_tick_itself(): void {
 		$this->welcome_store( ContactSyncMode::MODE_CHECKOUT_OPTIN );
 		$handler = new HookHandler( $this->queue );
 		$this->wire_user_meta( $handler );
@@ -1522,10 +1522,12 @@ final class HookHandlerTest extends TestCase {
 		);
 		Functions\when( 'wc_get_order' )->justReturn( $this->fake_order( 111, 'guest@example.test', 0, 1 ) );
 
-		// Accounts are not contacts in this mode: My Account opt-ins don't count.
+		// Accounts are not contacts in this mode, so a My Account opt-in
+		// writes the contact itself before its welcome (CON-510).
 		$this->drive_registration( $handler, 44 );
 		$this->drive_my_account( 47, '1' );
-		self::assertSame( array(), $this->welcomes() );
+		$this->assert_welcome_follows_the_subscribe( '44:consent' );
+		self::assertSame( 0, $this->find_enqueued( '47:consent' )['payload']['is_unsubscribed'] );
 
 		// A guest's classic-checkout tick …
 		$handler->on_checkout_order_processed( 111, $this->posted( 'guest@example.test', 1 ), $this->fake_order( 111, 'guest@example.test', 0, 1 ) );
@@ -1534,16 +1536,22 @@ final class HookHandlerTest extends TestCase {
 
 		$this->assert_welcomed(
 			array(
+				'44'        => 'registrant@example.test',
+				'47'        => 'shopper@example.test',
 				'order:111' => 'guest@example.test',
 				'43'        => 'new.shopper@example.test',
 			)
 		);
+		self::assertNull( $this->find_enqueued( '43:consent' ), 'The order path sends a checkout tick in this mode; the welcome writes nothing more.' );
 	}
 
 	/**
 	 * @dataProvider provide_every_mode
 	 */
-	public function test_contact_sync_switched_off_sends_no_welcome( string $mode ): void {
+	public function test_contact_sync_switched_off_still_welcomes_every_storefront_tick( string $mode ): void {
+		// CON-510: the welcome follows the shopper's own tick. Contact sync
+		// sends nothing, so each tick writes its contact first: subscribed,
+		// with its language, to the language's account.
 		$this->welcome_store(
 			$mode,
 			array(
@@ -1551,7 +1559,53 @@ final class HookHandlerTest extends TestCase {
 				ContactSyncMode::OPTION_INCLUDE_GUESTS => '1',
 			)
 		);
-		$this->assert_no_storefront_optin_welcomes();
+		$this->drive_every_storefront_optin();
+
+		$this->assert_welcomed(
+			array(
+				'43'        => 'new.shopper@example.test',
+				'44'        => 'registrant@example.test',
+				'46'        => 'block.shopper@example.test',
+				'47'        => 'shopper@example.test',
+				'order:113' => 'guest@example.test',
+				'order:114' => 'block.guest@example.test',
+			)
+		);
+		$rows = array_map( static fn ( array $row ): string => $row['type'] . '|' . $row['entity_id'], $this->enqueued );
+		foreach ( array( '43', '44', '46', '47', 'order:113', 'order:114' ) as $entity_id ) {
+			$subscribe = ctype_digit( $entity_id ) ? $entity_id . ':consent' : $entity_id;
+			self::assertSame(
+				array_search( HookHandler::EVENT_AUTOMATION_WELCOME . '|' . $entity_id, $rows, true ) - 1,
+				array_search( HookHandler::EVENT_CONTACT_SYNC . '|' . $subscribe, $rows, true ),
+				'The contact write comes right before its welcome.'
+			);
+			$row = $this->find_enqueued( $subscribe );
+			self::assertSame( HookHandler::EVENT_CONTACT_SYNC, $row['type'] );
+			self::assertSame( 0, $row['payload']['is_unsubscribed'], "The tick subscribes ({$entity_id})." );
+			self::assertSame( 'et', $row['payload']['language'], 'The language reaches the contact before the welcome starts.' );
+			self::assertSame( array(), $row['payload']['fields'] );
+		}
+		foreach ( $this->welcomes() as $welcome ) {
+			self::assertTrue( $welcome['payload']['force_opt_in'], 'A tick is new consent, as a form signup is.' );
+		}
+		self::assertCount( 12, $this->enqueued, 'One subscribe and one welcome per tick, nothing else.' );
+	}
+
+	public function test_an_unticked_checkout_or_a_plain_account_with_contact_sync_off_starts_nothing(): void {
+		$this->welcome_store( ContactSyncMode::MODE_CONSENT, array( ContactSyncMode::OPTION_SYNC_ENABLED => '' ) );
+		$handler = new HookHandler( $this->queue );
+		$this->wire_user_meta( $handler );
+		$this->known_users( $this->fake_user( 43, 'new.shopper@example.test', '', '' ) );
+		Functions\when( 'wc_get_order' )->justReturn( $this->fake_order( 113, 'guest@example.test', 0, 1 ) );
+
+		$handler->on_user_register( 43 );
+		$handler->on_woocommerce_created_customer( 43 );
+		$handler->on_checkout_order_processed( 113, $this->posted( 'guest@example.test', '' ), $this->fake_order( 113, 'guest@example.test', 0, 1 ) );
+		$order = $this->fake_order( 114, 'block.guest@example.test', 0, 1 );
+		$handler->on_checkout_block_optin( $order, $this->block_request( false ) );
+		$handler->on_block_checkout_order_processed( $order );
+
+		self::assertSame( array(), $this->enqueued );
 	}
 
 	/**
@@ -1622,6 +1676,13 @@ final class HookHandlerTest extends TestCase {
 
 	/** Every storefront opt-in path, in every mode — none may start the welcome. */
 	private function assert_no_storefront_optin_welcomes(): void {
+		$this->drive_every_storefront_optin();
+
+		self::assertSame( array(), $this->welcomes() );
+	}
+
+	/** Each storefront tick once: classic and block checkout (account and guest), registration, My Account. */
+	private function drive_every_storefront_optin(): void {
 		$handler = new HookHandler( $this->queue );
 		$this->wire_user_meta( $handler );
 		$this->known_users(
@@ -1636,10 +1697,9 @@ final class HookHandlerTest extends TestCase {
 		$this->drive_registration( $handler, 44 );
 		$this->drive_block_checkout( $handler, 46, 103, 'block.shopper@example.test', true );
 		$this->drive_my_account( 47, '1' );
+		Functions\when( 'wc_get_order' )->justReturn( $this->fake_order( 113, 'guest@example.test', 0, 1 ) );
 		$handler->on_checkout_order_processed( 113, $this->posted( 'guest@example.test', 1 ), $this->fake_order( 113, 'guest@example.test', 0, 1 ) );
 		$this->drive_block_checkout( $handler, 0, 114, 'block.guest@example.test', false );
-
-		self::assertSame( array(), $this->welcomes() );
 	}
 
 	/**

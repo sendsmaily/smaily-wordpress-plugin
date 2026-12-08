@@ -708,22 +708,28 @@ which nothing has ever written — both default ON, so it only bit the merchant
 who switched contact sync OFF and kept syncing anyway. First-order and
 abandoned-cart automations are deliberately NOT gated by it — they have their
 own toggles and consent basis, and the merchant docs promise exactly that.
-**The welcome IS gated by it since PRO-4093** (Erkki, 2026-10-16): it starts on
-the shopper's own marketing opt-in in the store and only where contact sync
-sends that contact. In consent mode the opt-in is a change of
-`user_newsletter` to 1 made inside `HookHandler::run_as_storefront_optin()`
-(the checkout / registration / My Account writers set it) — a staff edit, an
-import or the reconciler write the meta WITHOUT the flag and start no welcome;
-keep any new storefront writer inside it, and never add a welcome on a bare
-meta change. Where the store keeps no record (legitimate interest,
-checkout-only, guests) every ticked checkout the contact sync sends starts it.
-**The newsletter forms are the one exception to the contact-sync gate
-(CON-478):** the block, the shortcode, the classic widget and the Elementor
-widget post to the public `POST /signup` route (`REST\SignupEndpoint`), which
-queues a subscribe (`is_unsubscribed` 0) and the welcome whatever the sync
-switch and mode say — `HookHandler::enqueue_form_signup()`, welcome source
-`newsletter_form`, and that welcome row is the only one sent with
-`force_opt_in` true (new consent). The form's language, return pages and
+**The welcome is NOT gated by it either since CON-510** (Erkki, 2026-12-09;
+it was from PRO-4093 to 3.28.0): it starts on the shopper's own marketing
+opt-in in the store, whatever the switch and the mode say. In consent mode
+the opt-in is a change of `user_newsletter` to 1 made inside
+`HookHandler::run_as_storefront_optin()` (the checkout / registration / My
+Account writers set it) — a staff edit, an import or the reconciler write the
+meta WITHOUT the flag and start no welcome; keep any new storefront writer
+inside it, and never add a welcome on a bare meta change. Where the store
+keeps no record (legitimate interest, checkout-only, guests) every ticked
+checkout starts it. Every tick's welcome goes through
+`HookHandler::enqueue_tick_welcome()`: `force_opt_in` true (a tick is new
+consent), and where contact sync does not send the contact with the tick
+(switch off, or a mode that leaves it out — `ContactAudience`, never a copy)
+it first queues the contact itself, `is_unsubscribed` 0 + language, routed by
+`ContactAccount` (entity `<user>:consent` or `order:<id>`), so the workflow
+can branch on the language. A new storefront tick path goes through it too.
+**The newsletter forms do the same (CON-478):** the block, the shortcode, the
+classic widget and the Elementor widget post to the public `POST /signup`
+route (`REST\SignupEndpoint`), which queues a subscribe (`is_unsubscribed` 0)
+and the welcome whatever the sync switch and mode say —
+`HookHandler::enqueue_form_signup()`, welcome source `newsletter_form`,
+`force_opt_in` true. The form's language, return pages and
 hidden fields ride signed (`Smaily\SignupForm`, HMAC under the site salt, no
 expiry — cache-safe): never take a contact field, language or redirect target
 from the request outside that signed value. A new signup form renders

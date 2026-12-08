@@ -1749,8 +1749,8 @@ msgid "Welcome email"
 msgstr "Tervituskiri"
 
 #: admin/src/components/steps/Step3WooCommerce.tsx:60
-msgid "Sent when a shopper subscribes to marketing emails in your store: through a newsletter form, whatever the contact sync setting, or with the checkout box or in My Account when contact sync sends them to Smaily. Creating an account alone does not send it, nor does an opt-in added in WordPress admin or by an import. A shopper who subscribes again gets it again."
-msgstr "Saadetakse, kui ostleja liitub su poes turunduskirjadega: uudiskirjavormi kaudu, olenemata kontaktide sünkroonimise seadest, või kassa märkeruuduga või „Minu konto“ all, kui kontaktide sünkroonimine saadab ta Smailysse. Ainult konto loomine seda ei saada, samuti mitte WordPressi haldusliideses või importimisel lisatud nõusolek. Uuesti liitunud ostleja saab selle uuesti."
+msgid "Sent when a shopper subscribes to marketing emails in your store through a newsletter form, with the checkout box or in My Account, whatever the contact sync setting. Creating an account alone does not send it, nor does an opt-in added in WordPress admin or by an import. A shopper who subscribes again gets it again."
+msgstr "Saadetakse, kui ostleja liitub su poes turunduskirjadega uudiskirjavormi kaudu, kassa märkeruuduga või „Minu konto“ all, olenemata kontaktide sünkroonimise seadest. Ainult konto loomine seda ei saada, samuti mitte WordPressi haldusliideses või importimisel lisatud nõusolek. Uuesti liitunud ostleja saab selle uuesti."
 
 #: admin/src/components/dashboard/Dashboard.tsx:320
 #: admin/src/components/steps/Step3WooCommerce.tsx:73
