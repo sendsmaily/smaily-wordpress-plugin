@@ -93,6 +93,45 @@ final class OrderPayloadBuilderTest extends TestCase {
 		);
 	}
 
+	public function test_a_cancelled_order_that_was_never_paid_is_not_sent(): void {
+		// CON-329: WooCommerce cancels an unpaid order (an unfinished online
+		// payment, a bank transfer that never came) — the engine counts it
+		// nowhere, so it is not sent at all.
+		$order = $this->mock_order( array( 'status' => 'cancelled' ) );
+
+		self::assertSame( '', $this->builder_with_payment( false )->engine_status( $order ) );
+	}
+
+	public function test_a_paid_order_that_was_cancelled_is_sent_as_cancelled(): void {
+		$order = $this->mock_order( array( 'status' => 'cancelled' ) );
+
+		self::assertSame( 'cancelled', $this->builder_with_payment( true )->engine_status( $order ) );
+	}
+
+	/**
+	 * @dataProvider other_statuses_without_payment
+	 */
+	public function test_the_payment_date_decides_only_for_a_cancelled_order( string $wc_status, string $expected ): void {
+		// A custom status reached without processing has no payment date in
+		// WooCommerce, and must still go through as a sale (F3-42).
+		$order = $this->mock_order( array( 'status' => $wc_status ) );
+
+		self::assertSame( $expected, $this->builder_with_payment( false )->engine_status( $order ) );
+	}
+
+	/**
+	 * @return array<int, array{0:string,1:string}>
+	 */
+	public function other_statuses_without_payment(): array {
+		return array(
+			array( 'completed', 'completed' ),
+			array( 'processing', 'processing' ),
+			array( 'refunded', 'refunded' ),
+			array( 'label-printed', 'processing' ),
+			array( 'pending', '' ),
+		);
+	}
+
 	public function test_currency_defaults_to_eur_when_empty(): void {
 		$order = $this->mock_order( array( 'currency' => '', 'status' => 'processing' ) );
 
@@ -651,6 +690,19 @@ final class OrderPayloadBuilderTest extends TestCase {
 	/**
 	 * @param array<string, mixed> $p
 	 */
+	/** A builder whose orders were paid or never paid (the WC payment-date read stubbed). */
+	private function builder_with_payment( bool $paid ): OrderPayloadBuilder {
+		return new class( $paid ) extends OrderPayloadBuilder {
+			private bool $paid;
+			public function __construct( bool $paid ) {
+				$this->paid = $paid;
+			}
+			protected function was_paid( \WC_Order $order ): bool {
+				return $this->paid;
+			}
+		};
+	}
+
 	private function mock_order( array $p ): \WC_Order {
 		$order = $this->createMock( \WC_Order::class );
 		$order->method( 'get_id' )->willReturn( (int) ( $p['id'] ?? 1 ) );
