@@ -73,76 +73,232 @@ final class TransactionalEmailsPipelineTest extends TestCase {
 		parent::tearDown();
 	}
 
-	public function test_order_confirmation_sends_once_with_the_mapped_workflow_and_product_matrix(): void {
+	// --- order confirmation once the order is paid (CON-500) -----------------
+
+	/**
+	 * @dataProvider store_checkout_hooks
+	 */
+	public function test_order_confirmation_waits_for_the_payment_and_carries_the_paid_order( string $created_via ): void {
 		$this->configure( array( 'order_confirmation' => '4242' ) );
 
 		$product  = $this->make_product( 'E2E Confirmation Product', 19.90 );
-		$order_id = $this->make_order( 'buyer@example.test', $product );
+		$order_id = $this->make_checkout_order( 'buyer@example.test', $product, $created_via );
 
 		$captured = array();
 		$fake     = $this->fake_transport( $captured );
 		add_filter( 'pre_http_request', $fake, 10, 3 );
 		try {
-			$this->fire_checkout_order_processed( $order_id );
+			$this->place_order( $order_id );
+
+			self::assertSame( array(), $captured, 'Pressing "Place order" sends no confirmation: the order is not paid yet.' );
+			self::assertSame( 0, $this->queue_count( TransactionalFlusher::EVENT_TYPE_ORDER_CONFIRMATION ) );
+
+			// The provider names the payment method when it takes the payment.
+			$order = wc_get_order( $order_id );
+			$order->set_payment_method( 'smaily-test-card' );
+			$order->set_payment_method_title( 'Test card' );
+			$order->save();
+			$order->payment_complete( 'txn-con-500' );
 		} finally {
 			remove_filter( 'pre_http_request', $fake, 10 );
 		}
 
-		self::assertCount( 1, $captured, 'Exactly one send-message POST.' );
+		self::assertCount( 1, $captured, 'Exactly one send-message POST, once the order is paid.' );
 		self::assertStringContainsString( '/api/message/send.php', $captured[0]['url'] );
 		self::assertSame( 4242, $captured[0]['body']['autoresponder_id'] );
 		self::assertSame( array( 'buyer@example.test' ), $captured[0]['body']['to'] );
 		self::assertSame( 'E2E Confirmation Product', $captured[0]['body']['context']['product_name_1'] );
 		self::assertSame( '1', $captured[0]['body']['context']['product_quantity_1'] );
+		self::assertSame( 'processing', $captured[0]['body']['context']['order_status_id'], 'The status the paid order holds.' );
+		self::assertSame( 'Test card', $captured[0]['body']['context']['payment_method'] );
+		self::assertSame( 'smaily-test-card', $captured[0]['body']['context']['payment_method_id'] );
+		self::assertSame( '19.90', $captured[0]['body']['context']['order_total_raw'] );
 
 		$order = wc_get_order( $order_id );
 		self::assertSame( TransactionalFlusher::META_STATUS_SENT, $order->get_meta( TransactionalFlusher::meta_key_for( TransactionalGate::TRIGGER_ORDER_CONFIRMATION ) ) );
 	}
 
-	public function test_order_confirmation_fires_on_block_checkout_store_api_hook(): void {
-		// PRO-1518: WooCommerce Blocks / Store-API checkout never fires
-		// woocommerce_checkout_order_processed, so this is the Store-API
-		// twin — same gap shape F3-46 already fixed for attribution capture.
+	public function test_an_order_paid_straight_to_completed_gets_one_confirmation(): void {
 		$this->configure( array( 'order_confirmation' => '4242' ) );
 
-		$product  = $this->make_product( 'Block Checkout Product', 15.00 );
-		$order_id = $this->make_order( 'block@example.test', $product );
+		$product  = $this->make_product( 'Straight To Completed Product', 6.00 );
+		$order_id = $this->make_checkout_order( 'completed@example.test', $product, 'checkout' );
 
 		$captured = array();
 		$fake     = $this->fake_transport( $captured );
 		add_filter( 'pre_http_request', $fake, 10, 3 );
 		try {
-			$this->fire_block_checkout_order_processed( $order_id );
+			$this->place_order( $order_id );
+			wc_get_order( $order_id )->update_status( 'completed' );
 		} finally {
 			remove_filter( 'pre_http_request', $fake, 10 );
 		}
 
-		self::assertCount( 1, $captured, 'Exactly one send-message POST from the Store-API hook.' );
-		self::assertSame( array( 'block@example.test' ), $captured[0]['body']['to'] );
-
-		$order = wc_get_order( $order_id );
-		self::assertSame( TransactionalFlusher::META_STATUS_SENT, $order->get_meta( TransactionalFlusher::meta_key_for( TransactionalGate::TRIGGER_ORDER_CONFIRMATION ) ) );
+		self::assertCount( 1, $captured );
+		self::assertSame( 4242, $captured[0]['body']['autoresponder_id'] );
+		self::assertSame( 'completed', $captured[0]['body']['context']['order_status_id'] );
 	}
 
-	public function test_order_confirmation_is_idempotent_across_classic_and_block_checkout_hooks(): void {
-		// PRO-1518: if both hooks ever fired for the same order, the
-		// once-per-order-per-type meta guard must still cap it at one send.
+	public function test_an_order_that_is_never_paid_gets_no_confirmation(): void {
 		$this->configure( array( 'order_confirmation' => '4242' ) );
 
-		$product  = $this->make_product( 'Both Hooks Product', 7.50 );
-		$order_id = $this->make_order( 'both@example.test', $product );
+		$product  = $this->make_product( 'Never Paid Product', 8.00 );
+		$order_id = $this->make_checkout_order( 'neverpaid@example.test', $product, 'store-api' );
 
 		$captured = array();
 		$fake     = $this->fake_transport( $captured );
 		add_filter( 'pre_http_request', $fake, 10, 3 );
 		try {
-			$this->fire_checkout_order_processed( $order_id );
-			$this->fire_block_checkout_order_processed( $order_id );
+			$this->place_order( $order_id );
+			// The shopper leaves the bank link: the payment fails, then
+			// WooCommerce cancels the unpaid order.
+			wc_get_order( $order_id )->update_status( 'failed' );
+			wc_get_order( $order_id )->update_status( 'cancelled' );
 		} finally {
 			remove_filter( 'pre_http_request', $fake, 10 );
 		}
 
-		self::assertCount( 1, $captured, 'The meta guard blocks the Store-API hook once the classic hook already sent.' );
+		self::assertSame( array(), $captured );
+		self::assertSame( 0, $this->queue_count( TransactionalFlusher::EVENT_TYPE_ORDER_CONFIRMATION ) );
+		self::assertSame( '', wc_get_order( $order_id )->get_meta( TransactionalFlusher::meta_key_for( TransactionalGate::TRIGGER_ORDER_CONFIRMATION ) ) );
+	}
+
+	public function test_an_on_hold_order_gets_its_confirmation_on_hold_and_none_when_paid_later(): void {
+		$this->configure( array( 'order_confirmation' => '4242' ) );
+
+		$product  = $this->make_product( 'Bank Transfer Product', 30.00 );
+		$order_id = $this->make_checkout_order( 'banktransfer@example.test', $product, 'checkout' );
+		$order    = wc_get_order( $order_id );
+		$order->set_payment_method( 'bacs' );
+		$order->set_payment_method_title( 'Direct bank transfer' );
+		$order->save();
+
+		$captured = array();
+		$fake     = $this->fake_transport( $captured );
+		add_filter( 'pre_http_request', $fake, 10, 3 );
+		try {
+			$this->place_order( $order_id );
+			// What the bank transfer gateway does at "Place order".
+			wc_get_order( $order_id )->update_status( 'on-hold', 'Awaiting BACS payment.' );
+
+			self::assertCount( 1, $captured, 'The confirmation goes out when the order is on hold.' );
+
+			// The merchant sees the money arrive and marks the order paid.
+			wc_get_order( $order_id )->payment_complete();
+		} finally {
+			remove_filter( 'pre_http_request', $fake, 10 );
+		}
+
+		self::assertCount( 1, $captured, 'No second confirmation when the on-hold order is paid.' );
+		self::assertSame( 'on-hold', $captured[0]['body']['context']['order_status_id'], 'The values the order holds on hold.' );
+		self::assertSame( 'Direct bank transfer', $captured[0]['body']['context']['payment_method'] );
+		self::assertSame( 1, $this->queue_count( TransactionalFlusher::EVENT_TYPE_ORDER_CONFIRMATION ) );
+	}
+
+	public function test_a_payment_the_provider_confirms_after_the_shopper_left_gets_its_confirmation(): void {
+		$this->configure( array( 'order_confirmation' => '4242' ) );
+
+		$product  = $this->make_product( 'Webhook Paid Product', 14.00 );
+		$order_id = $this->make_checkout_order( 'webhook@example.test', $product, 'store-api' );
+
+		$captured = array();
+		$fake     = $this->fake_transport( $captured );
+		add_filter( 'pre_http_request', $fake, 10, 3 );
+		try {
+			$this->place_order( $order_id );
+
+			// The shopper closed the browser, so no thank-you page is ever
+			// shown and no cart or session takes part. The provider's
+			// server-to-server notification loads the order by its id and
+			// marks it paid.
+			wc_get_order( $order_id )->payment_complete( 'txn-webhook' );
+		} finally {
+			remove_filter( 'pre_http_request', $fake, 10 );
+		}
+
+		self::assertCount( 1, $captured );
+		self::assertSame( array( 'webhook@example.test' ), $captured[0]['body']['to'] );
+	}
+
+	public function test_an_order_moved_back_and_forth_gets_at_most_one_confirmation(): void {
+		$this->configure( array( 'order_confirmation' => '4242' ) );
+
+		$product  = $this->make_product( 'Back And Forth Product', 3.00 );
+		$order_id = $this->make_checkout_order( 'backforth@example.test', $product, 'checkout' );
+
+		$captured = array();
+		$fake     = $this->fake_transport( $captured );
+		add_filter( 'pre_http_request', $fake, 10, 3 );
+		try {
+			$this->place_order( $order_id );
+			wc_get_order( $order_id )->payment_complete();
+			foreach ( array( 'pending', 'processing', 'on-hold', 'completed', 'processing', 'failed', 'processing' ) as $status ) {
+				wc_get_order( $order_id )->update_status( $status );
+			}
+		} finally {
+			remove_filter( 'pre_http_request', $fake, 10 );
+		}
+
+		self::assertCount( 1, $captured );
+		self::assertSame( 1, $this->queue_count( TransactionalFlusher::EVENT_TYPE_ORDER_CONFIRMATION ) );
+	}
+
+	public function test_an_order_confirmed_at_the_checkout_before_the_update_is_not_confirmed_again(): void {
+		// An order placed under the old rule got its confirmation when the
+		// shopper pressed "Place order": that send queued a row and marked
+		// the order.
+		$this->configure( array( 'order_confirmation' => '4242' ) );
+
+		$product  = $this->make_product( 'In Flight Product', 5.00 );
+		$order_id = $this->make_checkout_order( 'inflight@example.test', $product, 'checkout' );
+		$order    = wc_get_order( $order_id );
+		$order->update_meta_data( TransactionalFlusher::meta_key_for( TransactionalGate::TRIGGER_ORDER_CONFIRMATION ), TransactionalFlusher::META_STATUS_SENT );
+		$order->save();
+		( new EventQueue() )->enqueue( TransactionalFlusher::EVENT_TYPE_ORDER_CONFIRMATION, (string) $order_id, array( 'to' => 'inflight@example.test' ) );
+
+		$captured = array();
+		$fake     = $this->fake_transport( $captured );
+		add_filter( 'pre_http_request', $fake, 10, 3 );
+		try {
+			wc_get_order( $order_id )->payment_complete();
+		} finally {
+			remove_filter( 'pre_http_request', $fake, 10 );
+		}
+
+		self::assertSame( array(), $captured );
+		self::assertSame( 1, $this->queue_count( TransactionalFlusher::EVENT_TYPE_ORDER_CONFIRMATION ), 'No second row.' );
+	}
+
+	/**
+	 * @dataProvider orders_not_placed_at_the_checkout
+	 */
+	public function test_an_order_not_placed_at_the_checkout_gets_no_confirmation( string $created_via ): void {
+		$this->configure( array( 'order_confirmation' => '4242' ) );
+
+		$product  = $this->make_product( 'Admin Order Product', 4.00 );
+		$order_id = $this->make_checkout_order( 'admin-order@example.test', $product, $created_via );
+
+		$captured = array();
+		$fake     = $this->fake_transport( $captured );
+		add_filter( 'pre_http_request', $fake, 10, 3 );
+		try {
+			wc_get_order( $order_id )->payment_complete();
+		} finally {
+			remove_filter( 'pre_http_request', $fake, 10 );
+		}
+
+		self::assertSame( array(), $captured );
+		self::assertSame( 0, $this->queue_count( TransactionalFlusher::EVENT_TYPE_ORDER_CONFIRMATION ) );
+	}
+
+	/**
+	 * @return array<string, array{0: string}>
+	 */
+	public static function orders_not_placed_at_the_checkout(): array {
+		return array(
+			'made in wp-admin'      => array( 'admin' ),
+			'made via the REST API' => array( 'rest-api' ),
+		);
 	}
 
 	public function test_shipping_confirmation_sends_once_and_repeated_flips_do_not_resend(): void {
@@ -739,13 +895,14 @@ final class TransactionalEmailsPipelineTest extends TestCase {
 		// No configure() call — every transactional option is at its default
 		// (off), matching a fresh install.
 		$product  = $this->make_product( 'Untouched Product', 5.00 );
-		$order_id = $this->make_order( 'off@example.test', $product );
+		$order_id = $this->make_checkout_order( 'off@example.test', $product, 'checkout' );
 
 		$captured = array();
 		$fake     = $this->fake_transport( $captured );
 		add_filter( 'pre_http_request', $fake, 10, 3 );
 		try {
-			$this->fire_checkout_order_processed( $order_id );
+			$this->place_order( $order_id );
+			wc_get_order( $order_id )->payment_complete();
 		} finally {
 			remove_filter( 'pre_http_request', $fake, 10 );
 		}
@@ -827,12 +984,12 @@ final class TransactionalEmailsPipelineTest extends TestCase {
 		$this->configure( array( 'order_confirmation' => '4242' ) );
 
 		$product  = $this->make_product( 'Terminal Product', 12.00 );
-		$order_id = $this->make_order( 'terminal@example.test', $product );
+		$order_id = $this->make_checkout_order( 'terminal@example.test', $product, 'checkout' );
 
 		$fake = $this->fake_transport_with_code( 203 );
 		add_filter( 'pre_http_request', $fake, 10, 3 );
 		try {
-			$this->fire_checkout_order_processed( $order_id );
+			wc_get_order( $order_id )->payment_complete();
 		} finally {
 			remove_filter( 'pre_http_request', $fake, 10 );
 		}
@@ -854,12 +1011,12 @@ final class TransactionalEmailsPipelineTest extends TestCase {
 		$this->configure( array( 'order_confirmation' => '4242' ) );
 
 		$product  = $this->make_product( 'Retry Product', 8.00 );
-		$order_id = $this->make_order( 'retry@example.test', $product );
+		$order_id = $this->make_checkout_order( 'retry@example.test', $product, 'checkout' );
 
 		$fake_5xx = $this->fake_transport_with_code( 500, 500 );
 		add_filter( 'pre_http_request', $fake_5xx, 10, 3 );
 		try {
-			$this->fire_checkout_order_processed( $order_id );
+			wc_get_order( $order_id )->payment_complete();
 		} finally {
 			remove_filter( 'pre_http_request', $fake_5xx, 10 );
 		}
@@ -899,12 +1056,12 @@ final class TransactionalEmailsPipelineTest extends TestCase {
 		$this->configure( array( 'order_confirmation' => '4242' ) );
 
 		$product  = $this->make_product( 'Ceiling Product', 5.00 );
-		$order_id = $this->make_order( 'ceiling@example.test', $product );
+		$order_id = $this->make_checkout_order( 'ceiling@example.test', $product, 'checkout' );
 
 		$fake_5xx = $this->fake_transport_with_code( 500, 500 );
 		add_filter( 'pre_http_request', $fake_5xx, 10, 3 );
 		try {
-			$this->fire_checkout_order_processed( $order_id );
+			wc_get_order( $order_id )->payment_complete();
 		} finally {
 			remove_filter( 'pre_http_request', $fake_5xx, 10 );
 		}
@@ -1280,12 +1437,12 @@ final class TransactionalEmailsPipelineTest extends TestCase {
 		$this->configure( array( 'order_confirmation' => '4242' ) );
 
 		$product  = $this->make_product( 'No Send Again Product', 6.00 );
-		$order_id = $this->make_order( 'nosendagain@example.test', $product );
+		$order_id = $this->make_checkout_order( 'nosendagain@example.test', $product, 'checkout' );
 
 		$fake = $this->fake_transport_with_code( 203 );
 		add_filter( 'pre_http_request', $fake, 10, 3 );
 		try {
-			$this->fire_checkout_order_processed( $order_id );
+			wc_get_order( $order_id )->payment_complete();
 		} finally {
 			remove_filter( 'pre_http_request', $fake, 10 );
 		}
@@ -1501,6 +1658,19 @@ final class TransactionalEmailsPipelineTest extends TestCase {
 	}
 
 	/**
+	 * The shopper presses "Place order": the checkout hook of the order's own
+	 * checkout fires — the block one for a `store-api` order (CON-500).
+	 */
+	private function place_order( int $order_id ): void {
+		if ( wc_get_order( $order_id )->get_created_via() === 'store-api' ) {
+			$this->fire_block_checkout_order_processed( $order_id );
+			return;
+		}
+
+		$this->fire_checkout_order_processed( $order_id );
+	}
+
+	/**
 	 * A pre_http_request fake that captures every request and replies with
 	 * Smaily {code:101} (success).
 	 *
@@ -1561,13 +1731,13 @@ final class TransactionalEmailsPipelineTest extends TestCase {
 		$this->configure( array( 'order_confirmation' => '4242' ) );
 
 		$product  = $this->make_product( 'First Confirmation Product', 12.00 );
-		$order_id = $this->make_order( $email, $product );
+		$order_id = $this->make_checkout_order( $email, $product, 'checkout' );
 
 		$captured = array();
 		$fake     = $this->fake_transport( $captured );
 		add_filter( 'pre_http_request', $fake, 10, 3 );
 		try {
-			$this->fire_checkout_order_processed( $order_id );
+			wc_get_order( $order_id )->payment_complete();
 		} finally {
 			remove_filter( 'pre_http_request', $fake, 10 );
 		}
