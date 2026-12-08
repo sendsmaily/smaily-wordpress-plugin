@@ -66,7 +66,7 @@ export function TransactionalTriggersSection({
         trigger="order_confirmation"
         emailKey="transactional.order_confirmation"
         title={ __( 'Order confirmation', 'smaily-connect' ) }
-        description={ __( 'Sent when a customer places an order.', 'smaily-connect' ) }
+        description={ __( 'Sent once the order is paid, or put on hold for a bank transfer or cheque.', 'smaily-connect' ) }
         isEnabled={state.orderConfirmationEnabled}
         active={state.transactionalEmailsEnabled && state.orderConfirmationEnabled}
         onEnabledChange={(enabled) =>
