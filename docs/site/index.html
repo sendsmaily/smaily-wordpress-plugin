@@ -1130,6 +1130,18 @@ td code{white-space:nowrap}
           </tbody>
         </table>
       </div>
+      <h3>Back-in-stock email (Campaign Intelligence)</h3>
+      <p>The back‑in‑stock email of <a href="#set-ci">Campaign Intelligence</a> carries these fields for the product that is back in stock.</p>
+      <div class="tw">
+        <table>
+          <thead><tr><th>Merge tag</th><th>Value</th></tr></thead>
+          <tbody>
+            <tr><td><code>rec_bis_sku</code>, <code>rec_bis_name</code>, <code>rec_bis_price</code>, <code>rec_bis_image_url</code></td><td>The product's code, name, price and image address.</td></tr>
+            <tr><td><code>rec_bis_link_url</code></td><td>The full link to the product on your website, in the customer's language, with the tracking parameters.</td></tr>
+            <tr><td><code>rec_bis_link_path</code></td><td>The same link without the scheme and domain. Smaily tracks a click only on a link that starts with a literal address, so write <code>https://&lt;your store&gt;/{{rec_bis_link_path}}</code>.</td></tr>
+          </tbody>
+        </table>
+      </div>
       <h3>Order confirmation, Shipping confirmation, Follow-up email and Payment reminder</h3>
       <p>All four <a href="#set-transactional">transactional emails</a> carry the same fields; the payment reminder carries <code>payment_url</code> as well.</p>
       <div class="tw">
@@ -1260,6 +1272,18 @@ td code{white-space:nowrap}
             <tr><td><code>elementor_form_name</code></td><td>Vormi nimi Elementoris.</td></tr>
             <tr><td><code>elementor_form_url</code></td><td>Leht, millelt vorm saadeti — ainult siis, kui see leht on sinu poe enda domeenil; muud aadressi ei salvestata.</td></tr>
             <tr><td><code>elementor_form_submitted_at</code></td><td>Vormi saatmise aeg (UTC, <code>2026-08-04 14:30:00</code>).</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <h3>Laos tagasi kiri (Campaign Intelligence)</h3>
+      <p><a href="#set-ci">Campaign Intelligence</a>'i laos tagasi kirjal on need väljad toote kohta, mis on uuesti laos.</p>
+      <div class="tw">
+        <table>
+          <thead><tr><th>Märgend</th><th>Väärtus</th></tr></thead>
+          <tbody>
+            <tr><td><code>rec_bis_sku</code>, <code>rec_bis_name</code>, <code>rec_bis_price</code>, <code>rec_bis_image_url</code></td><td>Toote kood, nimi, hind ja pildi aadress.</td></tr>
+            <tr><td><code>rec_bis_link_url</code></td><td>Täielik link tootele su veebilehel, kliendi keeles ja jälgimisparameetritega.</td></tr>
+            <tr><td><code>rec_bis_link_path</code></td><td>Sama link ilma protokolli ja domeenita. Smaily jälgib klikki ainult lingil, mis algab otse kirja pandud aadressiga, seega kirjuta <code>https://&lt;sinu pood&gt;/{{rec_bis_link_path}}</code>.</td></tr>
           </tbody>
         </table>
       </div>
