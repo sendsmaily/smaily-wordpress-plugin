@@ -12696,6 +12696,41 @@ CON-482 (automations), CON-196 / CON-386 (`AutomationConsent`), PRO-3627
 (no status-less write to an unknown contact), F3-48 (modes), pre-3.27.0
 security audit M1.
 
+### CON-476 — On a TranslatePress store the customer's TranslatePress language is their preferred language (Erkki, 2026-11-27)
+
+**Context:** TranslatePress keeps a language on each customer's profile —
+the language they last used in the store, or the one they fixed with
+"Always use this language". The resolver's preferred-language source was
+only the `_user_preferred_language` user meta (WPML), so on a
+TranslatePress store a customer's own choice was never read; their
+language came from their latest order (CON-457) or the store default.
+**Decision (Erkki, 2026-11-27):** this TranslatePress language counts as
+the customer's preferred language. `ContactLanguageResolver::
+from_user_meta()` reads `_user_preferred_language` first (unchanged), and
+when it is empty and the detector is `TranslatePressAdapter`, the
+`trp_language` user meta — normalised (`lv_LV` → `lv`) and clamped to the
+active languages like every other source. It is the preferred-language
+step, so it applies in `for_user` (before the latest order) and in
+`for_order` (after the order's own language) alike. The source:
+TranslatePress 3.4.2 core writes the `trp_language` user meta on every
+logged-in storefront page (`includes/class-woocommerce-emails.php`,
+`save_current_language()`, unless "Always use this language" is on), at
+classic and block checkout (`save_language_on_checkout()`,
+`save_language_on_checkout_store_api()`) and from the profile form
+(`includes/class-preferred-user-language.php`, `update_profile_fields()`).
+Gated on the detector, so a WPML or Polylang store reads nothing new — a
+leftover `trp_language` meta from an earlier TranslatePress install is
+ignored there. The resolver stays context-independent: the meta is stored
+data, not the request's `$TRP_LANGUAGE`.
+**Consequence:** on a TranslatePress store a registered customer's Smaily
+contact and engine customer row take their TranslatePress language;
+existing customers get it on their next re-send or the next import.
+Guests have no profile and are unchanged. Not run against a real
+TranslatePress copy (the suite has none); the check on a real store is
+human acceptance after release.
+**Relationships:** F3-47 (the resolver), CON-457 (the TranslatePress order
+language), CON-354 (the engine customer row).
+
 ### CON-500 — The order confirmation goes out once the order is paid, or on hold (Erkki, 2026-12-08)
 
 **Context:** the transactional order confirmation was sent from the two

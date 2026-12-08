@@ -11,6 +11,7 @@ namespace Smaily\Connect\Support;
 
 use Smaily\Connect\Multilingual\DetectorFactory;
 use Smaily\Connect\Multilingual\DetectorInterface;
+use Smaily\Connect\Multilingual\TranslatePressAdapter;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -28,7 +29,9 @@ defined( 'ABSPATH' ) || exit;
  *
  * This resolver mirrors the language sources the merchant's Make automations
  * read (which were the *correct* logic, just racing the buggy cron):
- *   - customer language  → `_user_preferred_language` user meta
+ *   - customer language  → `_user_preferred_language` user meta, else on a
+ *                          TranslatePress store its `trp_language` user
+ *                          meta (CON-476)
  *   - order language     → `wpml_language` order meta (WPML), else
  *                          `trp_language` (TranslatePress), else the
  *                          Polylang for WooCommerce order language (CON-457)
@@ -62,6 +65,18 @@ final class ContactLanguageResolver {
 	public const FILTER_USER_PREF_META = 'smaily_connect_user_language_meta_key';
 
 	private const DEFAULT_USER_PREF_META = '_user_preferred_language';
+
+	/**
+	 * TranslatePress's per-user language (CON-476): the language the
+	 * customer last used in the store, or the one fixed with "Always use
+	 * this language" on their profile. TranslatePress core writes it on
+	 * each logged-in storefront page (`TRP_Woocommerce_Emails::
+	 * save_current_language()`), at checkout (`save_language_on_checkout()`)
+	 * and from the profile (`TRP_Preferred_User_Language::
+	 * update_profile_fields()`). Its value is a TranslatePress language
+	 * code (`lv_LV`). Read only when the store runs TranslatePress.
+	 */
+	private const TRANSLATEPRESS_USER_META = 'trp_language';
 
 	/**
 	 * Order meta holding the language the order was placed in, read in this
@@ -111,8 +126,9 @@ final class ContactLanguageResolver {
 	 * Resolve the language code for a WP user (contact sync, automations).
 	 *
 	 * Priority: the cart's storefront language (abandoned-cart reminder
-	 * only, PRO-4253) → `_user_preferred_language` → most-recent order's
-	 * language (order_language()) → multilingual default → site locale.
+	 * only, PRO-4253) → the preferred language (from_user_meta()) →
+	 * most-recent order's language (order_language()) → multilingual
+	 * default → site locale.
 	 *
 	 * @param string $storefront_language The language the cart recorded, '' when none.
 	 */
@@ -141,8 +157,8 @@ final class ContactLanguageResolver {
 	 * any future order-triggered contact refresh).
 	 *
 	 * Priority: the order's language (order_language()) → the (registered)
-	 * customer's `_user_preferred_language` → multilingual default → site
-	 * locale.
+	 * customer's preferred language (from_user_meta()) → multilingual
+	 * default → site locale.
 	 */
 	public function for_order( \WC_Order $order ): string {
 		$language = self::order_language( $order );
@@ -227,14 +243,26 @@ final class ContactLanguageResolver {
 	}
 
 	/**
-	 * Read + normalise the customer's preferred-language user meta.
+	 * Read + normalise the customer's preferred language: the
+	 * preferred-language user meta, else — only on a TranslatePress store —
+	 * TranslatePress's own user language (CON-476).
 	 */
 	private function from_user_meta( int $user_id ): string {
 		if ( $user_id <= 0 || ! function_exists( 'get_user_meta' ) ) {
 			return '';
 		}
 
-		$value = get_user_meta( $user_id, $this->user_pref_meta_key(), true );
+		$language = self::normalized_meta( $user_id, $this->user_pref_meta_key() );
+
+		if ( $language === '' && $this->detector instanceof TranslatePressAdapter ) {
+			$language = self::normalized_meta( $user_id, self::TRANSLATEPRESS_USER_META );
+		}
+
+		return $language;
+	}
+
+	private static function normalized_meta( int $user_id, string $key ): string {
+		$value = get_user_meta( $user_id, $key, true );
 
 		return is_string( $value ) ? self::normalize( $value ) : '';
 	}

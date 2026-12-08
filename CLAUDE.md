@@ -749,6 +749,9 @@ ContactLanguageResolver` (`for_user` / `for_order`). It is context-independent
 (no `ICL_LANGUAGE_CODE`/`pll_current_language`/`get_user_locale` reads), so it
 returns the same answer in a cron tick as an HTTP request. Sources mirror the
 merchant's working Make automations: `_user_preferred_language` user meta →
+on a TranslatePress store (the detector is `TranslatePressAdapter`) its
+`trp_language` USER meta, the language the customer last used or fixed on
+their profile (CON-476 — a WPML/Polylang store reads nothing new) →
 most-recent order's language (`wpml_language`, else TranslatePress's
 `trp_language` locale, else the paid Polylang for WooCommerce add-on's
 `PLLWC_Data_Store::load( 'order_language' )->get_language()` behind a
