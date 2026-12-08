@@ -13299,9 +13299,12 @@ shopper's profiling consent from Smaily on a miss in the daily cache. That
 read used the Smaily client's 30 s timeout with no store-wide pause, so during
 a Smaily outage each logged-in shopper's first such request of the day held a
 PHP worker for 30 s. The page itself never waited (the cards load after it,
-PRO-3835), and the engine call already pauses (PRO-3857).
+PRO-3835), and the engine call already pauses (PRO-3857). The browse relay
+(`/relay`, `BeaconEndpoint::attach_logged_in_identity()`) made the same read
+for a logged-in shopper's browse events, on a storefront request too.
 **Decision (Erkki's option (c)):** keep the Smaily read — consent stays
-strict — but on these two storefront paths only:
+strict — but on these three storefront paths only (the cards request, My
+Account, the browse relay):
 - the read waits at most `ProfilingConsent::STOREFRONT_READ_TIMEOUT_SECONDS`
   = 3 s (the whole request, as the browse relay's 3 s), one attempt (the
   Smaily client never retries), through `Smaily\Client::get_contact_consent(
@@ -13318,14 +13321,17 @@ strict — but on these two storefront paths only:
   NOT given for that request (no recommendations, the engine is not asked);
   My Account shows what the store already knew — a durable opt-out or the
   last read answer — else the "couldn't load your preference" state with
-  the opt-out button (PRO-3189), as after a failed read before.
+  the opt-out button (PRO-3189), as after a failed read before; the relay
+  attaches no `customer_email` and forwards the events anonymous — never
+  dropped — as for an opted-out contact (PRO-1389). The relay's own
+  single-attempt engine call (PRO-3620) is unchanged.
 **Keying:** per Smaily account key, because the read is account-routed
 (CON-472): the contact's own account, and in the account-per-language mode
 the other accounts read for an objection (CON-480) — each read checks and sets
 its own account's pause. Two keys that hold the same subdomain pause
 separately.
 **Unchanged:** every other read keeps the client's 30 s and the old fallback —
-`may_profile()` (the browse relay, the login merge), the contact sync, the
+`may_profile()` (the login merge's background action), the contact sync, the
 queue flushers, the imports and the admin. A store with no Smaily client for
 the account has nothing to wait on and answers as before. A storefront read
 that Smaily answers is remembered exactly as before (daily cache, last-known
@@ -13333,6 +13339,7 @@ state, durable opt-out, the engine's §10 opt-out).
 **Relationships:** PRO-3857 (the engine's storefront pause this mirrors),
 PRO-1194 / F3-31 (the fallback the other reads keep), PRO-2513 / PRO-3189
 (My Account's unknown state), CON-472 / CON-480 (account routing). Pinned by
-`tests/Unit/Privacy/ProfilingConsentTest.php`, `tests/Unit/Smaily/ClientTest.php`
+`tests/Unit/Privacy/ProfilingConsentTest.php`, `tests/Unit/Smaily/ClientTest.php`,
+`tests/Unit/REST/BeaconEndpointIdentityTest.php`
 and `tests/Integration/StorefrontSmailyReadPauseTest.php` (a hanging Smaily
 faked at `pre_http_request`, waiting the request's own timeout).

@@ -20,6 +20,7 @@ use Smaily\Connect\Bootstrap;
 use Smaily\Connect\Integrations\WooCommerce\StorefrontRecommendations;
 use Smaily\Connect\Privacy\ProfilingConsent;
 use Smaily\Connect\Privacy\ProfilingConsentAccount;
+use Smaily\Connect\REST\BeaconEndpoint;
 use Smaily\Connect\REST\RequestThrottle;
 use Smaily\Connect\Settings\RecEngineSettings;
 use Smaily\Connect\Settings\SetupState;
@@ -75,13 +76,17 @@ final class StorefrontSmailyReadPauseTest extends TestCase {
 		RecEngineMockServer::reset();
 		unset( $_COOKIE[ LOGGED_IN_COOKIE ] );
 		delete_transient( 'smly_recs_rl_ip_' . md5( RequestThrottle::client_ip() ) );
+		delete_transient( 'smly_beacon_rl_ip_' . md5( RequestThrottle::client_ip() ) );
 		delete_transient( StorefrontRecommendations::PAUSE_KEY );
 
 		$base = (string) self::$engine->base_url();
 		EnvSeed::connect(
 			array(
 				'engine_base_url' => $base,
-				'endpoints'       => array( 'recommendations_customer' => $base . '/api/v1/recommendations/customer' ),
+				'endpoints'       => array(
+					'recommendations_customer' => $base . '/api/v1/recommendations/customer',
+					'ingest_browse'            => $base . '/api/v1/ingest/browse',
+				),
 			)
 		);
 
@@ -149,6 +154,7 @@ final class StorefrontSmailyReadPauseTest extends TestCase {
 
 	protected function tearDown(): void {
 		remove_filter( 'pre_http_request', $this->fake_smaily, 10 );
+		update_option( BeaconEndpoint::OPTION_TRACK_BROWSING, false );
 		unset( $_COOKIE[ LOGGED_IN_COOKIE ] );
 		wp_set_current_user( 0 );
 		delete_transient( StorefrontRecommendations::PAUSE_KEY );
@@ -259,6 +265,81 @@ final class StorefrontSmailyReadPauseTest extends TestCase {
 
 		wp_set_current_user( $allowed );
 		self::assertStringContainsString( 'checked=\'checked\'', $this->my_account(), 'My Account shows the read preference.' );
+	}
+
+	public function test_a_hanging_smaily_holds_one_relay_request_at_most_the_short_timeout_and_the_events_go_on_anonymous(): void {
+		update_option( BeaconEndpoint::OPTION_TRACK_BROWSING, true );
+		$first             = $this->make_shopper();
+		$second            = $this->make_shopper();
+		$this->smaily_mode = 'hang';
+
+		$this->log_in( $first );
+		$started  = microtime( true );
+		$response = $this->relay( 'relay-1' );
+		$waited   = microtime( true ) - $started;
+
+		self::assertSame( 200, $response->get_status() );
+		self::assertSame( 1, $response->get_data()['processed'] ?? null, 'The event is forwarded, not dropped.' );
+		self::assertSame( array( ProfilingConsent::STOREFRONT_READ_TIMEOUT_SECONDS ), array_column( $this->smaily_requests, 'timeout' ), 'One read, with the short timeout.' );
+		self::assertLessThan( ProfilingConsent::STOREFRONT_READ_TIMEOUT_SECONDS + 1, $waited, 'The relay waited the short timeout, not the client\'s 30 s.' );
+		$this->assert_forwarded_anonymous( 'relay-1' );
+		self::assertNotFalse( get_transient( ProfilingConsent::READ_PAUSE_PREFIX . 'default' ), 'Smaily reads pause.' );
+		$this->assert_nothing_stored_for( $first );
+
+		// Another shopper in the pause: no Smaily call, no wait, still anonymous.
+		$this->log_in( $second );
+		$started = microtime( true );
+		self::assertSame( 200, $this->relay( 'relay-2' )->get_status() );
+		self::assertLessThan( 1.0, microtime( true ) - $started, 'No wait in the pause.' );
+		$this->assert_forwarded_anonymous( 'relay-2' );
+		self::assertCount( 1, $this->smaily_requests, 'Smaily was not asked again in the pause.' );
+		$this->assert_nothing_stored_for( $second );
+	}
+
+	public function test_with_smaily_answering_the_relay_names_a_consenting_shopper_and_not_an_objector(): void {
+		update_option( BeaconEndpoint::OPTION_TRACK_BROWSING, true );
+		$objected       = $this->make_shopper();
+		$allowed        = $this->make_shopper();
+		$this->contacts = array(
+			(string) get_userdata( $objected )->user_email => '0',
+			(string) get_userdata( $allowed )->user_email  => '1',
+		);
+
+		$this->log_in( $objected );
+		self::assertSame( 1, $this->relay( 'relay-objected' )->get_data()['processed'] ?? null );
+		$this->assert_forwarded_anonymous( 'relay-objected' );
+
+		$this->log_in( $allowed );
+		self::assertSame( 1, $this->relay( 'relay-allowed' )->get_data()['processed'] ?? null );
+		$received = self::$engine->state()['last_browse_events'] ?? array();
+		self::assertSame( 'relay-allowed', $received[0]['event_id'] ?? null );
+		self::assertSame( (string) get_userdata( $allowed )->user_email, $received[0]['customer_email'] ?? null, 'A consenting shopper is named.' );
+
+		self::assertFalse( get_transient( ProfilingConsent::READ_PAUSE_PREFIX . 'default' ), 'An answer never pauses.' );
+	}
+
+	private function relay( string $event_id ): \WP_REST_Response {
+		return RestRequestHelper::post(
+			'/relay',
+			array(
+				'events' => array(
+					array(
+						'event_id'   => $event_id,
+						'event_type' => 'product_view',
+						'sku'        => 'ACA-1',
+						'session_id' => 's1',
+						'event_ts'   => '2026-12-09T10:00:00Z',
+					),
+				),
+			)
+		);
+	}
+
+	/** The engine got the event, without the shopper's address. */
+	private function assert_forwarded_anonymous( string $event_id ): void {
+		$received = self::$engine->state()['last_browse_events'] ?? array();
+		self::assertSame( $event_id, $received[0]['event_id'] ?? null, 'The event reached the engine.' );
+		self::assertArrayNotHasKey( 'customer_email', $received[0], 'No identity is attached.' );
 	}
 
 	/** Nothing stored for a failed read: no daily-cache guess, no last-known state, no durable opt-out. */

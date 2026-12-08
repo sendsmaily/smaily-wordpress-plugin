@@ -169,7 +169,7 @@ class ProfilingConsent {
 
 	/**
 	 * The gate for a shopper's own storefront request — the cards request
-	 * (CON-63). As may_profile(), but its Smaily read waits at most
+	 * and the browse relay (CON-63). As may_profile(), but its Smaily read waits at most
 	 * STOREFRONT_READ_TIMEOUT_SECONDS, and when that read fails, or the
 	 * account's reads are paused, the shopper is not profiled and nothing is
 	 * stored: no guess in the daily cache, no last-known state.
