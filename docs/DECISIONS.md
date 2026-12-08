@@ -8457,6 +8457,8 @@ store's mode. Repeats are allowed; there is no once-per-contact record.
 - **The newsletter block, shortcode and widget are not covered** (Erkki): they
   post straight to Smaily, the store never sees the signup, and they start the
   workflow chosen in their own settings. The docs say so.
+  *Superseded by CON-478 (2026-12-08): the forms post to the store and start
+  the store's welcome.*
 **Rationale:** only people who asked for marketing get the welcome, and the
 three Smaily store plugins treat it the same way.
 **Alternatives:** a once-per-contact record (S-66) — not chosen, Erkki allows
@@ -13001,3 +13003,82 @@ flow only once the rows add up.
 **Relationships:** PRO-3190 (the subtotal, tax and shipping fields),
 PRO-1241 (gross money), CON-495 (the amount format), CON-501 (ticked
 order fields, out of scope here).
+
+### CON-478 — A newsletter form signup goes through the plugin and starts the store's welcome (Erkki, 2026-12-08)
+
+**Context:** the four shopper signup forms — the newsletter block, the
+`[smaily_connect_newsletter_form]` shortcode, the classic widget and the
+Elementor newsletter widget — posted straight to Smaily's public opt-in
+address, each starting a workflow chosen in its own settings. The store never
+saw the signup, so the store's welcome (PRO-4093) did not cover them, and a
+store with several forms could run several "welcome" workflows.
+**Decision (Erkki, 2026-12-08):** all four forms post to the store and start
+the store's one welcome. This supersedes PRO-4093's bullet "the newsletter
+block, shortcode and widget are not covered".
+- **The route:** `POST /wp-json/smaily-connect/v1/signup`
+  (`REST\SignupEndpoint`), a plain HTML form post answered with a 303 back to
+  the form's success or failure page carrying the `code` the forms already
+  read (101 signup, 204 an address that is not one, 500 not queued). Guards,
+  in order: 404 without a main Smaily account (`Credentials::has_default()`
+  — not setup_completed: a store that never finished the wizard kept its
+  forms working); `RequestThrottle` 5 per 60 s per `REMOTE_ADDR`;
+  `Sec-Fetch-Site: same-origin`, else — a browser without Fetch Metadata
+  (Safari before 16.4) — an `Origin` equal to the store's own; the form's
+  signed settings (`Smaily\SignupForm`); a honeypot (`smaily_connect_hp`,
+  answered like a signup, nothing queued); one address of at most 254
+  characters that `FILTER_VALIDATE_EMAIL` and `is_email()` both accept. No
+  nonce: the forms are served from full-page caches. `Cache-Control:
+  no-store, private` on every answer. Verified 2026-12-08 in Chromium: a plain
+  same-origin form post sends `Sec-Fetch-Site: same-origin` and `Origin`.
+- **Signed form settings:** the language, the two return pages and the
+  merchant's hidden fields ride the form as one base64 JSON value with an
+  HMAC-SHA256 under `wp_salt( 'nonce' )`. The route uses only what this site
+  signed, so a request can neither add a contact field (the plugin's own
+  `smaily_rec_profiling`, say) through the store's authenticated API nor send
+  the shopper to another site. The signature never expires (cache-safe); a
+  changed salt refuses the forms a cache still serves until it is renewed.
+- **What is queued** (`HookHandler::enqueue_form_signup()`): one
+  `contact.sync` row with `is_unsubscribed` 0, the language, `name` and the
+  hidden fields, routed to the language's account (`ContactAccount`,
+  CON-446) — whatever the contact sync switch and mode say, as the forms
+  always subscribed. With the welcome allowed (`welcome_allowed()`: setup
+  completed, the toggle, `smaily_connect_welcome_eligible` with source
+  `newsletter_form`) an `automation.welcome` row follows, through the usual
+  per-language workflow routing and the per-request one-welcome-per-address
+  dedupe. The contact row comes first in the queue, so with contact sync off
+  the contact carries the language before the workflow starts and can branch
+  on it.
+- **`force_opt_in` true on that welcome only** (the row's `force_opt_in`
+  key, read by the Flusher for a welcome; `AutomationRouter` passes it): a
+  form signup is new consent, like Contact Form 7 (PRO-3824) and the
+  Elementor Pro action (PRO-3806). The welcome then reaches a contact who
+  unsubscribed earlier even when its subscribe row has not gone through yet.
+  Every other trigger keeps PRO-1716's `false`.
+- **The forms lose their workflow choice:** the block's Autoresponder
+  dropdown, the widget's select, the Elementor control and the shortcode's
+  `autoresponder_id` are gone; a saved value is ignored. The partial still
+  receives `autoresponder_id` (empty) and `subdomain`, so a theme's own copy
+  of `smaily/smaily-public-basic.php` raises no warning — it keeps posting
+  straight to Smaily until the theme updates it.
+- **On the update** (`Migration\FormWorkflowAdoption`, one Action Scheduler
+  action from the hourly jobs check, never in the upgrade request): when the
+  welcome has no workflow mapped and the forms chose ONE, that workflow
+  becomes the welcome's (one `default` row on the main account, the fallback
+  of every language) and the welcome is switched on; when they chose several,
+  nothing is picked. Either way an admin notice lists the workflow numbers
+  until dismissed. A store whose welcome has a workflow keeps it, with no
+  notice. Read: post content (published, private, scheduled), Elementor data
+  of such posts, the classic widget's options, block and text widgets — at
+  most 1,000 posts per query.
+**Rationale:** one welcome per store, the same for every signup point, and a
+store route the store can guard.
+**Alternatives:** keep the forms on Smaily's opt-in and add the welcome there
+— not possible, the store never sees the signup; an allow-list of field names
+instead of signed settings — rejected, a request could still name another
+contact's fields or another site's return page.
+**Relationships:** supersedes PRO-4093's forms carve-out; builds on PRO-4093
+(the welcome gates), PRO-1716 / PRO-3824 (`force_opt_in`), CON-446 (account
+routing), CON-250 (the public-route guards). Pinned by
+`tests/Unit/REST/SignupEndpointTest.php`, `tests/Unit/Smaily/SignupFormTest.php`,
+`tests/Integration/NewsletterSignupTest.php` and
+`tests/Integration/FormWorkflowAdoptionTest.php`.

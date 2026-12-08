@@ -215,6 +215,22 @@ msgstr ""
 msgid "Open Subscribers settings"
 msgstr ""
 
+#. translators: %s: the Smaily workflow the forms used, e.g. "#12".
+#: includes/Notifications/NotificationManager.php:767
+#, php-format
+msgid "Smaily Connect: your newsletter forms now start the store's welcome email. They used workflow %s, so it is now the welcome email's workflow, and the welcome email is switched on."
+msgstr ""
+
+#. translators: %s: the Smaily workflows the forms used, e.g. "#12, #34".
+#: includes/Notifications/NotificationManager.php:773
+#, php-format
+msgid "Smaily Connect: your newsletter forms now start the store's welcome email instead of their own workflows. They used several workflows (%s), so choose the welcome email's workflow and switch it on."
+msgstr ""
+
+#: includes/Notifications/NotificationManager.php:781
+msgid "Open the welcome email settings"
+msgstr ""
+
 #: includes/Notifications/NotificationManager.php:746
 msgid "Install WP Consent API"
 msgstr ""
@@ -3063,12 +3079,8 @@ msgstr ""
 msgid "Read more here."
 msgstr ""
 
-#: admin/src/components/steps/Step3WooCommerce.tsx:47
-msgid "Note! Newsletter subscription welcome emails can be configured under subscription forms settings."
-msgstr ""
-
 #: admin/src/components/steps/Step3WooCommerce.tsx:60
-msgid "Sent when a shopper subscribes to marketing emails in your store (the checkout box or My Account) and contact sync sends them to Smaily. Creating an account alone does not send it, nor does an opt-in added in WordPress admin or by an import. A shopper who subscribes again gets it again."
+msgid "Sent when a shopper subscribes to marketing emails in your store: through a newsletter form, whatever the contact sync setting, or with the checkout box or in My Account when contact sync sends them to Smaily. Creating an account alone does not send it, nor does an opt-in added in WordPress admin or by an import. A shopper who subscribes again gets it again."
 msgstr ""
 
 #: admin/src/components/steps/Step3WooCommerce.tsx:74

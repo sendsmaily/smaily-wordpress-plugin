@@ -90,12 +90,6 @@ function Step3Cards({
               </>
             )}
           </p>
-          <p className="mt-2 text-sm text-text-secondary">
-            { __(
-              'Note! Newsletter subscription welcome emails can be configured under subscription forms settings.',
-              'smaily-connect',
-            ) }
-          </p>
         </div>
       )}
 
@@ -105,7 +99,7 @@ function Step3Cards({
         trigger="welcome"
         emailKey="plugin.welcome"
         title={ __( 'Welcome email', 'smaily-connect' ) }
-        description={ __( 'Sent when a shopper subscribes to marketing emails in your store (the checkout box or My Account) and contact sync sends them to Smaily. Creating an account alone does not send it, nor does an opt-in added in WordPress admin or by an import. A shopper who subscribes again gets it again.', 'smaily-connect' ) }
+        description={ __( 'Sent when a shopper subscribes to marketing emails in your store: through a newsletter form, whatever the contact sync setting, or with the checkout box or in My Account when contact sync sends them to Smaily. Creating an account alone does not send it, nor does an opt-in added in WordPress admin or by an import. A shopper who subscribes again gets it again.', 'smaily-connect' ) }
         isEnabled={state.welcomeEnabled}
         onEnabledChange={(enabled) => dispatch({ type: 'SET_WELCOME_ENABLED', payload: enabled })}
         discount={<DiscountCodeSetting state={state} dispatch={dispatch} trigger="welcome" />}

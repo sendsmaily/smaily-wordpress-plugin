@@ -717,7 +717,17 @@ import or the reconciler write the meta WITHOUT the flag and start no welcome;
 keep any new storefront writer inside it, and never add a welcome on a bare
 meta change. Where the store keeps no record (legitimate interest,
 checkout-only, guests) every ticked checkout the contact sync sends starts it.
-The newsletter block posts straight to Smaily and is not covered.
+**The newsletter forms are the one exception to the contact-sync gate
+(CON-478):** the block, the shortcode, the classic widget and the Elementor
+widget post to the public `POST /signup` route (`REST\SignupEndpoint`), which
+queues a subscribe (`is_unsubscribed` 0) and the welcome whatever the sync
+switch and mode say — `HookHandler::enqueue_form_signup()`, welcome source
+`newsletter_form`, and that welcome row is the only one sent with
+`force_opt_in` true (new consent). The form's language, return pages and
+hidden fields ride signed (`Smaily\SignupForm`, HMAC under the site salt, no
+expiry — cache-safe): never take a contact field, language or redirect target
+from the request outside that signed value. A new signup form renders
+`SignupForm::hidden_inputs()` and posts to `SignupForm::action_url()`.
 **Integration-test trap (PRO-4093):** the plugin's registered `HookHandler`
 lives for the whole suite process and memoises the contact-sync mode
 (`$mode` / `$audience`), so a test that switches the mode through
