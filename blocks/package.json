@@ -26,11 +26,14 @@
       "cookie": "^0.7.0"
     },
     "@typescript-eslint/typescript-estree@6": {
-      "minimatch": "^9.0.7"
+      "minimatch": "^11.0.1"
     },
     "adm-zip": "^0.6.1",
     "copy-webpack-plugin@10": {
       "serialize-javascript": "^7.0.5"
+    },
+    "get-uri@6": {
+      "basic-ftp": "^6.2.4"
     },
     "markdownlint-cli@0.31": {
       "minimatch": "^3.1.3"
