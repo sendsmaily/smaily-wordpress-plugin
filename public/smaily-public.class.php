@@ -59,15 +59,17 @@ class Public_Base {
 
 		$shortcode_attrs = shortcode_atts(
 			array(
-				'success_url'      => Helper::get_current_url(),
-				'failure_url'      => Helper::get_current_url(),
-				'show_name'        => false,
-				'autoresponder_id' => '',
+				'success_url' => Helper::get_current_url(),
+				'failure_url' => Helper::get_current_url(),
+				'show_name'   => false,
 			),
 			$attrs
 		);
 
-		$autoresponder_id = $shortcode_attrs['autoresponder_id'];
+		// The forms start the store's welcome now (CON-478); an old
+		// `autoresponder_id` attribute is ignored. Kept empty for a theme's
+		// own copy of the template that still reads it.
+		$autoresponder_id = '';
 		$failure_url      = $shortcode_attrs['failure_url'];
 		$has_credentials  = $this->options->has_credentials();
 		$language_code    = Helper::get_current_language_code();

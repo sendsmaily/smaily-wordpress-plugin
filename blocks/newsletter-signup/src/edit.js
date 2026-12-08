@@ -1,5 +1,5 @@
 import apiFetch from '@wordpress/api-fetch';
-import { __, sprintf } from '@wordpress/i18n';
+import { __ } from '@wordpress/i18n';
 import { useBlockProps, InspectorControls } from '@wordpress/block-editor';
 import { useState, useEffect, useRef } from '@wordpress/element';
 import {
@@ -8,7 +8,6 @@ import {
 	Notice,
 	PanelBody,
 	RangeControl,
-	SelectControl,
 	Spinner,
 	TextControl,
 	ToggleControl,
@@ -20,7 +19,7 @@ const DEFAULT_BUTTON_BACKGROUND_COLOR = 'var(--wp-admin-theme-color, #007cba)';
 const DEFAULT_BUTTON_WIDTH = 'auto';
 
 export default function Edit( { attributes, setAttributes } ) {
-	const [ autoresponders, setAutoresponders ] = useState( null );
+	const [ loaded, setLoaded ] = useState( false );
 
 	const settingsURL = useRef();
 
@@ -67,7 +66,6 @@ export default function Edit( { attributes, setAttributes } ) {
 
 	const {
 		subdomain,
-		autoresponderId,
 		emailInputLabel,
 		errorMessage,
 		errorURL,
@@ -81,30 +79,18 @@ export default function Edit( { attributes, setAttributes } ) {
 
 	useEffect( () => {
 		( async () => {
-			const [ ar, config ] = await Promise.all( [
-				apiFetch( { path: '/smaily/v1/autoresponders' } ),
-				apiFetch( {
-					path: '/smaily/v1/configuration',
-				} ),
-			] );
-			setAutoresponders( ar );
+			const config = await apiFetch( {
+				path: '/smaily/v1/configuration',
+			} );
 			setAttributes( { subdomain: config.subdomain } );
 			settingsURL.current = config.settings_url;
+			setLoaded( true );
 		} )();
 	}, [ setAttributes ] );
 
-	if ( autoresponders === null ) {
+	if ( ! loaded ) {
 		return <Spinner />;
 	}
-
-	// PRO-1334: a saved autoresponderId may point at a workflow that's since
-	// been disabled or deleted in Smaily (filtered out of the fetched list by
-	// the REST endpoint). Detect it client-side from data we already have —
-	// keep it as a selected, flagged option instead of the SelectControl
-	// silently falling back to "No autoresponder" on the next save.
-	const isAutoresponderUnavailable =
-		autoresponderId !== '' &&
-		! autoresponders.some( ( option ) => option.value === autoresponderId );
 
 	if ( subdomain === '' ) {
 		return (
@@ -288,47 +274,6 @@ export default function Edit( { attributes, setAttributes } ) {
 							'smaily-connect'
 						) }
 					/>
-					<SelectControl
-						label={ __( 'Autoresponder', 'smaily-connect' ) }
-						name="autoresponderId"
-						value={ autoresponderId }
-						onChange={ ( val ) =>
-							setAttributes( { autoresponderId: val } )
-						}
-						options={ [
-							{
-								label: __(
-									'No autoresponder',
-									'smaily-connect'
-								),
-								value: '',
-							},
-							...( isAutoresponderUnavailable
-								? [
-										{
-											label: sprintf(
-												/* translators: %d: Smaily workflow ID. */
-												__(
-													'Workflow #%d (disabled in Smaily)',
-													'smaily-connect'
-												),
-												parseInt( autoresponderId, 10 )
-											),
-											value: autoresponderId,
-										},
-								  ]
-								: [] ),
-							...autoresponders,
-						] }
-					/>
-					{ isAutoresponderUnavailable && (
-						<Notice status="warning" isDismissible={ false }>
-							{ __(
-								'This workflow is disabled in Smaily (or no longer exists) — form submissions will not trigger anything until you enable it in Smaily or pick another workflow.',
-								'smaily-connect'
-							) }
-						</Notice>
-					) }
 					<HiddenFieldsControl
 						hiddenFields={ attributes.hiddenFields || [] }
 						onChange={ ( val ) =>

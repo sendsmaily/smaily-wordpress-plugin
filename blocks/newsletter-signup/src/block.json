@@ -61,10 +61,6 @@
 			"type": "string",
 			"default": ""
 		},
-		"autoresponderId": {
-			"type": "string",
-			"default": ""
-		},
 		"hiddenFields": {
 			"type": "array",
 			"default": []
