@@ -12695,3 +12695,59 @@ are out of scope.
 CON-482 (automations), CON-196 / CON-386 (`AutomationConsent`), PRO-3627
 (no status-less write to an unknown contact), F3-48 (modes), pre-3.27.0
 security audit M1.
+
+### CON-500 — The order confirmation goes out once the order is paid, or on hold (Erkki, 2026-12-08)
+
+**Context:** the transactional order confirmation was sent from the two
+checkout hooks (`woocommerce_checkout_order_processed` and its Store API
+twin, PRO-1518) — the moment the shopper pressed "Place order". WooCommerce
+has not taken the payment then; the order is Pending payment. A shopper
+who abandoned a bank link or card payment, or whose payment failed, still
+got "Thank you for your order"; a template that shows "Paid" for a
+Processing order never showed it; a payment method name or tracking code a
+provider adds at payment was missing. Found while moving the merchant
+Prike's three shops off a Nocode flow that confirms only paid orders
+(NOC-226) — that switch waits on this.
+**Decision (Erkki, 2026-12-08):**
+- **Trigger:** `woocommerce_order_status_changed`, on the order's FIRST
+  arrival in Processing, Completed or On hold
+  (`TransactionalEmailHookHandler::CONFIRMATION_STATUSES`): the new status
+  is one of them and the old one is not. On hold is in the set so a bank
+  transfer or cheque order is confirmed when it is placed, and not again
+  when it is paid later. The status change is made on the server, so a
+  payment the provider confirms after the shopper closed the browser
+  counts; a thank-you page is never the trigger. The checkout hooks only
+  start the payment reminder's wait now (CON-328).
+- **One per order, ever:** the existing once-per-order marker
+  (`_smly_plus_transactional_order_confirmation_status`, written through the
+  WC order API — HPOS-safe), checked before anything is queued. Moving the
+  status back and forth sends nothing more.
+- **Orders confirmed under the old rule:** that marker is also the
+  migration check. The old checkout-time send wrote it for every order it
+  queued a row for (`queued`, then `sent` or `failed_open`), so an order
+  placed before the update and paid after it is not confirmed again — no
+  queue lookup is needed. A `skipped` Event Log row from the old rule
+  (gate closed at checkout) wrote no marker and does not count: nothing
+  reached the shopper, and WooCommerce's own processing email is
+  suppressed again once the gate is open, so counting it would leave the
+  shopper with no confirmation at all.
+- **Scope unchanged:** only an order placed at the store's checkout —
+  `created_via` `checkout` or `store-api`, the rule the payment reminder
+  already uses (`PaymentReminderCheck::placed_at_checkout()`, now public).
+  The checkout hooks gave that scope before; a status change fires for
+  every order, so the `created_via` check keeps orders made in wp-admin or
+  through the REST API out.
+- **Values:** the merge tags are built in the status-change request
+  (`send_now()`), so the email carries the status, payment method and
+  totals the order holds at the triggering status; a retry resends that
+  stored payload.
+- **Out of scope:** the payment reminder (CON-328), the shipping
+  confirmation and the follow-up email (already on a status change), and
+  which WooCommerce emails are suppressed (unchanged: Processing order
+  only).
+**Consequence:** the order confirmation no longer reaches an unpaid
+order. A first arrival while the gate is closed (switched off, no
+workflow) is not retried when the order moves on, e.g. from Processing to
+Completed — as at checkout before.
+**Relationships:** PRO-1504 (transactional emails), PRO-1518 (block
+checkout hook), CON-328 (payment reminder, `created_via` scope), NOC-226.

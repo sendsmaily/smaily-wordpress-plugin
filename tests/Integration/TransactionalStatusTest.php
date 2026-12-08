@@ -111,7 +111,11 @@ final class TransactionalStatusTest extends TestCase {
 		$order->update_status( 'completed' );
 		self::assertSame( '', ( new EnvDetector() )->saved_settings()['transactionalStatus']['shipping_confirmation']['lastSentAt'] );
 
-		do_action( 'woocommerce_checkout_order_processed', $order->get_id(), array(), wc_get_order( $order->get_id() ) );
+		// The order confirmation goes out once a checkout order is paid (CON-500).
+		$paid = $this->make_order( 'paid@example.test' );
+		$paid->set_created_via( 'checkout' );
+		$paid->save();
+		$paid->payment_complete();
 
 		$last = ( new EnvDetector() )->saved_settings()['transactionalStatus']['order_confirmation']['lastSentAt'];
 		self::assertMatchesRegularExpression( '/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $last );
