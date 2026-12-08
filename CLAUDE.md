@@ -683,9 +683,12 @@ serves every shop platform. An amount in a Smaily email payload reads
 `99.99 EUR` (`EmailParameters::amount()`: a dot, the store's decimals, the
 currency code); the store is `EmailParameters::store()`; an automation's
 store, run marker and empty discount code fields are
-`EmailParameters::automation()`. A common parameter is always sent, `''`
-when the store cannot give it — the opposite of the contact sync's
-omit-when-unknown rule, which still holds for contact sync. A new email
+`EmailParameters::automation()`. An email-only field (a discount code,
+a product slot, `abandoned_cart_url`, `over_10_products`) is always sent,
+`''` when empty; a field that lives on the Smaily contact (the names —
+`EmailParameters::names()` —, `language`, the purchase marker) is left
+out when unknown, because Smaily wipes a field sent empty (F3-47). Text
+stays HTML-escaped (PRO-1537, a security fix); links are not. A new email
 field with a common name keeps that name's meaning; a name that means
 something else keeps its value beside the common one (`store`,
 `order_currency`, `order_id`). Change a common name or format only with

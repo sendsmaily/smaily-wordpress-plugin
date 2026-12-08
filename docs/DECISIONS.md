@@ -12884,7 +12884,9 @@ place the shared parts live):
 - **Amounts** read `99.99 EUR`: `number_format()` with a dot, no
   grouping, `wc_get_price_decimals()` places, a space and the ISO 4217
   code (the order's currency; `get_woocommerce_currency()` for a cart);
-  the amount alone when the code is empty. Never the store's locale
+  the amount alone when the code is unknown — the transactional emails
+  take the order's code, else the store's, else none (they used to fall
+  back to `EUR`). Never the store's locale
   separators or a currency symbol. This changes `order_total` (first
   order: was the bare `get_total()`; transactional: was `wc_price()`),
   the transactional `order_subtotal` / `order_tax` / `order_shipping`,
@@ -12895,7 +12897,8 @@ place the shared parts live):
 - **Every automation** (welcome, first order, abandoned cart):
   `store_name` (blog name, plain text), `store_url`
   (`untrailingslashit( home_url() )`), `first_name` / `last_name` whatever
-  the contact sync's field selection, `<kind>_automation_at` and
+  the contact sync's field selection (left out when unknown — see the
+  rule below), `<kind>_automation_at` and
   `<kind>_coupon_code` / `<kind>_coupon_expires_at` — the code fields sent
   `''` until the flusher issues a code (DiscountCodeIssuer overwrites
   them; AutomationDiscount::issue() treats `''` as "no code yet").
@@ -12904,7 +12907,12 @@ place the shared parts live):
   (`get_order_number()`), `currency`; `order_id` and `order_currency` stay.
 - **Abandoned cart** adds `currency` and `abandoned_cart_url` (always
   `''`: no restore link is built — out of scope, a template links the
-  cart page); `product_description_N` is plain text (tags stripped,
+  cart page); `product_price_N` / `product_base_price_N` are one unit's
+  price with tax, `wc_get_price_including_tax()` of the current and the
+  regular price, whatever the shop displays (they were the display price,
+  which leaves tax out on a shop set to show prices without it; the
+  Discount Rules for WooCommerce reduction keeps the legacy Helper's
+  check); `product_description_N` is plain text (tags stripped,
   entities decoded, then escaped like the other product text);
   `product_url_N` / `product_image_url_N` are no longer HTML-escaped.
   `abandoned_cart_purchased_at` is not added to the reminder: it reaches
@@ -12917,13 +12925,30 @@ place the shared parts live):
   `store` (site URL, `get_site_url()`) beside `store_url` (front page);
   `order_currency` beside `currency`; `order_id` beside `order_number`;
   `site_title` beside `store_name`.
-**Reverses:** the omit-an-unknown-value rule for these parameters — the
-cart reminder's unknown name (F3-47, kept by PRO-1729) and an automation
-whose code was not made (CON-199's "left out, so an earlier code stays")
-are now sent `''`, which clears the value on the Smaily contact.
-**Unchanged:** HTML-escaping of text in the cart and transactional
-payloads (PRO-1537 / legacy parity); the cart price source (the store's
-display price, `Helper::get_*_price_with_tax()`).
+**Contact fields are left out, email-only fields are sent empty (Erkki,
+2026-12-08):** this refines the Story's "every parameter is always sent".
+A field that lives on the Smaily contact — `first_name`, `last_name`,
+`language`, the purchase marker `abandoned_cart_purchased_at` — is left
+out when the store does not know it, because Smaily wipes a field sent
+empty and keeps one left out (the F3-47 / PRO-1729 omit rule stays;
+`EmailParameters::names()`). An email-only field — `<kind>_coupon_code` /
+`<kind>_coupon_expires_at`, `abandoned_cart_url`, the product slots,
+`over_10_products` — is always sent, `''` when empty, so a stale code from
+an earlier email of the automation is cleared. This reverses CON-199's
+"left out, so an earlier code stays". The transactional emails are sent
+through `message/send.php` and write nothing to the contact, so their
+names stay as before (always sent).
+**Text stays HTML-escaped — a deliberate deviation from "text is plain":**
+the cart and transactional text values (names, product names and
+descriptions, methods, the store name) are `htmlspecialchars()`-escaped,
+so `&` goes out as `&amp;`. The escaping is a security fix, not
+cosmetics: the 2026-07-23 security delta audit found that checkout input
+(the billing name, chosen by whoever places the order, who also chooses
+the recipient) reached the transactional email unescaped — a content
+injection path into the email if Smaily's merge-tag substitution does not
+escape — and PRO-1537 escaped it, as the cart payload already did. Plain
+text here means no HTML markup in the value (descriptions are stripped of
+tags before they are escaped). Links are not escaped.
 **Personal data:** the names ride the queue rows like every field; the
 eraser blanks them (pinned by `SmailyQueuePrivacyTest`).
 **Relationships:** PRO-1681 (run markers), CON-199 (discount codes),
