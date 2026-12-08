@@ -53,6 +53,21 @@ final class TransactionalSuppressionTest extends TestCase {
 		self::assertFalse( $suppression->filter_processing_order( false ), 'The original value passes through unchanged.' );
 	}
 
+	public function test_on_hold_order_is_suppressed_under_the_order_confirmation_gate(): void {
+		// CON-502: a bank transfer or cheque order gets its confirmation on
+		// hold, so WooCommerce's On hold email goes the way of the Processing one.
+		$suppression = new TransactionalSuppression( $this->gate_open_for( TransactionalGate::TRIGGER_ORDER_CONFIRMATION ) );
+
+		self::assertFalse( $suppression->filter_on_hold_order( true ) );
+	}
+
+	public function test_on_hold_order_is_untouched_when_the_gate_is_closed(): void {
+		$suppression = new TransactionalSuppression( $this->gate_open_for( '' ) );
+
+		self::assertTrue( $suppression->filter_on_hold_order( true ) );
+		self::assertFalse( $suppression->filter_on_hold_order( false ) );
+	}
+
 	public function test_completed_order_is_suppressed_only_when_completed_is_a_shipped_status(): void {
 		$this->options['smly_plus_shipped_order_statuses'] = array( 'completed', 'shipped' );
 		$suppression                                        = new TransactionalSuppression( $this->gate_open_for( TransactionalGate::TRIGGER_SHIPPING_CONFIRMATION ) );

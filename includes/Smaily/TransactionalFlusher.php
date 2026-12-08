@@ -693,8 +693,18 @@ class TransactionalFlusher {
 		$order->update_meta_data( $meta_key, self::META_STATUS_FAILED_OPEN );
 		$order->save();
 
+		$to_status = isset( $payload['to_status'] ) ? (string) $payload['to_status'] : '';
+
 		if ( $trigger_type === TransactionalGate::TRIGGER_ORDER_CONFIRMATION ) {
-			TransactionalSuppression::fire_native_bypassing_suppression( TransactionalSuppression::EMAIL_CLASS_ORDER_CONFIRMATION, $order_id );
+			// A confirmation queued on hold (CON-500) falls back to the On
+			// hold email (CON-502): the Processing one would tell a shopper
+			// who has not paid that the order is being processed. The row's
+			// status, not the order's now: the email Smaily refused was the
+			// one for that status.
+			TransactionalSuppression::fire_native_bypassing_suppression(
+				$to_status === 'on-hold' ? TransactionalSuppression::EMAIL_CLASS_ON_HOLD_CONFIRMATION : TransactionalSuppression::EMAIL_CLASS_ORDER_CONFIRMATION,
+				$order_id
+			);
 			return;
 		}
 
@@ -702,7 +712,6 @@ class TransactionalFlusher {
 		// the transition that triggered this was into 'completed' — a
 		// custom shipped status was never suppressed, so there's nothing to
 		// re-fire; the mark_failed row above already records the incident.
-		$to_status = isset( $payload['to_status'] ) ? (string) $payload['to_status'] : '';
 		if ( $to_status === 'completed' ) {
 			TransactionalSuppression::fire_native_bypassing_suppression( TransactionalSuppression::EMAIL_CLASS_SHIPPING_CONFIRMATION, $order_id );
 		}

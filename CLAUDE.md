@@ -126,9 +126,10 @@ When none mounts the checkout the wrapper exits 2 and lists the running cli
 containers, and the guard's `snapshot`/`restore` warn and do nothing. The
 wrapper also fails a run whose phpunit exits 0 without running a test
 ("No tests executed!" from a filter that matches nothing). The scar (8 Dec
-2026, two parallel workers): both took the FIRST running wp-env, so a
-filtered run in one worktree ran — snapshot and restore included — in
-another worktree's container, printed no test output and exited 0.
+2026, two parallel workers, CON-502 among them): both took the FIRST
+running wp-env, so a filtered run in one worktree ran — snapshot and
+restore included — in another worktree's container, printed no test
+output and exited 0.
 
 If you must hand-roll a `docker exec`, use `phpunit.integration.xml.dist` —
 the default `phpunit.xml.dist` loads the UNIT bootstrap (no wp-load, no
