@@ -28,6 +28,9 @@
     "@typescript-eslint/typescript-estree@6": {
       "minimatch": "^11.0.1"
     },
+    "@wordpress/scripts@27": {
+      "cross-spawn@5": "^6.0.8"
+    },
     "adm-zip": "^0.6.1",
     "copy-webpack-plugin@10": {
       "serialize-javascript": "^7.0.5"
@@ -48,6 +51,9 @@
     },
     "puppeteer-core@20": {
       "ws": "^8.17.1"
+    },
+    "sockjs@0.3": {
+      "websocket-driver": "^0.8.0"
     },
     "uuid@<11.1.1": "^11.1.1",
     "webpack-dev-server": "^5.2.1"

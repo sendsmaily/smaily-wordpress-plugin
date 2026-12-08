@@ -8295,6 +8295,21 @@ get-uri is a major under puppeteer's proxy agent). The estree packages call
 only the named `minimatch()` export, which 11 keeps; get-uri uses the same
 basic-ftp `Client` methods in 6. Admin, storefront and block bundles stayed
 byte-identical.
+**Addendum (2026-12-08, after 3.28.0):** three more overrides. The root gets
+`flat-cache@3 → rimraf ^6.1.4`: glob is patched only in 14.0.6
+(GHSA-c6wh-w8c3-cv3g), rimraf 3 asks for glob 7, and rimraf 6 brings glob 14;
+flat-cache calls only `require('rimraf').sync( file, { glob: false } )`, which
+rimraf 6 keeps. `blocks/` gets `@wordpress/scripts@27 → cross-spawn@5 ^6.0.8`
+(two Windows command-injection advisories; wp-scripts asks for `^5.1.0` and
+calls only `spawn()` and `.sync()`, which 6 keeps; the `cross-spawn` 7 copies
+under ESLint, execa and webpack-cli are already patched) and
+`sockjs@0.3 → websocket-driver ^0.8.0` (sockjs asks for `^0.7.4`; its
+faye-websocket calls `http()`, `client()`, `isWebSocket()`,
+`validateOptions()` and the `driver/headers` module, which 0.8 keeps). Not
+fixed: glob 7 in `blocks/` — test-exclude, npm-packlist and three rimraf
+copies call glob 7's callback form, which glob 14 removed, and Jest 29,
+markdownlint-cli and globby 6 pass glob 7 options; glob 7 builds its ignore
+patterns without the root path the advisory is about. Admin, storefront and block bundles stayed byte-identical.
 
 ### PRO-3996 — An order or a login removes the buyer's carts, not an accented address's (2026-10-09)
 
@@ -13244,3 +13259,31 @@ with its key and plays a failing engine (`set_store_uninstall_fails()`).
 (§16 from Disconnect and uninstall). Pinned by
 `tests/Unit/Smaily/RecEngine/SetupExchangeTest.php` and
 `tests/Integration/RecEngineSetupExchangeTest.php`.
+
+### CON-272 — The admin's browser follows a console link only on the engine host (2026-12-08)
+
+**Context:** the "Open Campaign Intelligence" button (CON-228) asks the engine
+for a one-time §24 link and sends the admin's signed-in browser there.
+`ConsoleEntryEndpoint::is_engine_link()` accepted any `https://` URL, so a
+compromised or misconfigured engine answer could send an admin to any site
+(security delta audit 2026-11-02, L2). Contract §24 calls the URL opaque and
+shows it on `https://intelligence.smaily.com`; it names no other host.
+**Decision:** the endpoint answers a link only when
+`SetupExchange::is_allowed_engine_url()` accepts it — the setup exchange's own
+rule (PRO-3623: `https`, exactly `intelligence.smaily.com`, no port, no user
+info), called, never copied, so the integration suite's
+`SMAILY_CONNECT_TEST_ENGINE_HOST` applies the same way. Any other link gets the
+route's existing `502 invalid_engine_response`, now with a `message` the plugin
+words (never the engine's text or the link, CON-301); the admin's tab is closed
+and nothing is opened. `is_engine_link()` is gone.
+**What it does not check:** the stored connection. The rule reads only the link
+the engine answers, so a connection stored on another host (PRO-3623 keeps it)
+still syncs, disconnects and shows its console address on a `404`; only a link
+off the engine host is refused. The audit's suggestion (the stored base URL's
+host) was not taken: it would trust exactly the stored host PRO-3623 no longer
+lets a new connection choose.
+**Relationships:** PRO-3623 (the rule), CON-228 (the route), CON-301 (plugin-
+worded messages). Pinned by `tests/Unit/REST/ConsoleEntryEndpointTest.php`,
+`tests/Integration/ConsoleEntryTest.php` (mock switch
+`RecEngineMockServer::set_console_entry_link_base()`) and
+`admin/src/components/steps/OpenConsoleButton.test.tsx`.

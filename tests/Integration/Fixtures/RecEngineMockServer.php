@@ -380,6 +380,14 @@ final class RecEngineMockServer {
 	}
 
 	/**
+	 * Answer §24 with a link on this origin instead of the mock's own
+	 * (`https://elsewhere.example`, CON-272); null goes back to the mock's.
+	 */
+	public function set_console_entry_link_base( ?string $origin ): void {
+		$this->write_state( array( 'console_entry_link_base' => $origin ) );
+	}
+
+	/**
 	 * Every §24 call the engine received, each `{email}`.
 	 *
 	 * @return array<int, array<string, mixed>>
