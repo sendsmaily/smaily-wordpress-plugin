@@ -129,6 +129,9 @@ msgid "View Event Log"
 msgstr ""
 
 #: includes/Notifications/NotificationManager.php:475
+msgid "Smaily Connect: connect your store to Smaily to sync contacts and set up automated emails."
+msgstr ""
+
 #: includes/Notifications/NotificationManager.php:525
 #: admin/src/components/banners/SmailyInvitationBanner.tsx:15
 msgid "Connect your store to Smaily to sync contacts and set up automated emails."
