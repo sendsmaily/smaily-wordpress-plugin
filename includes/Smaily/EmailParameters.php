@@ -27,6 +27,12 @@ use Smaily\Connect\Integrations\WooCommerce\AutomationDiscount;
  *   - an automation's `<kind>_automation_at` run marker and its
  *     `<kind>_coupon_code` / `<kind>_coupon_expires_at`, sent empty until
  *     the flusher issues a code (DiscountCodeIssuer overwrites them).
+ *
+ * The one exception to "sent empty" (Erkki, 2026-12-08): a field that lives
+ * on the Smaily contact — the names, `language`, the purchase marker — is
+ * left out when the store does not know it, because Smaily wipes a field
+ * sent empty and keeps one left out (F3-47). An email-only field (a
+ * discount code, a product slot, `abandoned_cart_url`) is always sent.
  */
 final class EmailParameters {
 
@@ -64,6 +70,22 @@ final class EmailParameters {
 		}
 
 		return $fields;
+	}
+
+	/**
+	 * The contact's names as an automation sends them: each known name,
+	 * trimmed; an unknown one left out, so Smaily keeps the name it holds.
+	 *
+	 * @return array<string, string>
+	 */
+	public static function names( string $first_name, string $last_name ): array {
+		return array_filter(
+			array(
+				'first_name' => trim( $first_name ),
+				'last_name'  => trim( $last_name ),
+			),
+			static fn ( string $name ): bool => $name !== ''
+		);
 	}
 
 	/** Text without HTML tags or entities. */

@@ -308,18 +308,19 @@ final class CartPipelineTest extends TestCase {
 		self::assertSame( 'Maasikas', $address['last_name'] );
 	}
 
-	public function test_a_shopper_with_no_stored_name_gets_the_name_fields_empty(): void {
-		// CON-495: every common email parameter rides every reminder, a value
-		// the store cannot give as '' — the names too (they used to be
-		// omitted, F3-47).
+	public function test_a_shopper_with_no_stored_name_omits_the_name_fields(): void {
+		// Contact-level omit rule (F3-47): Smaily leaves an ABSENT field intact
+		// and WIPES an empty one — a nameless shopper must not clear the name
+		// their contact already carries. (The product slots are the opposite by
+		// design: sending them empty is what clears the previous cart.)
 		$this->map_abandoned_cart_workflow( '9191' );
 		$this->seed_credentials();
 
 		$address = $this->remind_one_cart( $this->make_user( 'nameless-cart' ) );
 
-		self::assertSame( '', $address['first_name'], 'An unknown name is sent empty.' );
-		self::assertSame( '', $address['last_name'] );
-		self::assertSame( '', $address['product_name_2'] );
+		self::assertArrayNotHasKey( 'first_name', $address, 'An unknown name is omitted, never sent empty.' );
+		self::assertArrayNotHasKey( 'last_name', $address );
+		self::assertSame( '', $address['product_name_2'], 'The product slots still ride the wire empty — only the CONTACT fields are omit-on-unknown.' );
 	}
 
 	public function test_guest_cart_syncs_once_a_checkout_email_is_known(): void {

@@ -40,9 +40,10 @@ use Smaily\Connect\Support\ContactLanguageResolver;
  * one Smaily template serves every shop platform: `store_name`, `store_url`,
  * `currency`, `abandoned_cart_url` ('' — no restore link is built), the
  * discount code fields ('' until the flusher issues a code), amounts as
- * `99.99 EUR`, the description as plain text and the links unescaped. Every
- * one of them is always sent, a value the store cannot give as '' — an
- * unknown name too, which the reminder used to omit (F3-47, PRO-1729).
+ * `99.99 EUR` with tax, the description as plain text and the links
+ * unescaped. Every email-only field is always sent, a value the store
+ * cannot give as ''. A contact field the store does not know — a name, the
+ * language — stays left out (F3-47), so the reminder never wipes it.
  *
  * Differences from the legacy `Cron::prepare_*` pair (removed, CON-182), by design:
  *   - input is the tracker row's own JSON shape (scalars), never a
@@ -194,10 +195,9 @@ class CartPayloadBuilder {
 
 		// The shopper's name always rides the reminder (PRO-1729) — the
 		// selection's first_name/last_name keys default to false and no UI
-		// writes them. A name we don't know is sent empty, like every common
-		// email parameter (CON-495).
-		$fields['first_name'] = $first;
-		$fields['last_name']  = $last;
+		// writes them. Left out when we don't know it: Smaily leaves an
+		// absent field intact and WIPES an empty one (F3-47, CON-495).
+		$fields += EmailParameters::names( $first, $last );
 
 		foreach ( $sync_fields as $field => $enabled ) {
 			if ( ! $enabled ) {
@@ -342,23 +342,33 @@ class CartPayloadBuilder {
 	}
 
 	/**
-	 * The current price per unit — the same source as the legacy pass
-	 * (Helper price incl. tax); the caller formats it (CON-495). Protected
-	 * seam: needs a real WC pricing stack, so unit tests stub it.
+	 * The current price of one unit, tax included whatever the store shows
+	 * in its shop (CON-495); the caller formats it. A reduction the
+	 * Discount Rules for WooCommerce plugin reports is applied under the
+	 * same check as the legacy Helper. Protected seam: needs a real WC pricing stack, so
+	 * unit tests stub it.
 	 *
 	 * @param \WC_Product $product
 	 */
 	protected function sale_price( $product ): float {
-		return (float) \Smaily_Connect\Integrations\WooCommerce\Helper::get_current_price_with_tax( $product );
+		$price = (float) wc_get_price_including_tax( $product, array( 'price' => $product->get_price() ) );
+		if ( ! function_exists( 'is_plugin_active' ) || ! is_plugin_active( 'woo-discount-rules/woo-discount-rules.php' ) ) {
+			return $price;
+		}
+
+		$percent = (float) apply_filters( 'advanced_woo_discount_rules_get_product_discount_percentage', 0, $product );
+
+		return $percent > 0 ? round( $price * ( 1 - $percent / 100 ), wc_get_price_decimals() ) : $price;
 	}
 
 	/**
-	 * The regular price per unit, before any reduction (see sale_price).
+	 * The regular price of one unit, before any reduction, tax included
+	 * (see sale_price).
 	 *
 	 * @param \WC_Product $product
 	 */
 	protected function base_price( $product ): float {
-		return (float) \Smaily_Connect\Integrations\WooCommerce\Helper::get_regular_price_with_tax( $product );
+		return (float) wc_get_price_including_tax( $product, array( 'price' => $product->get_regular_price() ) );
 	}
 
 	/**

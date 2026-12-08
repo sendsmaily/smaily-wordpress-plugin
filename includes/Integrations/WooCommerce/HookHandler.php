@@ -716,15 +716,12 @@ class HookHandler {
 
 	/**
 	 * The order's billing name as an automation email sends it (CON-495):
-	 * both names always, a missing one as ''.
+	 * each name the order knows; an unknown one is left out.
 	 *
-	 * @return array{first_name: string, last_name: string}
+	 * @return array<string, string>
 	 */
 	private static function order_names( \WC_Order $order ): array {
-		return array(
-			'first_name' => trim( (string) $order->get_billing_first_name() ),
-			'last_name'  => trim( (string) $order->get_billing_last_name() ),
-		);
+		return EmailParameters::names( (string) $order->get_billing_first_name(), (string) $order->get_billing_last_name() );
 	}
 
 	/**
@@ -819,8 +816,8 @@ class HookHandler {
 
 	/**
 	 * The contact sync's fields plus the common email parameters (CON-495):
-	 * the names ride the email whatever the merchant's field selection, a
-	 * name the account lacks as ''.
+	 * the names ride the email whatever the merchant's field selection; a
+	 * name the account lacks is left out.
 	 *
 	 * @param string $trigger AutomationRouter trigger slug — also picks the
 	 *                        PRO-1681 marker field recording this run.
@@ -832,10 +829,7 @@ class HookHandler {
 			'email'  => (string) $user->user_email,
 			'fields' => array_merge(
 				$this->payload_builder()->build_fields( $user ),
-				array(
-					'first_name' => trim( (string) $user->first_name ),
-					'last_name'  => trim( (string) $user->last_name ),
-				),
+				EmailParameters::names( (string) $user->first_name, (string) $user->last_name ),
 				EmailParameters::automation( $trigger )
 			),
 		);

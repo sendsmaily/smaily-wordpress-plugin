@@ -409,9 +409,13 @@ class TransactionalPayloadBuilder {
 		return ProductMatrixBuilder::image_url( $product );
 	}
 
+	/**
+	 * The order's currency code, else the store's, else '' (CON-495: an
+	 * unknown code is never guessed; the amounts then carry none).
+	 */
 	private function currency( \WC_Order $order ): string {
 		$currency = trim( (string) $order->get_currency() );
-		return $currency !== '' ? $currency : 'EUR';
+		return $currency !== '' ? $currency : trim( (string) get_woocommerce_currency() );
 	}
 
 	/**
