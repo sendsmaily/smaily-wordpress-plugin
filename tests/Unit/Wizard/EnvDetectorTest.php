@@ -43,6 +43,9 @@ final class EnvDetectorTest extends TestCase {
 		);
 		Functions\when( 'wc_get_orders' )->justReturn( array() );
 		Functions\when( 'wc_get_order_statuses' )->justReturn( array() );
+		// No kept store totals (CON-273): every snapshot counts.
+		Functions\when( 'get_transient' )->justReturn( false );
+		Functions\when( 'set_transient' )->justReturn( true );
 		// saved_settings() lists the detected languages' accounts (CON-446).
 		Functions\when( 'get_locale' )->justReturn( 'en_US' );
 
@@ -220,6 +223,88 @@ final class EnvDetectorTest extends TestCase {
 
 		self::assertSame( 42, $snapshot['storeTotals']['customers'] );
 		self::assertSame( 10, $snapshot['storeTotals']['products'] );
+	}
+
+	public function test_snapshot_counts_once_and_keeps_the_totals_for_five_minutes(): void {
+		Functions\when( 'count_users' )->justReturn( array( 'total_users' => 42 ) );
+		$kept = array();
+		Functions\when( 'set_transient' )->alias(
+			static function ( string $key, $value, int $ttl ) use ( &$kept ): bool {
+				$kept[] = array( $key, $value, $ttl );
+				return true;
+			}
+		);
+
+		( new EnvDetector() )->snapshot();
+
+		self::assertSame(
+			array(
+				array(
+					EnvDetector::STORE_TOTALS_TRANSIENT,
+					array(
+						'customers'       => 42,
+						'engineCustomers' => 0,
+						'orders'          => 0,
+						'products'        => 0,
+					),
+					300,
+				),
+			),
+			$kept
+		);
+	}
+
+	public function test_snapshot_reads_kept_totals_without_counting(): void {
+		Functions\when( 'get_transient' )->justReturn(
+			array(
+				'customers'       => 9,
+				'engineCustomers' => 4,
+				'orders'          => 17,
+				'products'        => 3,
+			)
+		);
+		$counted = static function (): void {
+			throw new \LogicException( 'Kept totals must not be counted again.' );
+		};
+		Functions\when( 'count_users' )->alias( $counted );
+		Functions\when( 'wc_get_orders' )->alias( $counted );
+		Functions\when( 'wp_count_posts' )->alias( $counted );
+		Functions\when( 'set_transient' )->alias( $counted );
+
+		$totals = ( new EnvDetector() )->snapshot()['storeTotals'];
+
+		self::assertSame(
+			array(
+				'customers'       => 9,
+				'engineCustomers' => 4,
+				'orders'          => 17,
+				'products'        => 3,
+			),
+			$totals
+		);
+	}
+
+	public function test_a_change_of_the_contact_sync_or_the_engine_config_forgets_the_totals(): void {
+		EnvDetector::register();
+
+		foreach ( array( 'smaily_connect_subscriber_sync_enabled', 'smly_plus_contact_sync_mode', 'smly_rec_config' ) as $option ) {
+			foreach ( array( 'add_option_', 'update_option_', 'delete_option_' ) as $hook ) {
+				self::assertNotFalse(
+					has_action( $hook . $option, array( EnvDetector::class, 'forget_store_totals' ) ),
+					"{$hook}{$option} must forget the kept totals"
+				);
+			}
+		}
+
+		$deleted = array();
+		Functions\when( 'delete_transient' )->alias(
+			static function ( string $key ) use ( &$deleted ): bool {
+				$deleted[] = $key;
+				return true;
+			}
+		);
+		EnvDetector::forget_store_totals();
+		self::assertSame( array( EnvDetector::STORE_TOTALS_TRANSIENT ), $deleted );
 	}
 
 	public function test_snapshot_detects_elementor_via_constant(): void {

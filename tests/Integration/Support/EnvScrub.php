@@ -62,6 +62,8 @@ final class EnvScrub {
 				delete_transient( substr( (string) $name, strlen( '_transient_' ) ) );
 			}
 		}
+		// CON-273: the admin's kept store totals are a transient too.
+		delete_transient( \Smaily\Connect\Wizard\EnvDetector::STORE_TOTALS_TRANSIENT );
 		$legacy_options = array(
 			'smaily_connect_api_credentials',
 			'smaily_connect_subscriber_sync_enabled',

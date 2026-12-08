@@ -91,6 +91,7 @@ use Smaily\Connect\Smaily\TransactionalResend;
 use Smaily\Connect\Smaily\TransactionalStatus;
 use Smaily\Connect\Smaily\TransactionalSuppression;
 use Smaily\Connect\Smaily\WorkflowResolverInterface;
+use Smaily\Connect\Wizard\EnvDetector;
 
 /**
  * Singleton entry point invoked from smaily-connect.php.
@@ -282,6 +283,10 @@ final class Bootstrap {
 		if ( is_multisite() ) {
 			NetworkAccounts::register();
 		}
+
+		// The admin's kept store totals (CON-273): a change of the contact
+		// sync or the engine config deletes them, so the next page counts.
+		EnvDetector::register();
 
 		// Storefront browse-beacon enqueue (3.4.3). wp_enqueue_scripts is a
 		// front-end-only hook; StorefrontBeacon::enqueue() self-gates on

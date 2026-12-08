@@ -84,7 +84,43 @@ use Smaily\Connect\Smaily\TransactionalPayloadBuilder;
 class EnvDetector {
 
 	/**
-	 * Snapshot the full env payload. Pure read — does not write options.
+	 * The transient that keeps `storeTotals` (CON-273): the four counts run
+	 * once in STORE_TOTALS_TTL, not on every load of a Smaily Connect page.
+	 */
+	public const STORE_TOTALS_TRANSIENT = 'smly_plus_store_totals';
+
+	/** How long the counts are kept: 5 minutes, in seconds. */
+	public const STORE_TOTALS_TTL = 300;
+
+	/**
+	 * The options that change which users `engineCustomers` counts: the
+	 * contact-sync switch and mode (the contact audience) and the stored
+	 * engine config (the history horizon of the customer scope). A change
+	 * of one deletes the kept counts.
+	 */
+	private const STORE_TOTALS_INPUTS = array(
+		ContactSyncMode::OPTION_SYNC_ENABLED,
+		ContactSyncMode::OPTION_MODE,
+		RecEngineSettings::OPTION_CONFIG,
+	);
+
+	/** Hooked from Bootstrap::boot() on every request, REST saves included. */
+	public static function register(): void {
+		foreach ( self::STORE_TOTALS_INPUTS as $option ) {
+			foreach ( array( 'add_option_', 'update_option_', 'delete_option_' ) as $hook ) {
+				add_action( $hook . $option, array( self::class, 'forget_store_totals' ) );
+			}
+		}
+	}
+
+	/** Deletes the kept counts; the next Smaily Connect page counts again. */
+	public static function forget_store_totals(): void {
+		delete_transient( self::STORE_TOTALS_TRANSIENT );
+	}
+
+	/**
+	 * Snapshot the full env payload. Does not write options; it keeps the
+	 * store totals in a transient (CON-273).
 	 *
 	 * @return array{
 	 *   detectedLanguages: array<int, string>,
@@ -296,15 +332,33 @@ class EnvDetector {
 	}
 
 	/**
+	 * The four counts, from the transient while it holds them; otherwise
+	 * counted once and kept for STORE_TOTALS_TTL (CON-273). On a large
+	 * store each count is a query over a whole table — the orders count
+	 * loads every order id.
+	 *
 	 * @return array{customers: int, engineCustomers: int, orders: int, products: int}
 	 */
 	private function store_totals(): array {
-		return array(
+		$kept = get_transient( self::STORE_TOTALS_TRANSIENT );
+		if ( is_array( $kept ) && isset( $kept['customers'], $kept['engineCustomers'], $kept['orders'], $kept['products'] ) ) {
+			return array(
+				'customers'       => (int) $kept['customers'],
+				'engineCustomers' => (int) $kept['engineCustomers'],
+				'orders'          => (int) $kept['orders'],
+				'products'        => (int) $kept['products'],
+			);
+		}
+
+		$totals = array(
 			'customers'       => $this->customers_count(),
 			'engineCustomers' => $this->engine_customers_count(),
 			'orders'          => $this->orders_count(),
 			'products'        => $this->products_count(),
 		);
+		set_transient( self::STORE_TOTALS_TRANSIENT, $totals, self::STORE_TOTALS_TTL );
+
+		return $totals;
 	}
 
 	/**
