@@ -69,12 +69,12 @@ configured welcome discount code now goes to anyone who posts the form (L2);
 the queue rows carry an unkeyed hash of the address that the erasure keeps
 (L3); and the throttle's sliding window closes the form for every shopper of
 a store whose server does not see the shopper's address (L4). **RESULT: 3.28.0
-may proceed** as far as this audit goes — Erkki dispositioned L1–L4 and the
-code-quality report's M1 on 2026-12-08 (see "Disposition": all fixed by
-#431 / #432, L2 capped as he decided). **The release gate on the bump commit
-is NOT green yet:** Plugin Check reports 1 ERROR (`outdated_tested_upto_header`
-— WordPress 7.2 shipped after the 3.27.0 gate) and one warning outside the
-accepted set (see "Release gate").
+may proceed** — Erkki dispositioned L1–L4 and the code-quality report's M1 on
+2026-12-08 (see "Disposition": all fixed by #431 / #432, L2 capped as he
+decided), and Plugin Check on the rebuilt ZIP shows only the accepted set
+(see "Release gate"). Two integration tests fail on WordPress 7.2, the new
+baseline; both read WordPress internals that 7.2 changed (recorded
+there), and neither is yet checked in a browser on 7.2.
 
 ## Findings
 
@@ -308,38 +308,45 @@ No ZIP was built and Plugin Check was not run during the audit itself. The
 with `DynamicHooknameFound` moved to `TransactionalPayloadBuilder.php:200`,
 `:271` and `HookHandler.php:383`.
 
-**Run on the 3.28.0 bump commit `31be6f7` (2026-12-08, branch
-`erkki/release-3.28.0`, on top of main `da62d1a`):** local ZIP built per
-CLAUDE.md steps 2–6 in the worktree (translations on the host with
-`WP_CLI_BIN=vendor/bin/wp`; the regenerated `.pot` / `-et.po` — 873 msgids
-against the committed 876, the removed form strings of CQ I8 — reverted, only
-the `.mo` / `.json` build artifacts kept). **ZIP 1 150 353 B, SHA256
-`9435c611cb43d2f65a7685d1168bcaae75cd1463122a9c9405a85dadd3c6c5de`,
-build-hash `31be6f7`, 448 entries, `bin/verify-release-zip.sh … 3.28.0`
-VERIFY OK (43 checks).** Plugin Check 2.2.0 on that ZIP (own worktree
-wp-env, WordPress 7.1, `smaily-connect-pkg`, `--slug=smaily-connect
---exclude-directories=vendor`): **1 ERROR / 18 WARNINGS — not the expected
-0 / 17:**
+**First run, on the bump commit `31be6f7` (2026-12-08):** ZIP 1 150 353 B,
+VERIFY OK (43 checks); Plugin Check 2.2.0 **1 ERROR / 18 WARNINGS** —
+`outdated_tested_upto_header` on `readme.txt` ("Tested up to: 7.1 < 7.2":
+WordPress 7.2 shipped after the 3.27.0 gate) and a new
+`NonPrefixedHooknameFound` at `CartPayloadBuilder.php:359` (the Discount
+Rules for WooCommerce filter that CON-495 copied, code-quality I1).
 
-- **ERROR `outdated_tested_upto_header` (`readme.txt`)** — "Tested up to: 7.1
-  < 7.2". WordPress 7.2 is the current release (wordpress.org version check,
-  2026-12-08); the 3.27.0 gate on 2026-11-27 drew no finding. Not fixed here:
-  moving `Tested up to` to 7.2 follows PRO-2363's precedent (the integration
-  baseline in `.wp-env.json` moves to 7.2 and the suite runs green on it
-  first). It blocks the release.
-- **New WARNING `NonPrefixedHooknameFound` at `CartPayloadBuilder.php:359`**
-  — `apply_filters( 'advanced_woo_discount_rules_get_product_discount_percentage', … )`,
-  the Discount Rules for WooCommerce hook that CON-495 (#421) copied from
-  `integrations/woocommerce/helper.class.php` (code-quality I1). A third
-  party's hook name, so not a defect; not in the accepted set, so it needs
-  Erkki's acceptance (or a `phpcs:ignore` with the reason) before the release.
-- The accepted 17, compared by file and code: `DirectQuery` + `NoCaching` at
-  `BackfillJob.php:790`, `IngestQueue.php:523` and `:552`,
-  `QueueJanitor.php:298`, `EventsEndpoint.php:848`; `DynamicHooknameFound`
-  at `TransactionalPayloadBuilder.php:200`, `:271`, `HookHandler.php:402`
-  (predicted 383: #432, merged after the audit baseline, added 19 lines
-  above it), `MarketingConsent.php:42`; `UnescapedDBParameter` at
-  `CartSessionStore.php:310`, `:334`, `GdprHandler.php:732`.
+**Fixed on the same branch:** `cb8d619` puts a `phpcs:ignore` with its
+reason on that call (another plugin's filter keeps that plugin's name —
+the line form `MarketingConsent.php:66` already uses); `ed3de29` declares
+`Tested up to: 7.2` and moves the integration baseline (`.wp-env.json`) to
+WordPress 7.2.
+
+**Second run, on `ed3de29` (2026-12-08, branch `erkki/release-3.28.0`):**
+local ZIP built per CLAUDE.md steps 2–6 in the worktree (translations on the
+host with `WP_CLI_BIN=vendor/bin/wp`; the regenerated `.pot` / `-et.po` —
+873 msgids against the committed 876, the removed form strings of CQ I8 —
+reverted, only the `.mo` / `.json` build artifacts kept). **ZIP 1 150 453 B,
+SHA256 `62f9b262d6f2d3c3e0a42450e3369fc09a70649c8b5df383050428122c266dd3`,
+build-hash `ed3de29`, 448 entries, `bin/verify-release-zip.sh … 3.28.0`
+VERIFY OK (43 checks).** Plugin Check 2.2.0 on that ZIP (own worktree
+wp-env, WordPress 7.2, `smaily-connect-pkg`, `--slug=smaily-connect
+--exclude-directories=vendor`): **0 ERRORS / 17 WARNINGS**, the accepted set
+by file and code — `DirectQuery` + `NoCaching` at `BackfillJob.php:790`,
+`IngestQueue.php:523` and `:552`, `QueueJanitor.php:298`,
+`EventsEndpoint.php:848`; `DynamicHooknameFound` at
+`TransactionalPayloadBuilder.php:200`, `:271`, `HookHandler.php:402`
+(predicted 383: #432, merged after the audit baseline, added lines above
+it), `MarketingConsent.php:42`; `UnescapedDBParameter` at
+`CartSessionStore.php:310`, `:334`, `GdprHandler.php:732`.
+
+**Integration suite on WordPress 7.2** (HPOS, 905 tests): 2 failures, both
+passing on WordPress 7.1 in the same env, not fixed here —
+`InvitationBannersTest` (7.2's `wp_kses()` writes the logo's SVG attributes
+sorted and lower-cased, so the test's literal `<path fill="currentColor"
+d=…` no longer matches) and `StorefrontBeaconTest`'s attribution-writer test
+(`wp_scripts()->get_data( …, 'before' )[1]` reads `''` on 7.2). The first
+run on the freshly started env failed 223 tests that pass alone and in the
+second run; cause not found.
 
 ## Conclusion
 

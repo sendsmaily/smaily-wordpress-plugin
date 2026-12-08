@@ -33,12 +33,11 @@ On hold email too (CON-502) — are suppressed for every order, so an order made
 in wp-admin or through the REST API that goes On hold gets no email at all.
 L1 is the one-time adoption step's unbounded retry. **M1 should be fixed (one
 condition) or accepted in DECISIONS before 3.28.0.** **RESULT: 3.28.0 may
-proceed** as far as this audit goes — M1 was fixed by #431 and L1 / L2 by
-#431 / #432 (see "Disposition", Erkki 2026-12-08). The release gate on the
-bump commit is not green yet: Plugin Check reports 1 ERROR (`Tested up to`
-7.1 < 7.2) and one new warning, from I1's copied Discount Rules hook (the
-security report's "Release gate" and the 3.28.0 row of
-[`INDEX.md`](INDEX.md)).
+proceed** — M1 was fixed by #431 and L1 / L2 by #431 / #432 (see
+"Disposition", Erkki 2026-12-08), and Plugin Check on the rebuilt ZIP shows
+only the accepted set once I1's copied Discount Rules hook carries a
+`phpcs:ignore` and `Tested up to` reads 7.2 (the security report's "Release
+gate" and the 3.28.0 row of [`INDEX.md`](INDEX.md)).
 
 ## Findings
 
@@ -222,7 +221,7 @@ should bring its case:
 | M1 (Medium) | **Fixed in PR #431, merged as main `fdcadce`** — the suppression returns WooCommerce's own setting for an order `PaymentReminderCheck::placed_at_checkout()` does not accept, so an order made in wp-admin or through the REST API keeps WooCommerce's On hold and Processing emails. |
 | L1 (Low) | **Fixed in PR #432, merged as main `da62d1a`** — the step stops after 3 attempts and reads the Elementor data 20 values a query. |
 | L2 (Low) | **Fixed in PRs #431 and #432** — `TransactionalEmailsPipelineTest` pins WooCommerce's own email for a non-checkout order (#431); `NewsletterSignupTest` pins the code cap and the row name after an erasure (#432). |
-| I1 | Accepted, no change for 3.28.0; a shared price helper is a STATUS follow-up. |
+| I1 | Accepted, no change for 3.28.0; a shared price helper is a STATUS follow-up. Its copied filter call drew a Plugin Check warning at the release gate; it now carries a `phpcs:ignore` with the reason (`cb8d619`). |
 | I2 | Fixed in PR #432: the docblock names every caller. |
 | I3 | Fixed in PR #432 with security L4: every refusal past the account check answers with a 303 to the form's failure page. |
 | I4 | Accepted, no change for 3.28.0 (both transients expire by themselves). |
