@@ -397,6 +397,10 @@ msgstr ""
 msgid "Setup URL must include the engine host (e.g. https://<host>/setup/<token>)."
 msgstr ""
 
+#: includes/REST/ConsoleEntryEndpoint.php:112
+msgid "Campaign Intelligence answered with a link that does not lead to Campaign Intelligence, so it was not opened. Try again later, and contact Smaily if this keeps happening."
+msgstr ""
+
 #: includes/REST/RecEngineEndpoint.php:199
 msgid "This setup link does not point to Smaily Campaign Intelligence. Copy the setup link again from your Smaily account — it starts with https://intelligence.smaily.com/setup/."
 msgstr ""

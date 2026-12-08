@@ -15,6 +15,7 @@ use Smaily\Connect\Constants;
 use Smaily\Connect\Settings\RecEngineSettings;
 use Smaily\Connect\Smaily\RecEngine\ApiException;
 use Smaily\Connect\Smaily\RecEngine\Client;
+use Smaily\Connect\Smaily\RecEngine\SetupExchange;
 use Smaily\Connect\Support\Url;
 use WP_REST_Request;
 use WP_REST_Response;
@@ -43,7 +44,11 @@ use WP_REST_Response;
  *   - 502 `api_key_rejected` — the engine refused the key (401): reconnect.
  *   - 429 `rate_limited` (+ `retry_after` seconds when the engine sent one).
  *   - 400 `no_admin_email` — the WP user has no usable email.
- *   - 502 `engine_unavailable` / `invalid_engine_response` — anything else.
+ *   - 502 `invalid_engine_response` (+ the plugin's own `message`) — the
+ *     link is not on the engine host a new connection may use
+ *     (SetupExchange::is_allowed_engine_url(), CON-272): the admin's browser
+ *     is not sent there.
+ *   - 502 `engine_unavailable` — anything else.
  *
  * Auth: a signed-in user, a valid `wp_rest` nonce in `X-WP-Nonce` (checked
  * here too, not left to cookie auth alone) and `manage_options`.
@@ -100,8 +105,14 @@ class ConsoleEntryEndpoint {
 		}
 
 		$url = isset( $link['url'] ) && is_string( $link['url'] ) ? $link['url'] : '';
-		if ( ! $this->is_engine_link( $url ) ) {
-			return self::answer( array( 'error' => 'invalid_engine_response' ), 502 );
+		if ( ! SetupExchange::is_allowed_engine_url( $url ) ) {
+			return self::answer(
+				array(
+					'error'   => 'invalid_engine_response',
+					'message' => __( 'Campaign Intelligence answered with a link that does not lead to Campaign Intelligence, so it was not opened. Try again later, and contact Smaily if this keeps happening.', 'smaily-connect' ),
+				),
+				502
+			);
 		}
 
 		return self::answer(
@@ -125,12 +136,6 @@ class ConsoleEntryEndpoint {
 			return '';
 		}
 		return $origin . '/login';
-	}
-
-	/** A web link the admin may open: https, or on the engine's own origin. */
-	private function is_engine_link( string $url ): bool {
-		return stripos( $url, 'https://' ) === 0
-			|| strpos( $url, rtrim( $this->settings->base_url(), '/' ) . '/' ) === 0;
 	}
 
 	/**
