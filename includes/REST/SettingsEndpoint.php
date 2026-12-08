@@ -24,6 +24,7 @@ use Smaily\Connect\Settings\Subdomain;
 use Smaily\Connect\Smaily\CartAbandonmentSweeper;
 use Smaily\Connect\Smaily\ContactSyncMode;
 use Smaily\Connect\Smaily\TransactionalGate;
+use Smaily\Connect\Smaily\TransactionalOrderFields;
 use Smaily\Connect\Smaily\TransactionalPayloadBuilder;
 use WP_Error;
 use WP_REST_Request;
@@ -724,6 +725,12 @@ class SettingsEndpoint {
 			? $data['shippedOrderStatuses']
 			: array();
 		update_option( 'smly_plus_shipped_order_statuses', self::sanitize_statuses( $statuses_raw ) );
+
+		// CON-501: the order fields ticked for the emails — left as stored
+		// when the payload carries no list.
+		if ( isset( $data['transactionalOrderFields'] ) && is_array( $data['transactionalOrderFields'] ) ) {
+			update_option( TransactionalOrderFields::OPTION, TransactionalOrderFields::sanitize( $data['transactionalOrderFields'] ) );
+		}
 	}
 
 	/**

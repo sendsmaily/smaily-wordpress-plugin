@@ -14,6 +14,11 @@ vi.mock('../../api/workflows', () => ({
   listWorkflows: vi.fn(),
 }));
 
+// The order fields card reads its own route (CON-501, its own test).
+vi.mock('../../api/transactionalOrderFields', () => ({
+  getTransactionalOrderFields: vi.fn().mockResolvedValue({ fields: [] }),
+}));
+
 const workflowsMock = vi.mocked(listWorkflows);
 
 function baseState(): WizardState {

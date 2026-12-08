@@ -10,6 +10,7 @@ import {
 } from '../../state/types';
 import { Card, Checkbox, Label, NumberInput, Toggle } from '../primitives';
 import { AutomationSection } from './AutomationSection';
+import { TransactionalOrderFieldsCard } from './TransactionalOrderFieldsCard';
 import { TransactionalStatusLine } from './TransactionalStatusLine';
 
 export interface TransactionalTriggersSectionProps {
@@ -201,6 +202,8 @@ export function TransactionalTriggersSection({
           description={ __( 'The billing and delivery address, the delivery name, the phone number and the customer\'s order note.', 'smaily-connect' ) }
         />
       </Card>
+
+      <TransactionalOrderFieldsCard state={state} dispatch={dispatch} />
     </div>
   );
 }

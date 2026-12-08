@@ -328,6 +328,37 @@ final class TransactionalEmailsPipelineTest extends TestCase {
 		self::assertSame( 5151, $captured[0]['body']['autoresponder_id'] );
 	}
 
+	public function test_ticked_order_fields_go_out_under_their_merge_tags_and_a_missing_one_empty(): void {
+		// CON-501: ticked in the settings, saved through the real route.
+		$this->configure(
+			array( 'shipping_confirmation' => '5151' ),
+			array( 'completed' ),
+			array( 'transactionalOrderFields' => array( 'meta:_delivery_time', 'shipping_company', 'meta:_tracking_code' ) )
+		);
+
+		$order_id = $this->make_order( 'fields@example.test', $this->make_product( 'Order Fields Product', 5.00 ) );
+		$order    = wc_get_order( $order_id );
+		$order->update_meta_data( '_delivery_time', array( 'Mon', '10:00–12:00' ) );
+		$order->set_shipping_company( 'Acme <OÜ>' );
+		$order->set_status( 'processing' );
+		$order->save();
+
+		$captured = array();
+		$fake     = $this->fake_transport( $captured );
+		add_filter( 'pre_http_request', $fake, 10, 3 );
+		try {
+			wc_get_order( $order_id )->update_status( 'completed' );
+		} finally {
+			remove_filter( 'pre_http_request', $fake, 10 );
+		}
+
+		self::assertCount( 1, $captured, 'The email goes out although one ticked field is missing.' );
+		$context = $captured[0]['body']['context'];
+		self::assertSame( 'Mon, 10:00–12:00', $context['order_meta_delivery_time'] );
+		self::assertSame( 'Acme &lt;OÜ&gt;', $context['order_shipping_company'] );
+		self::assertSame( '', $context['order_meta_tracking_code'] );
+	}
+
 	public function test_a_completed_order_sends_the_shipping_confirmation_at_once_and_the_follow_up_after_the_delay(): void {
 		// PRO-4095: one transition into `completed` does both — the shipping
 		// confirmation goes out now, the follow-up waits its 3 days.

@@ -85,6 +85,7 @@ export const wizardInitialState: WizardState = {
   paymentReminderEnabled: false,
   paymentReminderDelayMinutes: FALLBACK_PAYMENT_REMINDER_DELAY_LIMITS.default,
   transactionalPersonalData: false,
+  transactionalOrderFields: [],
   transactionalStatus: {},
 
   recEngineFeatures: {
@@ -423,6 +424,12 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
 
     case 'SET_TRANSACTIONAL_PERSONAL_DATA':
       return { ...state, transactionalPersonalData: action.payload };
+
+    case 'TOGGLE_TRANSACTIONAL_ORDER_FIELD':
+      return {
+        ...state,
+        transactionalOrderFields: toggleIn(state.transactionalOrderFields, action.payload.id),
+      };
 
     case 'SET_FOLLOW_UP_ENABLED':
       return { ...state, followUpEnabled: action.payload };

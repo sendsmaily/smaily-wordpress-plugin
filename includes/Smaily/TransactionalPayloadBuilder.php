@@ -152,6 +152,13 @@ class TransactionalPayloadBuilder {
 			$context += $this->personal_data_fields( $order );
 		}
 
+		// CON-501: the order fields the merchant ticked in the settings, each
+		// under its merge tag, '' when this order lacks it. Escaped and cut
+		// like a filter's extras; the filter below cannot overwrite them.
+		foreach ( TransactionalOrderFields::values( $order ) as $tag => $value ) {
+			$context[ $tag ] ??= $this->escape( mb_substr( $value, 0, self::EXTRA_VALUE_LENGTH ) );
+		}
+
 		$context += $this->product_fields( $order, $items );
 
 		// Built-in keys always win: an extra may use none of them, nor a

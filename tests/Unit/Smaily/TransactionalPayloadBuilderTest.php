@@ -17,6 +17,7 @@ use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
 use Smaily\Connect\Smaily\EventQueue;
 use Smaily\Connect\Smaily\TransactionalGate;
+use Smaily\Connect\Smaily\TransactionalOrderFields;
 use Smaily\Connect\Smaily\TransactionalPayloadBuilder;
 
 final class TransactionalPayloadBuilderTest extends TestCase {
@@ -302,6 +303,33 @@ final class TransactionalPayloadBuilderTest extends TestCase {
 		self::assertSame( 'display:10', $context['order_total'], 'A built-in field always wins.' );
 		self::assertSame( 'A', $context['product_name_1'] );
 		self::assertArrayNotHasKey( 'billing_phone', $context, 'A personal-data key stays out while the switch is off, even from a filter.' );
+	}
+
+	public function test_a_ticked_order_field_reaches_the_email_under_its_merge_tag(): void {
+		// CON-501: the merchant ticked two fields in the settings; the order
+		// carries one of them, so the other goes out empty.
+		$this->options[ TransactionalOrderFields::OPTION ] = array( 'meta:_delivery_time', 'billing_company', 'meta:_tracking_code' );
+		$order = $this->fake_order(
+			array(
+				'meta'            => array( '_delivery_time' => 'Mon <10–12>' ),
+				'billing_company' => 'Acme & Co',
+			)
+		);
+
+		$context = $this->builder()->build( $order, 'order_confirmation' );
+
+		self::assertSame( 'Mon &lt;10–12&gt;', $context['order_meta_delivery_time'], 'Escaped like every other text field.' );
+		self::assertSame( 'Acme &amp; Co', $context['order_billing_company'] );
+		self::assertSame( '', $context['order_meta_tracking_code'], 'An order without the field sends its tag empty.' );
+	}
+
+	public function test_a_merchant_filter_cannot_overwrite_a_ticked_order_field(): void {
+		$this->options[ TransactionalOrderFields::OPTION ] = array( 'meta:_delivery_time' );
+		Filters\expectApplied( TransactionalPayloadBuilder::FILTER_FIELDS )->andReturn( array( 'order_meta_delivery_time' => 'from the filter' ) );
+
+		$context = $this->builder()->build( $this->fake_order( array( 'meta' => array( '_delivery_time' => 'from the order' ) ) ) );
+
+		self::assertSame( 'from the order', $context['order_meta_delivery_time'] );
 	}
 
 	public function test_a_merchant_filter_adds_per_product_fields_to_every_slot(): void {
@@ -797,6 +825,18 @@ final class TransactionalPayloadBuilderTest extends TestCase {
 
 			public function get_shipping_country( $context = 'view' ) {
 				return (string) ( $this->p['shipping']['country'] ?? '' );
+			}
+
+			public function get_meta( $key = '', $single = true, $context = 'view' ) {
+				return $this->p['meta'][ $key ] ?? '';
+			}
+
+			public function get_billing_company( $context = 'view' ) {
+				return (string) ( $this->p['billing_company'] ?? '' );
+			}
+
+			public function get_shipping_company( $context = 'view' ) {
+				return (string) ( $this->p['shipping_company'] ?? '' );
 			}
 
 			public function get_shipping_methods() {

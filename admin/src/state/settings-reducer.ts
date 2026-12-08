@@ -138,6 +138,7 @@ export function buildSettingsInitialState(env: ServerEnv = {}): WizardState {
     paymentReminderEnabled: false,
     paymentReminderDelayMinutes: FALLBACK_PAYMENT_REMINDER_DELAY_LIMITS.default,
     transactionalPersonalData: false,
+    transactionalOrderFields: [],
     transactionalStatus: {},
 
     recEngineFeatures: {

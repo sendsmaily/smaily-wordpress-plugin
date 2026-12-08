@@ -56,6 +56,7 @@ export function actionToTab(action: WizardAction): SettingsTabKey | null {
     case 'SET_PAYMENT_REMINDER_ENABLED':
     case 'SET_PAYMENT_REMINDER_DELAY_MINUTES':
     case 'SET_TRANSACTIONAL_PERSONAL_DATA':
+    case 'TOGGLE_TRANSACTIONAL_ORDER_FIELD':
       return 'woocommerce';
 
     // Recommendations tab
