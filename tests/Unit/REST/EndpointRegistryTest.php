@@ -74,6 +74,9 @@ final class EndpointRegistryTest extends TestCase {
 		// Public campaign-click landing (CON-250).
 		self::assertContains( 'POST /land', $paths );
 
+		// Public newsletter signup the store's forms post to (CON-478).
+		self::assertContains( 'POST /signup', $paths );
+
 		// Closing the Campaign Intelligence banner on top of Settings (CON-350).
 		self::assertContains( 'POST /notices/dismiss', $paths );
 
@@ -86,7 +89,7 @@ final class EndpointRegistryTest extends TestCase {
 		// Pin the TOTAL so a route can't silently drop out of the list
 		// (PRO-1258: the /events triple was missing for months and nothing
 		// failed). A new endpoint bumps this number on purpose.
-		self::assertCount( 27, $paths );
+		self::assertCount( 28, $paths );
 		self::assertSame( $paths, array_unique( $paths ), 'Duplicate method+path pair in expected_routes()' );
 	}
 

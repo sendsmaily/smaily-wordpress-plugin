@@ -9,6 +9,7 @@ use Elementor\Core\Kits\Documents\Tabs\Global_Colors;
 use Elementor\Group_Control_Typography;
 use Elementor\Plugin;
 use Elementor\Widget_Base;
+use Smaily\Connect\Smaily\SignupForm;
 use Smaily_Connect\Includes\Helper;
 use Smaily_Connect\Includes\Options;
 
@@ -19,14 +20,6 @@ class Newsletter_Widget extends Widget_Base {
 	 * @var Options
 	 */
 	private ?Options $options = null;
-
-	/**
-	 * List of autoresponders as [key => value] pairs where key is the autoresponder ID
-	 * and value is the autoresponder title.
-	 *
-	 * @var array
-	 */
-	private $autoresponders;
 
 	/**
 	 * Get the programmatic name of the widget.
@@ -124,7 +117,6 @@ class Newsletter_Widget extends Widget_Base {
 
 		$settings_for_display = $this->get_settings_for_display();
 		$parameters           = array(
-			'autoresponder_id'     => $settings_for_display['autoresponder_id'] ?? '',
 			'button_text'          => $settings_for_display['button_text'] ?? '',
 			'email_label'          => $settings_for_display['email_label'] ?? '',
 			'email_placeholder'    => $settings_for_display['email_placeholder'] ?? '',
@@ -134,7 +126,6 @@ class Newsletter_Widget extends Widget_Base {
 			'name_label'           => $settings_for_display['name_label'] ?? '',
 			'name_placeholder'     => $settings_for_display['name_placeholder'] ?? '',
 			'show_name'            => $settings_for_display['show_name'] === 'yes',
-			'subdomain'            => $options->get_subdomain(),
 			'success_message'      => $settings_for_display['success_message'] ?? '',
 			'success_url'          => $settings_for_display['success_url']['url'] ?? Helper::get_current_url(),
 			'custom_hidden_fields' => $settings_for_display['custom_hidden_fields'] ?? array(),
@@ -170,44 +161,19 @@ class Newsletter_Widget extends Widget_Base {
 			<?php endif; ?>
 			<form
 				class="smaily-connect-elementor-newsletter-form"
-				action="https://<?php echo esc_attr( $parameters['subdomain'] ); ?>.sendsmaily.net/api/opt-in/"
+				action="<?php echo esc_url( SignupForm::action_url() ); ?>"
 				method="post"
 			>
-				<?php if ( $parameters['autoresponder_id'] ) : ?>
-					<input
-						type="hidden"
-						name="autoresponder"
-						value="<?php echo esc_attr( $parameters['autoresponder_id'] ); ?>"
-					>
-				<?php endif; ?>
-				<input
-						type="hidden"
-						name="language"
-						value="<?php echo esc_attr( $parameters['language_code'] ); ?>"
-				>
-				<input
-					type="hidden"
-					name="success_url"
-					value="<?php echo ! empty( $parameters['success_url'] ) ? esc_url( $parameters['success_url'] ) : esc_url( $current_url ); ?>"
-				>
-				<input
-					type="hidden"
-					name="failure_url"
-					value="<?php echo ! empty( $parameters['failure_url'] ) ? esc_url( $parameters['failure_url'] ) : esc_url( $current_url ); ?>"
-				>
-				<?php foreach ( $parameters['custom_hidden_fields'] as $custom_hidden_field ) : ?>
-					<?php
-					$field_name  = isset( $custom_hidden_field['field_name'] ) ? sanitize_text_field( $custom_hidden_field['field_name'] ) : '';
-					$field_value = isset( $custom_hidden_field['field_value'] ) ? sanitize_text_field( $custom_hidden_field['field_value'] ) : '';
-					?>
-					<?php if ( ! empty( $field_name ) ) : ?>
-						<input
-							type="hidden"
-							name="<?php echo esc_attr( $field_name ); ?>"
-							value="<?php echo esc_attr( $field_value ); ?>"
-						>
-					<?php endif; ?>
-				<?php endforeach; ?>
+				<?php
+				$signup_inputs = SignupForm::hidden_inputs(
+					(string) $parameters['language_code'],
+					! empty( $parameters['success_url'] ) ? (string) $parameters['success_url'] : $current_url,
+					! empty( $parameters['failure_url'] ) ? (string) $parameters['failure_url'] : $current_url,
+					SignupForm::fields( $parameters['custom_hidden_fields'], 'field_name', 'field_value' )
+				);
+				// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- SignupForm builds the inputs from esc_attr()'d values.
+				echo $signup_inputs;
+				?>
 				<div class="smaily-connect-elementor-newsletter-form-visible-fields">
 					<div class="smaily-connect-elementor-newsletter-form-input-container">
 						<?php if ( $parameters['email_label'] ) : ?>
@@ -338,29 +304,6 @@ class Newsletter_Widget extends Widget_Base {
 	}
 
 	/**
-	 * Lazy load the list of autoresponders.
-	 *
-	 * @return array The list of autoresponders.
-	 */
-	private function listAutoresponders() {
-		// Frontend uses saved autoresponder_id. Autoresponders list is only needed
-		// in admin where the widget is configured.
-		if ( ! is_admin() ) {
-			return array();
-		}
-
-		if ( ! $this->autoresponders ) {
-			$autoresponders = Helper::get_autoresponders_list( $this->get_options() );
-			foreach ( $autoresponders as $id => $title ) {
-				$this->autoresponders[ esc_attr( $id ) ] = esc_attr( $title );
-			}
-			$this->autoresponders[''] = __( 'No autoresponder', 'smaily-connect' );
-		}
-
-		return $this->autoresponders;
-	}
-
-	/**
 	 * Register the content tab controls for visible fields.
 	 *
 	 * @return void
@@ -476,28 +419,6 @@ class Newsletter_Widget extends Widget_Base {
 			array(
 				'label' => __( 'Hidden Fields', 'smaily-connect' ),
 				'tab'   => Controls_Manager::TAB_CONTENT,
-			)
-		);
-
-		$this->add_control(
-			'autoresponder_id',
-			array(
-				'label'       => __( 'Autoresponder', 'smaily-connect' ),
-				'type'        => Controls_Manager::SELECT,
-				'default'     => '',
-				'options'     => $this->listAutoresponders(),
-				'label_block' => true,
-				// PRO-1334: unlike CF7/the classic Widget, Elementor's SELECT
-				// options are a per-widget-TYPE schema shared across every
-				// instance/document (Controls_Manager::get_element_stack()) —
-				// there's no reliable per-instance hook to inject a flagged
-				// option for one saved-but-disabled value here. A previously
-				// selected workflow that's disappeared from this list keeps its
-				// stored value regardless (Elementor's settings model doesn't
-				// re-derive an untouched control's value from the dropdown on
-				// save); this note just prevents the merchant from assuming a
-				// missing entry means the binding was lost and re-picking one.
-				'description' => __( 'Select an autoresponder if you want to target a specific automation workflow.', 'smaily-connect' ) . ' ' . __( 'If a previously selected workflow no longer appears here, it may have been disabled or deleted in Smaily — your existing selection is kept; check Smaily before choosing a different one.', 'smaily-connect' ),
 			)
 		);
 

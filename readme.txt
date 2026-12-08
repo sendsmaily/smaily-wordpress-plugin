@@ -42,7 +42,7 @@ Smaily Connect resolves each contact's language through WPML, Polylang or Transl
 
 Map WooCommerce events to workflows you have created in Smaily:
 
-* Welcome a shopper who subscribes to your marketing emails in the store
+* Welcome a shopper who subscribes to your marketing emails in the store, the Smaily signup forms included
 * Respond to a customer's first order
 * Remind a shopper about an abandoned cart after your chosen delay. In the "Subscribers only (consent)" and "Checkout opt-in only" contact-sync modes, only a shopper who has subscribed gets a reminder; a shopper who unsubscribed in Smaily never gets one
 

@@ -4,6 +4,7 @@ namespace Smaily_Connect\Blocks\Newsletter_Signup;
 
 defined( 'ABSPATH' ) || exit;
 
+use Smaily\Connect\Smaily\SignupForm;
 use Smaily_Connect\Includes\Helper;
 
 class Integration {
@@ -30,8 +31,6 @@ class Integration {
 			'subscribeButtonBorderRadius'    => 0,
 			'successMessage'                 => '',
 			'errorMessage'                   => '',
-			'subdomain'                      => '',
-			'autoresponderId'                => '',
 			'successURL'                     => '',
 			'errorURL'                       => '',
 			'showNameField'                  => false,
@@ -83,29 +82,20 @@ class Integration {
 				<div class="smaily-newsletter-block-form-container">
 					<form
 						class="smaily-newsletter-block-form"
-						action="<?php echo esc_url( sprintf( 'https://%s.sendsmaily.net/api/opt-in/', $attributes['subdomain'] ) ); ?>"
+						action="<?php echo esc_url( SignupForm::action_url() ); ?>"
 						method="post"
 						autocomplete="off"
 					>
-						<?php if ( ! empty( $attributes['autoresponderId'] ) ) : ?>
-							<input type="hidden" name="autoresponder" value="<?php echo esc_attr( $attributes['autoresponderId'] ); ?>" />
-						<?php endif ?>
-						<?php if ( ! empty( $language_code ) ) : ?>
-							<input type="hidden" name="language" value="<?php echo esc_attr( $language_code ); ?>" />
-						<?php endif ?>
-						<input type="hidden" name="success_url" value="<?php echo ! empty( $attributes['successURL'] ) ? esc_url( $attributes['successURL'] ) : esc_url( $current_url ); ?>" />
-					<input type="hidden" name="failure_url" value="<?php echo ! empty( $attributes['errorURL'] ) ? esc_url( $attributes['errorURL'] ) : esc_url( $current_url ); ?>" />
-					<?php if ( ! empty( $attributes['hiddenFields'] ) && is_array( $attributes['hiddenFields'] ) ) : ?>
-						<?php foreach ( $attributes['hiddenFields'] as $field ) : ?>
-							<?php
-							$field_name  = isset( $field['name'] ) ? sanitize_text_field( $field['name'] ) : '';
-							$field_value = isset( $field['value'] ) ? sanitize_text_field( $field['value'] ) : '';
-							?>
-							<?php if ( ! empty( $field_name ) ) : ?>
-								<input type="hidden" name="<?php echo esc_attr( $field_name ); ?>" value="<?php echo esc_attr( $field_value ); ?>" />
-							<?php endif; ?>
-						<?php endforeach; ?>
-					<?php endif; ?>
+					<?php
+					$signup_inputs = SignupForm::hidden_inputs(
+						(string) $language_code,
+						! empty( $attributes['successURL'] ) ? (string) $attributes['successURL'] : $current_url,
+						! empty( $attributes['errorURL'] ) ? (string) $attributes['errorURL'] : $current_url,
+						SignupForm::fields( $attributes['hiddenFields'], 'name', 'value' )
+					);
+					// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- SignupForm builds the inputs from esc_attr()'d values.
+					echo $signup_inputs;
+					?>
 					<?php if ( $attributes['showNameField'] === true ) : ?>
 						<div class="smaily-newsletter-block-form-control">
 							<label for="name">

@@ -58,7 +58,7 @@ final class CartFlusherTest extends TestCase {
 
 			public function __construct() {}
 
-			public function trigger_automation( string $trigger_type, array $contact_data, array $additional_fields = array(), ?callable $before_send = null ): bool {
+			public function trigger_automation( string $trigger_type, array $contact_data, array $additional_fields = array(), ?callable $before_send = null, bool $force_opt_in = false ): bool {
 				$this->calls[] = compact( 'trigger_type', 'contact_data', 'additional_fields' );
 				return true;
 			}
@@ -184,7 +184,7 @@ final class CartFlusherTest extends TestCase {
 
 			public function __construct() {}
 
-			public function trigger_automation( string $trigger_type, array $contact_data, array $additional_fields = array(), ?callable $before_send = null ): bool {
+			public function trigger_automation( string $trigger_type, array $contact_data, array $additional_fields = array(), ?callable $before_send = null, bool $force_opt_in = false ): bool {
 				$this->current = (array) array_shift( $this->answers );
 				return true;
 			}
@@ -250,7 +250,7 @@ final class CartFlusherTest extends TestCase {
 		$router = new class extends AutomationRouter {
 			public function __construct() {}
 
-			public function trigger_automation( string $trigger_type, array $contact_data, array $additional_fields = array(), ?callable $before_send = null ): bool {
+			public function trigger_automation( string $trigger_type, array $contact_data, array $additional_fields = array(), ?callable $before_send = null, bool $force_opt_in = false ): bool {
 				return true;
 			}
 
@@ -282,7 +282,7 @@ final class CartFlusherTest extends TestCase {
 		$router = new class extends AutomationRouter {
 			public function __construct() {}
 
-			public function trigger_automation( string $trigger_type, array $contact_data, array $additional_fields = array(), ?callable $before_send = null ): bool {
+			public function trigger_automation( string $trigger_type, array $contact_data, array $additional_fields = array(), ?callable $before_send = null, bool $force_opt_in = false ): bool {
 				throw new ApiException( 'rate limited', 429 );
 			}
 
@@ -306,7 +306,7 @@ final class CartFlusherTest extends TestCase {
 		$router = new class extends AutomationRouter {
 			public function __construct() {}
 
-			public function trigger_automation( string $trigger_type, array $contact_data, array $additional_fields = array(), ?callable $before_send = null ): bool {
+			public function trigger_automation( string $trigger_type, array $contact_data, array $additional_fields = array(), ?callable $before_send = null, bool $force_opt_in = false ): bool {
 				throw new ApiException( 'Smaily API returned HTTP 403 for POST autoresponder', 403 );
 			}
 
@@ -641,7 +641,7 @@ final class CartFlusherTest extends TestCase {
 
 			public function __construct() {}
 
-			public function trigger_automation( string $trigger_type, array $contact_data, array $additional_fields = array(), ?callable $before_send = null ): bool {
+			public function trigger_automation( string $trigger_type, array $contact_data, array $additional_fields = array(), ?callable $before_send = null, bool $force_opt_in = false ): bool {
 				$this->posted[] = array_merge( $additional_fields, $before_send !== null ? $before_send() : array() );
 				return true;
 			}
@@ -816,7 +816,7 @@ final class CartFlusherTest extends TestCase {
 
 			public function __construct() {}
 
-			public function trigger_automation( string $trigger_type, array $contact_data, array $additional_fields = array(), ?callable $before_send = null ): bool {
+			public function trigger_automation( string $trigger_type, array $contact_data, array $additional_fields = array(), ?callable $before_send = null, bool $force_opt_in = false ): bool {
 				$this->calls[] = compact( 'trigger_type', 'contact_data', 'additional_fields' );
 				return true;
 			}
@@ -841,7 +841,7 @@ final class CartFlusherTest extends TestCase {
 				$this->result = $result;
 			}
 
-			public function trigger_automation( string $trigger_type, array $contact_data, array $additional_fields = array(), ?callable $before_send = null ): bool {
+			public function trigger_automation( string $trigger_type, array $contact_data, array $additional_fields = array(), ?callable $before_send = null, bool $force_opt_in = false ): bool {
 				return $this->result;
 			}
 

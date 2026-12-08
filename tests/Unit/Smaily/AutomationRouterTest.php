@@ -148,6 +148,22 @@ final class AutomationRouterTest extends TestCase {
 	}
 
 	/**
+	 * CON-478: a newsletter form signup is new consent, so its welcome asks
+	 * Smaily to subscribe a contact who unsubscribed earlier.
+	 */
+	public function test_a_caller_that_asks_for_it_forces_opt_in(): void {
+		$client = $this->createMock( Client::class );
+		$client->expects( $this->once() )
+			->method( 'trigger_automation' )
+			->with( 7, $this->anything(), true )
+			->willReturn( array( 'status' => 'ok' ) );
+
+		$router = new AutomationRouter( $this->resolverThatReturns( new WorkflowMatch( 7, 'default' ) ), static fn (): Client => $client );
+
+		self::assertTrue( $router->trigger_automation( 'welcome', array( 'email' => 'a@b.c' ), array(), null, true ) );
+	}
+
+	/**
 	 * @return array<string, array<int, array<string, mixed>>>
 	 */
 	public static function retired_force_opt_in_option_states(): array {

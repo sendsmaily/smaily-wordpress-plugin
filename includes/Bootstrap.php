@@ -29,6 +29,7 @@ use Smaily\Connect\Integrations\WooCommerce\TransactionalEmailHookHandler;
 use Smaily\Connect\DB\LegacyOrderDateIndex;
 use Smaily\Connect\DB\Migrator;
 use Smaily\Connect\DB\QueueJanitor;
+use Smaily\Connect\Migration\FormWorkflowAdoption;
 use Smaily\Connect\Notifications\NotificationManager;
 use Smaily\Connect\Privacy\GdprHandler;
 use Smaily\Connect\Privacy\ProfilingConsent;
@@ -264,6 +265,9 @@ final class Bootstrap {
 		// The orders-import index on a legacy posts table (CON-259): added in
 		// this background action, never in the update or an admin request.
 		add_action( LegacyOrderDateIndex::HOOK, array( $this, 'on_order_date_index' ) );
+		// The newsletter forms' workflow handed to the welcome (CON-478): a
+		// one-time background step after the update.
+		add_action( FormWorkflowAdoption::HOOK, array( $this, 'on_form_workflow_adoption' ) );
 		// A login's §4 + §7 calls (CON-268): queued by the login, sent here.
 		add_action( LoginMerge::HOOK, array( $this, 'on_login_merge' ), 10, 5 );
 		// The installation report to Smaily's subscription service (CON-290):
@@ -446,6 +450,13 @@ final class Bootstrap {
 	 */
 	public function on_order_date_index(): void {
 		( new LegacyOrderDateIndex() )->run();
+	}
+
+	/**
+	 * AS callback for FormWorkflowAdoption::HOOK (CON-478).
+	 */
+	public function on_form_workflow_adoption(): void {
+		( new FormWorkflowAdoption() )->run();
 	}
 
 	/**
@@ -1070,6 +1081,10 @@ final class Bootstrap {
 		// MAX_ATTEMPTS times. A store that switches from HPOS to legacy
 		// storage gets it within the hour; a connect schedules it at once.
 		( new LegacyOrderDateIndex() )->ensure_scheduled();
+
+		// The newsletter forms' workflow handed to the welcome (CON-478): one
+		// single action until it has run once.
+		( new FormWorkflowAdoption() )->ensure_scheduled();
 
 		// The daily installation report (CON-290): one single action on a
 		// store with a connected Smaily marketing account — the first at a

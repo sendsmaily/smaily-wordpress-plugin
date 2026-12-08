@@ -17,6 +17,7 @@ defined( 'ABSPATH' ) || exit;
 
 use Smaily\Connect\Constants;
 use Smaily\Connect\Integrations\WooCommerce\StorefrontBeacon;
+use Smaily\Connect\Migration\FormWorkflowAdoption;
 use Smaily\Connect\REST\BeaconEndpoint;
 use Smaily\Connect\Report\ConnectionHealth;
 use Smaily\Connect\Report\ReportBuilder;
@@ -81,6 +82,9 @@ final class NotificationManager {
 
 	/** Invitation key: no Smaily marketing account is connected (CON-321). */
 	public const INVITE_KEY = 'smaily_not_connected';
+
+	/** The newsletter forms' workflow handed to the welcome (CON-478); dismissed for good. */
+	public const FORM_WORKFLOW_KEY = 'form_workflow';
 
 	/** A dismissed invitation stays away this long (CON-321, Erkki 2026-11-17). */
 	public const INVITE_DISMISS_COOLDOWN = 90 * DAY_IN_SECONDS;
@@ -436,6 +440,10 @@ final class NotificationManager {
 		// this version can't read, so which fields the merchant chose is unknown.
 		$this->render_sync_fields_advisory( $dismissed, $now );
 
+		// The update handed the newsletter forms' workflow to the welcome, or
+		// found several (CON-478) — said once, until dismissed.
+		$this->render_form_workflow_notice();
+
 		// No Smaily account connected: invite the store to start or come back.
 		$this->render_invite_notice( $dismissed, $now );
 	}
@@ -739,6 +747,42 @@ final class NotificationManager {
 		);
 	}
 
+	/**
+	 * The newsletter forms start the store's welcome since CON-478, and the
+	 * update looked for the workflows they chose (FormWorkflowAdoption): one
+	 * became the welcome's, or several are listed for the merchant to choose
+	 * from. Shown until dismissed; the dismissal deletes it.
+	 */
+	private function render_form_workflow_notice(): void {
+		$notice    = get_option( FormWorkflowAdoption::OPTION_NOTICE );
+		$workflows = is_array( $notice ) && isset( $notice['workflows'] ) && is_array( $notice['workflows'] ) ? $notice['workflows'] : array();
+		if ( $workflows === array() ) {
+			return;
+		}
+
+		$list = implode( ', ', array_map( static fn ( $id ): string => '#' . (int) $id, $workflows ) );
+		if ( ! empty( $notice['adopted'] ) ) {
+			$message = sprintf(
+				/* translators: %s: the Smaily workflow the forms used, e.g. "#12". */
+				__( 'Smaily Connect: your newsletter forms now start the store\'s welcome email. They used workflow %s, so it is now the welcome email\'s workflow, and the welcome email is switched on.', 'smaily-connect' ),
+				$list
+			);
+		} else {
+			$message = sprintf(
+				/* translators: %s: the Smaily workflows the forms used, e.g. "#12, #34". */
+				__( 'Smaily Connect: your newsletter forms now start the store\'s welcome email instead of their own workflows. They used several workflows (%s), so choose the welcome email\'s workflow and switch it on.', 'smaily-connect' ),
+				$list
+			);
+		}
+
+		printf(
+			'<div class="notice notice-info"><p>%1$s %2$s %3$s</p></div>',
+			esc_html( $message ),
+			wp_kses_post( $this->settings_link( 'woocommerce', __( 'Open the welcome email settings', 'smaily-connect' ) ) ),
+			wp_kses_post( $this->dismiss_link( self::FORM_WORKFLOW_KEY ) )
+		);
+	}
+
 	private function consent_api_install_link(): string {
 		return sprintf(
 			'<a href="%s">%s</a>',
@@ -809,6 +853,9 @@ final class NotificationManager {
 	}
 
 	public function dismiss( string $key ): void {
+		if ( $key === self::FORM_WORKFLOW_KEY ) {
+			delete_option( FormWorkflowAdoption::OPTION_NOTICE );
+		}
 		self::record_dismissal( $key );
 		$this->invitation_due = null;
 	}

@@ -17,19 +17,17 @@ $is_error         = $code !== null && ! $is_success;
 ?>
 
 <?php if ( $parameters['has_credentials'] ) : ?>
-<form id="smly" action="https://<?php echo esc_attr( $parameters['subdomain'] ); ?>.sendsmaily.net/api/opt-in/" method="post">
+<form id="smly" action="<?php echo esc_url( \Smaily\Connect\Smaily\SignupForm::action_url() ); ?>" method="post">
 	<p class="error" style="padding:15px;background-color:#f2dede;margin:0 0 10px;display:<?php echo esc_attr( $is_error ? 'block' : 'none' ); ?>">
 		<?php echo esc_html( $response_message ); ?>
 	</p>
 	<p class="success" style="padding:15px;background-color:#dff0d8;margin:0 0 10px;display:<?php echo esc_attr( $is_success ? 'block' : 'none' ); ?>">
 		<?php echo esc_html( $response_message ); ?>
 	</p>
-	<?php if ( $parameters['autoresponder_id'] ) : ?>
-		<input type="hidden" name="autoresponder" value="<?php echo esc_attr( $parameters['autoresponder_id'] ); ?>" />
-	<?php endif; ?>
-	<input type="hidden" name="language" value="<?php echo esc_attr( $parameters['language_code'] ); ?>" />
-	<input type="hidden" name="success_url" value="<?php echo esc_url( $parameters['success_url'] ); ?>" />
-	<input type="hidden" name="failure_url" value="<?php echo esc_url( $parameters['failure_url'] ); ?>" />
+	<?php
+	// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- SignupForm builds the inputs from esc_attr()'d values.
+	echo \Smaily\Connect\Smaily\SignupForm::hidden_inputs( (string) $parameters['language_code'], (string) $parameters['success_url'], (string) $parameters['failure_url'], array() );
+	?>
 	<p>
 		<input type="text" name="email" value="" placeholder="<?php echo esc_html__( 'Email', 'smaily-connect' ); ?>" required />
 	</p>

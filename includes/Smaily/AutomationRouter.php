@@ -99,12 +99,18 @@ class AutomationRouter {
 	 *                                                join the address row (the
 	 *                                                discount code, CON-199). A
 	 *                                                skipped send never runs it.
+	 * @param bool                 $force_opt_in      Subscribe a contact who
+	 *                                                unsubscribed earlier — only
+	 *                                                for new consent: a newsletter
+	 *                                                form signup's welcome
+	 *                                                (CON-478).
 	 */
 	public function trigger_automation(
 		string $trigger_type,
 		array $contact_data,
 		array $additional_fields = array(),
-		?callable $before_send = null
+		?callable $before_send = null,
+		bool $force_opt_in = false
 	): bool {
 		// Reset so last_exchange() reflects THIS call — null if it short-circuits
 		// before any HTTP request (no email / no workflow mapped) — F3-44.
@@ -141,15 +147,17 @@ class AutomationRouter {
 		$client            = ( $this->client_factory )( $match->account_key );
 		$this->last_client = $client;
 
-		// force_opt_in is always false, in every contact-sync preset (PRO-1716,
+		// force_opt_in is false, in every contact-sync preset (PRO-1716,
 		// narrowing F3-48.4): a trigger enrols someone who is not a contact
 		// yet, but it never overrides an unsubscribe the contact made in
-		// Smaily. An undocumented Smaily param — see ../re/docs.
+		// Smaily. The one exception is new consent the caller names: the
+		// welcome of a newsletter form signup (CON-478). An undocumented
+		// Smaily param — see ../re/docs.
 		//
 		// Let ApiException bubble up — the Flusher (sub-PR 5.C) uses it to
 		// distinguish transient failures (retry) from terminal skips
 		// (false return).
-		$client->trigger_automation( $match->workflow_id, array( $address ), false );
+		$client->trigger_automation( $match->workflow_id, array( $address ), $force_opt_in );
 
 		return true;
 	}
