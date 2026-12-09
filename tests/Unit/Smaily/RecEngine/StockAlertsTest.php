@@ -2,7 +2,9 @@
 /**
  * CON-360: the rules of "Notify me when it's back" (contract §6c) — when the
  * button may show (§12 live, product out of stock and not orderable), who may
- * ask, and the queue items a request, a cancel and a guest's request make.
+ * ask, and the queue items a request, a cancel and a guest's request make;
+ * CON-516: a product that can be ordered again closes its open requests in
+ * the store's copy and queues nothing.
  *
  * @package Smaily\Connect\Tests
  */
@@ -14,6 +16,8 @@ namespace Smaily\Connect\Tests\Unit\Smaily\RecEngine;
 use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
+use Smaily\Connect\Constants;
+use Smaily\Connect\DB\Migrator;
 use Smaily\Connect\Multilingual\DetectorFactory;
 use Smaily\Connect\Smaily\RecEngine\ApiException;
 use Smaily\Connect\Smaily\RecEngine\Client;
@@ -24,6 +28,7 @@ use Smaily\Connect\Smaily\RecEngine\StockAlertRequests;
 use Smaily\Connect\Smaily\RecEngine\StockAlerts;
 use Smaily\Connect\Tests\Unit\Support\FakeRecEngineSettings;
 use Smaily\Connect\Tests\Unit\Support\FakeStockAlertProduct;
+use Smaily\Connect\Tests\Unit\Support\SchemaColumnWpdb;
 use Smaily\Connect\Tests\Unit\Support\StubsConnectionPrefix;
 
 final class StockAlertsTest extends TestCase {
@@ -70,6 +75,8 @@ final class StockAlertsTest extends TestCase {
 	}
 
 	protected function tearDown(): void {
+		Migrator::forget_schema_check();
+		unset( $GLOBALS['wpdb'] );
 		DetectorFactory::reset();
 		Monkey\tearDown();
 		parent::tearDown();
@@ -276,7 +283,64 @@ final class StockAlertsTest extends TestCase {
 		self::assertSame( array(), $requests->rows, 'No copy of a guest request (rule 8).' );
 	}
 
+	// --- back in stock (CON-516) -------------------------------------------
+
+	public function test_a_product_or_variation_that_can_be_ordered_again_closes_its_open_requests_and_sends_nothing(): void {
+		$this->schema( true );
+		$queue    = $this->queue();
+		$requests = $this->requests();
+		$requests->open( 42, 101, 'c2-woo-101', true, '2025-12-01 10:00:00' );
+		$requests->open( 43, 101, 'c2-woo-101', true, '2025-12-02 10:00:00' );
+		$requests->open( 42, 202, 'c2-woo-202', true, '2025-12-01 10:00:00' );
+		$alerts = $this->alerts( null, array(), $queue, $requests );
+
+		$alerts->on_stock_change( 101, 'instock', new FakeStockAlertProduct( 101, 'simple', true ) );
+		$alerts->on_stock_change( 202, 'onbackorder', new FakeStockAlertProduct( 202, 'variation', true, 'publish', 200 ) );
+
+		foreach ( array( '42|101', '43|101', '42|202' ) as $key ) {
+			self::assertSame( StockAlertRequests::STATE_RESTOCKED, $requests->rows[ $key ]['state'], $key );
+			self::assertSame( '2025-12-09 10:00:00', $requests->rows[ $key ]['closed_at'], $key );
+		}
+		self::assertSame( array(), $queue->rows, 'No §6c cancel: the engine sends its email on its own.' );
+	}
+
+	public function test_a_product_that_stays_out_of_stock_or_another_product_leaves_the_requests_open(): void {
+		$this->schema( true );
+		$requests = $this->requests();
+		$requests->open( 42, 101, 'c2-woo-101', true, '2025-12-01 10:00:00' );
+		$alerts = $this->alerts( null, array(), null, $requests );
+
+		$alerts->on_stock_change( 101, 'outofstock', new FakeStockAlertProduct( 101, 'simple', false ) );
+		$alerts->on_stock_change( 102, 'instock', new FakeStockAlertProduct( 102, 'simple', true ) );
+		$alerts->on_stock_change( 101, 'instock', null );
+
+		self::assertTrue( $requests->is_open( 42, 101 ) );
+	}
+
+	public function test_nothing_is_closed_before_the_table_is_there(): void {
+		$this->schema( false );
+		$requests = $this->requests();
+		$requests->open( 42, 101, 'c2-woo-101', true, '2025-12-01 10:00:00' );
+
+		$this->alerts( null, array(), null, $requests )->on_stock_change( 101, 'instock', new FakeStockAlertProduct( 101, 'simple', true ) );
+
+		self::assertTrue( $requests->is_open( 42, 101 ) );
+	}
+
 	// --- helpers -----------------------------------------------------------
+
+	/** Migration 014's table is there (or not yet) for Migrator::schema_ready(). */
+	private function schema( bool $ready ): void {
+		$this->stub_connection_prefix(
+			'c2-',
+			array(
+				StockAlerts::OPTION_ENABLED       => true,
+				Constants::OPTION_SCHEMA_VERSION => $ready ? Migrator::REQUIRED_VERSION : Migrator::REQUIRED_VERSION - 1,
+			)
+		);
+		$GLOBALS['wpdb'] = new SchemaColumnWpdb( true );
+		Migrator::forget_schema_check();
+	}
 
 	/**
 	 * @return array<string, mixed>
@@ -404,6 +468,18 @@ final class StockAlertsTest extends TestCase {
 				$this->rows[ $user_id . '|' . $product_id ]['state']     = 'cancelled';
 				$this->rows[ $user_id . '|' . $product_id ]['closed_at'] = $closed_at;
 				return true;
+			}
+
+			public function close_restocked( int $product_id, string $closed_at ): int {
+				$closed = 0;
+				foreach ( $this->rows as $key => $row ) {
+					if ( $row['state'] === 'open' && str_ends_with( $key, '|' . $product_id ) ) {
+						$this->rows[ $key ]['state']     = StockAlertRequests::STATE_RESTOCKED;
+						$this->rows[ $key ]['closed_at'] = $closed_at;
+						++$closed;
+					}
+				}
+				return $closed;
 			}
 		};
 	}

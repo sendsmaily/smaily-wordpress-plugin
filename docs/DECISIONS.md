@@ -14065,7 +14065,8 @@ guest address not on the list), a guest cancel, a cancel link in the
 email, "any variant" requests, using requests for recommendations, per-
 language store texts on a multilingual store, and closing the own copy when
 the engine sent the alert (the engine lists no requests; the copy closes by
-cancel or after 90 days).
+cancel or after 90 days — and, since CON-516, when the product can be
+ordered again).
 **Security:** a new public route — a security re-audit is due before the
 release that ships it (CLAUDE.md "Audits").
 **Relationships:** PRO-3835 (the cacheable container + background route
@@ -14079,3 +14080,32 @@ in the Event Log), PRO-1224 / CON-323 (the key). Pinned by
 `public/js/stock-alert-core.test.ts` and
 `tests/Integration/RecEngineStockAlertsTest.php` (the mock plays §6c:
 item validation, `not_subscribed`, a forced skip reason, 404).
+
+### CON-516 — A product that can be ordered again closes its open stock alerts in the store's copy (2026-12-09)
+
+**Context:** the engine tells the store nothing when it sends a
+back-in-stock email, so My Account → Stock alerts kept listing an answered
+request until the shopper cancelled it or 90 days passed.
+**Decision:** `StockAlerts::on_stock_change()` listens to
+`woocommerce_product_set_stock_status` and
+`woocommerce_variation_set_stock_status` (`$id, $status, $product`, the
+catalog sync's hooks). When the product can be ordered again —
+`$product->is_in_stock()`, as `StockAlerts::product()` reads it, so a
+product on backorder counts — one UPDATE
+(`StockAlertRequests::close_restocked()`) sets every open row of that
+product id (the simple product or the variation the table stores) to the
+new state `restocked` with `closed_at`, so the janitor's 30-day
+closed-row retention deletes it. Nothing is queued or sent: the engine
+sends its email from its own catalog stock signal, and a §6c cancel would
+withdraw a request it may not have answered yet. Gated only on
+`Migrator::schema_ready()`, as the janitor's prune is — not on the switch
+or `sending_allowed()`, because nothing is sent and an answered request is
+answered whatever the switch says.
+**Rationale:** the store's stock change is the same signal the engine acts
+on, so it is the store's best evidence that the request was answered.
+**Alternatives:** an engine callback or a §6c read of the request state —
+the contract has neither; reusing `expired` — the export would then say the
+request ran out when it was answered.
+**Relationships:** CON-360 (rule 8, the own copy). Pinned by
+`tests/Unit/Smaily/RecEngine/StockAlertsTest.php` and
+`tests/Integration/RecEngineStockAlertsTest.php`.

@@ -1819,7 +1819,8 @@ and the queue items; the storefront (`StockAlertButton`), the public route
 - **The store's copy follows the engine** — `smly_rec_stock_alert` (migration
   014): a skipped or refused logged-in request deletes its row; the janitor
   expires/deletes (90/30 days, behind `Migrator::schema_ready()`); the
-  privacy exporter and eraser cover it.
+  privacy exporter and eraser cover it. A product's stock-status change to
+  orderable closes its open rows as `restocked` and sends nothing (CON-516).
 **Integration-test trap:** the §12 cache, the 404 mark and the route's
 counters are transients EnvScrub does not sweep, and the counters outlive a
 run — `RecEngineStockAlertsTest::forget_transients()`. The mock catalogue has
