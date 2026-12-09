@@ -353,6 +353,40 @@ wp-env: a unit test answers `applying_member_discounts()` with a builder
 subclass — never stub `wc_memberships()` with Brain Monkey (it stays defined
 for the rest of the unit process, CON-507).
 
+### Member prices are price groups read from WooCommerce Memberships — one class, background only (CON-382)
+Contract v1.36.0: a catalogue row carries `group_prices`, a customer row
+`price_group`. `Smaily\RecEngine\MemberPriceGroups` is the only reader of
+Memberships for them: a group is the SET of a customer's active discount
+plans, keyed `<prefix>wcm-<plan id>.<plan id>` (ascending ids, never a plan
+name); its price is `get_discounted_price()` for ONE real member of exactly
+that set (the lowest confirmed user id), after Memberships' exclusion and
+has-discount checks. Rules a change must keep:
+- **Build rows only in Action Scheduler** (the flushers, the imports) —
+  never call it in a shopper's request: Memberships reads the current cart
+  for a plan the member does not hold (a request with cart items gets no
+  group prices — keep that guard). The representative's user id is
+  never sent or logged; logs carry counts and `DebugLog::where()` only.
+- **Any read failure, a YITH Dynamic Pricing rule on the product (id,
+  parent, category with ancestors, tag), or YITH rules that cannot be read
+  → no group prices.** Never fall back to computing a percent.
+- **Absent, not empty:** no group → no `group_prices` key (a send without
+  it clears the engine's), no set → no `price_group` key, except `null`
+  while the user meta `_smly_rec_price_group` is set. That meta is written
+  only when the engine STORED the row (`CustomerFlusher::on_stored()`, the
+  login merge) — a new path that sends §4 rows must call
+  `CustomerPayloadBuilder::remember_sent_price_group()` the same way.
+- **Resends:** `MembershipsHookHandler` (a membership change queues the
+  customer; a discount rule / discount plan / exclude-on-sale change
+  restarts the products import through `Bootstrap::restart_rec_import()`,
+  and the customers import when the discount plans change).
+- **Tests:** play Memberships with `Tests\Unit\Support\PlayedMemberships`
+  or a `MemberPriceGroups` subclass — never define `wc_memberships()` or
+  `ywdpd_get_price_rules()` globally (CON-507). The integration test stores
+  real `wc_user_membership` posts so the member query runs for real; a test
+  that writes `wc_memberships_rules` while connected restarts the imports —
+  unschedule their ticks in tearDown and call
+  `MembershipsHookHandler::reset_restarted()`.
+
 ### The order confirmation goes out on the paid status change, never at checkout (CON-500)
 `TransactionalEmailHookHandler::on_order_status_changed()` sends it on the
 order's first arrival in Processing, Completed or On hold, only for an

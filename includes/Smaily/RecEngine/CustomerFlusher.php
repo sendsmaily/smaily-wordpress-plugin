@@ -82,6 +82,17 @@ class CustomerFlusher extends AbstractD6Flusher {
 	}
 
 	/**
+	 * The engine stored this customer: remember the price group it now
+	 * holds, so a customer who leaves it is sent `null` once (CON-382).
+	 *
+	 * @param array<string, mixed> $row
+	 * @param array<string, mixed> $sent
+	 */
+	protected function on_stored( array $row, array $sent ): void {
+		$this->builder->remember_sent_price_group( (int) ( $row['entity_id'] ?? 0 ), $sent );
+	}
+
+	/**
 	 * Load a WP user by id. Protected so tests can stub the lookup.
 	 */
 	protected function get_user( int $user_id ): ?\WP_User {

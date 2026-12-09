@@ -77,8 +77,12 @@ class CatalogPayloadBuilder {
 	/** Multilingual detector; lazily the active one when not injected. */
 	private ?DetectorInterface $detector;
 
-	public function __construct( ?DetectorInterface $detector = null ) {
-		$this->detector = $detector;
+	/** WooCommerce Memberships price groups (CON-382); lazily the default one when not injected. */
+	private ?MemberPriceGroups $price_groups = null;
+
+	public function __construct( ?DetectorInterface $detector = null, ?MemberPriceGroups $price_groups = null ) {
+		$this->detector     = $detector;
+		$this->price_groups = $price_groups;
 	}
 
 	private function detector(): DetectorInterface {
@@ -116,6 +120,13 @@ class CatalogPayloadBuilder {
 		}
 
 		return array( (int) $product->get_id() => $product );
+	}
+
+	private function price_groups(): MemberPriceGroups {
+		if ( $this->price_groups === null ) {
+			$this->price_groups = new MemberPriceGroups();
+		}
+		return $this->price_groups;
 	}
 
 	/**
@@ -180,6 +191,15 @@ class CatalogPayloadBuilder {
 		$raw_attributes = $this->raw_attributes( $product );
 		if ( $raw_attributes !== array() ) {
 			$payload['raw_attributes'] = $raw_attributes;
+		}
+
+		// Contract §3 v1.36.0: a member's price per set of WooCommerce
+		// Memberships discount plans (CON-382). Left out when there is none —
+		// a send without it clears the product's group prices, and a store
+		// without Memberships sends the row as before.
+		$group_prices = $this->price_groups()->product_prices( $product, $price );
+		if ( $group_prices !== array() ) {
+			$payload['group_prices'] = $group_prices;
 		}
 
 		return $payload;

@@ -289,13 +289,16 @@ class LoginMerge {
 	 * @throws ApiException When the request fails as a whole.
 	 */
 	private function send_customer( Client $client, \WP_User $user ): bool {
-		$response = $client->ingest_customers( array( $this->builder->build( $user, wp_generate_uuid4() ) ) );
+		$customer = $this->builder->build( $user, wp_generate_uuid4() );
+		$response = $client->ingest_customers( array( $customer ) );
 		$errors   = isset( $response['errors'] ) && is_array( $response['errors'] ) ? $response['errors'] : array();
 		if ( $errors !== array() ) {
 			DebugLog::write( '[smaily-connect login-merge] customer refused by the engine (per-item error)' );
 			return false;
 		}
 
+		// The engine holds this row's price group now (CON-382).
+		$this->builder->remember_sent_price_group( (int) $user->ID, $customer );
 		return true;
 	}
 

@@ -56,10 +56,28 @@ use Smaily\Connect\Support\ContactLanguageResolver;
  */
 class CustomerPayloadBuilder {
 
+	/**
+	 * The `price_group` the engine last stored for the user (CON-382): its
+	 * presence is what sends `null` once when the user leaves every
+	 * discount plan. Deleted when that `null` is stored.
+	 */
+	public const META_PRICE_GROUP = '_smly_rec_price_group';
+
 	private ?ContactLanguageResolver $language_resolver = null;
 
-	public function __construct( ?ContactLanguageResolver $language_resolver = null ) {
+	/** WooCommerce Memberships price groups (CON-382); lazily the default one when not injected. */
+	private ?MemberPriceGroups $price_groups = null;
+
+	public function __construct( ?ContactLanguageResolver $language_resolver = null, ?MemberPriceGroups $price_groups = null ) {
 		$this->language_resolver = $language_resolver;
+		$this->price_groups      = $price_groups;
+	}
+
+	private function price_groups(): MemberPriceGroups {
+		if ( $this->price_groups === null ) {
+			$this->price_groups = new MemberPriceGroups();
+		}
+		return $this->price_groups;
 	}
 
 	/**
@@ -106,7 +124,35 @@ class CustomerPayloadBuilder {
 			$payload['first_seen_at'] = $first_seen_at;
 		}
 
+		// Contract §4 v1.36.0 (CON-382): the key of the customer's set of
+		// WooCommerce Memberships discount plans on every row; `null` while
+		// the engine still holds a group the customer left; else absent.
+		$price_group = $this->price_groups()->customer_group( (int) $user->ID );
+		if ( $price_group !== '' ) {
+			$payload['price_group'] = $price_group;
+		} elseif ( (string) get_user_meta( (int) $user->ID, self::META_PRICE_GROUP, true ) !== '' ) {
+			$payload['price_group'] = null;
+		}
+
 		return $payload;
+	}
+
+	/**
+	 * After the engine stored a customer row: remember the `price_group` it
+	 * holds, or forget it once a `null` is stored, so `null` is sent once.
+	 * A row without the field changes nothing.
+	 *
+	 * @param array<string, mixed> $sent The wire object the engine stored.
+	 */
+	public function remember_sent_price_group( int $user_id, array $sent ): void {
+		if ( $user_id <= 0 || ! array_key_exists( 'price_group', $sent ) ) {
+			return;
+		}
+		if ( is_string( $sent['price_group'] ) && $sent['price_group'] !== '' ) {
+			update_user_meta( $user_id, self::META_PRICE_GROUP, $sent['price_group'] );
+			return;
+		}
+		delete_user_meta( $user_id, self::META_PRICE_GROUP );
 	}
 
 	private function email( \WP_User $user ): string {

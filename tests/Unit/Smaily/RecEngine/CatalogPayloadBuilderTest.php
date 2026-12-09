@@ -17,6 +17,7 @@ use PHPUnit\Framework\TestCase;
 use Smaily\Connect\Multilingual\DetectorFactory;
 use Smaily\Connect\Multilingual\DetectorInterface;
 use Smaily\Connect\Smaily\RecEngine\CatalogPayloadBuilder;
+use Smaily\Connect\Tests\Unit\Support\PlayedMemberships;
 use Smaily\Connect\Tests\Unit\Support\StubsConnectionPrefix;
 
 final class CatalogPayloadBuilderTest extends TestCase {
@@ -232,6 +233,32 @@ final class CatalogPayloadBuilderTest extends TestCase {
 
 		self::assertSame( 18.0, $payload['price'] );
 		self::assertSame( 20.0, $payload['compare_price'] );
+	}
+
+	/**
+	 * CON-382: on a WooCommerce Memberships store each set of discount plans
+	 * with a member whose price is lower than `price` rides the row; without
+	 * Memberships the row carries no `group_prices` key.
+	 */
+	public function test_member_price_groups_ride_the_row_only_on_a_memberships_store(): void {
+		$groups               = new PlayedMemberships();
+		$groups->plans        = array( 12 );
+		$groups->memberships  = array( 3 => array( 12 ) );
+		$groups->member_price = array( 3 => 15.3 );
+		$product              = $this->fake_product( array( 'id' => 101, 'price' => '18.00' ) );
+
+		$payload = ( new CatalogPayloadBuilder( null, $groups ) )->build( $product, 'u' );
+
+		self::assertSame( array( 'wcm-12' => 15.3 ), $payload['group_prices'] );
+		self::assertSame( 18.0, $payload['price'], 'The public price stays the row price.' );
+		self::assertArrayNotHasKey( 'group_prices', ( new CatalogPayloadBuilder() )->build( $product, 'u' ) );
+
+		$groups->member_price = array( 3 => 18.0 );
+		self::assertArrayNotHasKey(
+			'group_prices',
+			( new CatalogPayloadBuilder( null, $groups ) )->build( $product, 'u' ),
+			'No group whose price differs: the field is left out, which clears it in the engine.'
+		);
 	}
 
 	public function test_on_sale_until_serialised_iso8601_with_z_suffix(): void {

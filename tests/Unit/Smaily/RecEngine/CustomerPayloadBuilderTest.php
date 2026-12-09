@@ -17,6 +17,7 @@ use PHPUnit\Framework\TestCase;
 use Smaily\Connect\Multilingual\DetectorInterface;
 use Smaily\Connect\Smaily\RecEngine\CustomerPayloadBuilder;
 use Smaily\Connect\Support\ContactLanguageResolver;
+use Smaily\Connect\Tests\Unit\Support\PlayedMemberships;
 
 final class CustomerPayloadBuilderTest extends TestCase {
 
@@ -169,6 +170,41 @@ final class CustomerPayloadBuilderTest extends TestCase {
 
 		self::assertSame( 'EE', $payload['country'] );
 		self::assertSame( '+372 555 1234', $payload['phone'] );
+	}
+
+	/**
+	 * CON-382: a member's row carries the key of their set of discount plans;
+	 * a customer who left every discount plan is sent `null` while the
+	 * engine holds their old group; one who never had a group, no field.
+	 */
+	public function test_price_group_is_the_customer_set_then_null_once_then_absent(): void {
+		Functions\when( 'get_option' )->justReturn( false );
+		$groups              = new PlayedMemberships();
+		$groups->plans       = array( 12, 30 );
+		$groups->memberships = array( 5 => array( 30, 12 ) );
+		$builder             = new CustomerPayloadBuilder( $this->resolver( '', array(), '' ), $groups );
+
+		$this->user_meta[ '6:' . CustomerPayloadBuilder::META_PRICE_GROUP ] = 'wcm-12';
+
+		self::assertSame( 'wcm-12.30', $builder->build( $this->fake_user( 5, 'a@example.test' ), 'u' )['price_group'] );
+
+		$left = $builder->build( $this->fake_user( 6, 'b@example.test' ), 'u' );
+		self::assertArrayHasKey( 'price_group', $left );
+		self::assertNull( $left['price_group'], 'Left every discount plan: null while the engine holds the old group.' );
+
+		self::assertArrayNotHasKey( 'price_group', $builder->build( $this->fake_user( 7, 'c@example.test' ), 'u' ) );
+		self::assertArrayNotHasKey( 'price_group', $this->builder()->build( $this->fake_user( 5, 'a@example.test' ), 'u' ), 'Without Memberships, no field.' );
+	}
+
+	public function test_the_stored_price_group_is_remembered_and_a_stored_null_forgets_it(): void {
+		Functions\expect( 'update_user_meta' )->once()->with( 5, CustomerPayloadBuilder::META_PRICE_GROUP, 'wcm-12' );
+		Functions\expect( 'delete_user_meta' )->once()->with( 6, CustomerPayloadBuilder::META_PRICE_GROUP );
+
+		$builder = $this->builder();
+		$builder->remember_sent_price_group( 5, array( 'price_group' => 'wcm-12' ) );
+		$builder->remember_sent_price_group( 6, array( 'price_group' => null ) );
+		$builder->remember_sent_price_group( 7, array( 'email' => 'c@example.test' ) );
+		$this->addToAssertionCount( 1 );
 	}
 
 	/**
