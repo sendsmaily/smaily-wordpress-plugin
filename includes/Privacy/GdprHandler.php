@@ -27,6 +27,8 @@ use Smaily\Connect\Smaily\RecEngine\IngestQueue;
 use Smaily\Connect\Smaily\RecEngine\LoginMerge;
 use Smaily\Connect\Smaily\RecEngine\OrderFlusher;
 use Smaily\Connect\Smaily\RecEngine\PrivacyRequests;
+use Smaily\Connect\Smaily\RecEngine\StockAlertFlusher;
+use Smaily\Connect\Smaily\RecEngine\StockAlertRequests;
 
 /**
  * Registers a WP Privacy API exporter (Art 15) + eraser (Art 17) so the rec
@@ -136,21 +138,24 @@ class GdprHandler {
 	private EventQueue $event_queue;
 	private IngestQueue $ingest_queue;
 	private PrivacyRequests $privacy_requests;
+	private StockAlertRequests $stock_alerts;
 
 	/** @var callable(): Client */
 	private $client_factory;
 
 	/**
 	 * @param callable(): Client   $client_factory   The export's client.
-	 * @param PrivacyRequests|null $privacy_requests The queued §9 deletion; null = one on $ingest_queue.
+	 * @param PrivacyRequests|null    $privacy_requests The queued §9 deletion; null = one on $ingest_queue.
+	 * @param StockAlertRequests|null $stock_alerts     The store's copy of the back-in-stock requests (CON-360).
 	 */
-	public function __construct( RecEngineSettings $settings, callable $client_factory, CartSessionStore $cart_store, EventQueue $event_queue, IngestQueue $ingest_queue, ?PrivacyRequests $privacy_requests = null ) {
+	public function __construct( RecEngineSettings $settings, callable $client_factory, CartSessionStore $cart_store, EventQueue $event_queue, IngestQueue $ingest_queue, ?PrivacyRequests $privacy_requests = null, ?StockAlertRequests $stock_alerts = null ) {
 		$this->settings         = $settings;
 		$this->client_factory   = $client_factory;
 		$this->cart_store       = $cart_store;
 		$this->event_queue      = $event_queue;
 		$this->ingest_queue     = $ingest_queue;
 		$this->privacy_requests = $privacy_requests ?? new PrivacyRequests( $ingest_queue, $settings, $client_factory );
+		$this->stock_alerts     = $stock_alerts ?? new StockAlertRequests();
 	}
 
 	public function register(): void {
@@ -233,7 +238,8 @@ class GdprHandler {
 				$this->identity_marker_export_items( $email ),
 				$this->cart_session_export_items( $email ),
 				$this->event_queue_export_items( $email ),
-				$this->discount_code_export_items( $email )
+				$this->discount_code_export_items( $email ),
+				$this->stock_alert_export_items( $email )
 			);
 		}
 
@@ -285,6 +291,10 @@ class GdprHandler {
 			$removed = true;
 		}
 		if ( $this->erase_cart_sessions( $email ) ) {
+			$removed = true;
+		}
+		$user_id = $this->user_id_for( $email );
+		if ( $user_id > 0 && $this->stock_alerts->delete_for_user( $user_id ) > 0 ) {
 			$removed = true;
 		}
 		if ( $this->ingest_queue->delete_for_privacy_request( $email ) > 0 ) {
@@ -490,6 +500,33 @@ class GdprHandler {
 	}
 
 	/**
+	 * The store's copy of the user's back-in-stock requests (CON-360): the
+	 * product, its key, when, the consent recorded with it and its state.
+	 * Times are UTC.
+	 *
+	 * @return array<int, array<string, mixed>>
+	 */
+	private function stock_alert_export_items( string $email ): array {
+		$user_id = $this->user_id_for( $email );
+		if ( $user_id <= 0 ) {
+			return array();
+		}
+
+		$items = array();
+		foreach ( $this->stock_alerts->all_for_user( $user_id ) as $row ) {
+			$pairs = array();
+			foreach ( $row as $column => $value ) {
+				if ( $column !== 'id' && $value !== null && $value !== '' ) {
+					$pairs[ $column ] = $value;
+				}
+			}
+			$items[] = $this->group_item( 'Back-in-stock request', 'stock-alert-' . $row['id'], $pairs );
+		}
+
+		return $items;
+	}
+
+	/**
 	 * The discount codes the plugin made for this address (CON-213): the
 	 * code, when it was made, when it stops working and whether it was used.
 	 * Dates are store time.
@@ -550,9 +587,16 @@ class GdprHandler {
 		$user_id = $this->user_id_for( $email );
 		if ( $user_id > 0 ) {
 			$deleted += $this->ingest_queue->delete_unsent( CustomerFlusher::EVENT_CUSTOMER_UPSERT, array( $user_id ) );
+			// A waiting back-in-stock request or cancel names the user (CON-360).
+			$deleted += $this->ingest_queue->delete_unsent( StockAlertFlusher::EVENT_REQUEST, array( $user_id ) );
+			$deleted += $this->ingest_queue->delete_unsent( StockAlertFlusher::EVENT_CANCEL, array( $user_id ) );
 			// A waiting login job would send the customer and bind the token (CON-275).
 			$deleted += LoginMerge::forget_user( $user_id );
 		}
+
+		// A guest's waiting back-in-stock request holds the typed address, its
+		// row named by the address's keyed hash (CON-360).
+		$deleted += $this->ingest_queue->delete_unsent( StockAlertFlusher::EVENT_GUEST_REQUEST, array( PrivacyRequests::anonymous_id( $email ) ) );
 
 		if ( $order_ids !== array() ) {
 			$deleted += $this->ingest_queue->delete_unsent( OrderFlusher::EVENT_ORDER_UPSERT, $order_ids );

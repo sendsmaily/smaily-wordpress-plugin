@@ -1,0 +1,15 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "smaily/stock-alert",
+	"version": "1.0.0",
+	"title": "Smaily Notify Me When It's Back",
+	"category": "woocommerce",
+	"description": "Places the \"Notify me when it's back\" button of an out-of-stock product.",
+	"keywords": [ "smaily", "stock", "notify", "back in stock" ],
+	"supports": {
+		"html": false
+	},
+	"textdomain": "smaily-connect",
+	"editorScript": "file:./index.js"
+}

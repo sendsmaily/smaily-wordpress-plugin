@@ -798,6 +798,7 @@ msgid "Hover"
 msgstr "Kursor Peal"
 
 #: integrations/elementor/newsletter-widget.class.php:1006
+#: includes/Integrations/WooCommerce/StockAlertButton.php:189
 msgid "Button"
 msgstr "Nupp"
 
@@ -874,6 +875,7 @@ msgstr "Smaily Maandumisleht"
 #: blocks/landingpage/src/block.json
 #: blocks/newsletter-signup/src/block.json
 #: blocks/recommendations/src/block.json
+#: blocks/stock-alert/src/block.json
 msgctxt "block keyword"
 msgid "smaily"
 msgstr "smaily"
@@ -4034,3 +4036,129 @@ msgstr "Näita kõiki (%d)"
 #, js-format
 msgid "Copy %s"
 msgstr "Kopeeri %s"
+
+#: includes/Integrations/WooCommerce/StockAlertButton.php:127
+#: includes/Integrations/WooCommerce/StockAlertAccount.php:107
+msgid "Cancel the alert"
+msgstr "Tühista teavitus"
+
+#: includes/Integrations/WooCommerce/StockAlertButton.php:139
+msgid "Leave this field empty"
+msgstr "Jäta see väli tühjaks"
+
+#: includes/Integrations/WooCommerce/StockAlertButton.php:190
+msgid "After a logged-in shopper asks"
+msgstr "Pärast sisse logitud ostja palvet"
+
+#: includes/Integrations/WooCommerce/StockAlertButton.php:191
+msgid "Email field label (guests)"
+msgstr "E-posti välja silt (külalised)"
+
+#: includes/Integrations/WooCommerce/StockAlertButton.php:192
+msgid "After a guest asks"
+msgstr "Pärast külalise palvet"
+
+#: includes/Integrations/WooCommerce/StockAlertButton.php:193
+msgid "Newsletter link text"
+msgstr "Uudiskirja lingi tekst"
+
+#: includes/Integrations/WooCommerce/StockAlertButton.php:194
+msgid "Newsletter signup page address"
+msgstr "Uudiskirjaga liitumise lehe aadress"
+
+#: includes/Integrations/WooCommerce/StockAlertButton.php:198
+msgid "\"Notify me when it's back\" (Smaily)"
+msgstr "„Teata, kui toode on tagasi“ (Smaily)"
+
+#: includes/Integrations/WooCommerce/StockAlertButton.php:200
+msgid "The texts of the button Smaily Connect shows on an out-of-stock product. Leave a field empty for the default text in the shop's language. Switch the button on in Smaily Connect → Settings → Campaign Intelligence."
+msgstr "Smaily Connecti nupu tekstid laost otsas toote lehel. Jäta väli tühjaks, et näidata vaiketeksti poe keeles. Lülita nupp sisse menüüs Smaily Connect → Seaded → Campaign Intelligence."
+
+#: includes/Integrations/WooCommerce/StockAlertButton.php:228
+msgid "Notify me when it's back"
+msgstr "Teata, kui toode on tagasi"
+
+#: includes/Integrations/WooCommerce/StockAlertButton.php:229
+msgid "We'll email you once when it's back in stock."
+msgstr "Saadame sulle ühe e-kirja, kui toode on jälle laos."
+
+#: includes/Integrations/WooCommerce/StockAlertButton.php:230
+msgid "Your email address"
+msgstr "Sinu e-posti aadress"
+
+#: includes/Integrations/WooCommerce/StockAlertButton.php:231
+msgid "If this address is on our email list, we'll email you once when it's back in stock. Not on our list yet?"
+msgstr "Kui see aadress on meie e-posti listis, saadame sulle ühe e-kirja, kui toode on jälle laos. Pole veel meie listis?"
+
+#: includes/Integrations/WooCommerce/StockAlertButton.php:232
+msgid "Subscribe to our newsletter."
+msgstr "Liitu meie uudiskirjaga."
+
+#: includes/Integrations/WooCommerce/StockAlertAccount.php:75
+msgid "Stock alerts"
+msgstr "Laoteavitused"
+
+#: includes/Integrations/WooCommerce/StockAlertAccount.php:90
+msgid "You have no stock alerts."
+msgstr "Sul pole laoteavitusi."
+
+#: includes/Integrations/WooCommerce/StockAlertAccount.php:94
+msgid "We'll email you once when one of these products is back in stock."
+msgstr "Saadame sulle ühe e-kirja, kui mõni neist toodetest on jälle laos."
+
+#: includes/Integrations/WooCommerce/StockAlertAccount.php:100
+msgid "A product no longer in the shop"
+msgstr "Toode, mida poes enam pole"
+
+#: includes/Integrations/WooCommerce/StockAlertAccount.php:124
+msgid "The stock alert is cancelled."
+msgstr "Laoteavitus on tühistatud."
+
+#: admin/src/components/steps/Step4Recommendations.tsx:492
+msgid "\"Notify me when it's back\" button"
+msgstr "Nupp „Teata, kui toode on tagasi“"
+
+#: admin/src/components/steps/Step4Recommendations.tsx:493
+msgid "A shopper asks on the page of an out-of-stock product to be told when it is back. Campaign Intelligence sends one email with your back-in-stock automation when the product is back in stock."
+msgstr "Ostja palub laost otsas toote lehel, et talle teatataks, kui toode on tagasi. Campaign Intelligence saadab sinu tagasi-laos-automatsiooniga ühe e-kirja, kui toode on jälle laos."
+
+#: admin/src/components/steps/Step4Recommendations.tsx:502
+msgid "Show the button on out-of-stock products"
+msgstr "Näita nuppu laost otsas toodetel"
+
+#: admin/src/components/steps/Step4Recommendations.tsx:503
+msgid "Shoppers see it only while your back-in-stock email is live in Campaign Intelligence. Edit its texts in WooCommerce → Settings → Products → Inventory."
+msgstr "Ostjad näevad seda ainult siis, kui sinu tagasi-laos-kiri on Campaign Intelligence'is päriselt saatmisel. Muuda selle tekste menüüs WooCommerce → Seaded → Tooted → Laoseis."
+
+#: blocks/stock-alert/src/edit.js:14
+msgid "Smaily Notify Me When It's Back"
+msgstr "Smaily laoteavituse nupp"
+
+#: blocks/stock-alert/src/edit.js:18
+msgid "On the page of an out-of-stock product, the button that lets a shopper ask to be told when it is back shows here instead of under the stock line. It shows while the button is switched on and your back-in-stock email is live in Campaign Intelligence."
+msgstr "Laost otsas toote lehel ilmub siia, laoseisu rea asemel, nupp, millega ostja saab paluda, et talle teatataks, kui toode on tagasi. See ilmub siis, kui nupp on sisse lülitatud ja sinu tagasi-laos-kiri on Campaign Intelligence'is päriselt saatmisel."
+
+#: blocks/stock-alert/src/block.json
+msgctxt "block title"
+msgid "Smaily Notify Me When It's Back"
+msgstr "Smaily laoteavituse nupp"
+
+#: blocks/stock-alert/src/block.json
+msgctxt "block description"
+msgid "Places the \"Notify me when it's back\" button of an out-of-stock product."
+msgstr "Paigutab laost otsas toote nupu „Teata, kui toode on tagasi“."
+
+#: blocks/stock-alert/src/block.json
+msgctxt "block keyword"
+msgid "stock"
+msgstr "laoseis"
+
+#: blocks/stock-alert/src/block.json
+msgctxt "block keyword"
+msgid "notify"
+msgstr "teavita"
+
+#: blocks/stock-alert/src/block.json
+msgctxt "block keyword"
+msgid "back in stock"
+msgstr "tagasi laos"

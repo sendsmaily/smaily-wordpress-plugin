@@ -1268,12 +1268,13 @@ they are no longer how the released asset is produced. Full sequence (verified
    `package:hash` stamps a clean (non-`-dirty`) build-hash.
 2. `npm run build:admin` → `dist/admin/*`,
    `dist/public/js/sc-runtime.js` + `dist/public/js/sc-landing.js` +
-   `dist/public/js/sc-recs.js` — FOUR chained single-entry IIFE passes
-   (`admin` → `runtime` → `landing` → `recs`, PRO-2391 / PRO-3835)
+   `dist/public/js/sc-recs.js` + `dist/public/js/sc-stock-alert.js` — FIVE
+   chained single-entry IIFE passes (`admin` → `runtime` → `landing` →
+   `recs` → `stockalert`, PRO-2391 / PRO-3835 / CON-360)
    followed by `check:bundle-scope`, which fails the build if any bundle is not
    an IIFE or leaks a global (see "Every shipped bundle is an IIFE" above). If a
    bundle is missing from `dist/`, its pass didn't run. ONE command builds all
-   four: the old `build:client` was a duplicate of `build:admin` (there is no
+   five: the old `build:client` was a duplicate of `build:admin` (there is no
    `client` vite mode) and was removed in PRO-1949.
 3. `composer run install-block-modules && composer run build` → `blocks/*/build/*`
    (the first installs `blocks/node_modules`; without it `wp-scripts` is missing).
@@ -1292,7 +1293,8 @@ they are no longer how the released asset is produced. Full sequence (verified
    exits non-zero on any failure (CI runs the same script): version string;
    required present
    (`dist/admin/admin.js`, `dist/public/js/sc-runtime.js`,
-   `dist/public/js/sc-landing.js`, `dist/public/js/sc-recs.js`, `blocks/*/build/*`,
+   `dist/public/js/sc-landing.js`, `dist/public/js/sc-recs.js`,
+   `dist/public/js/sc-stock-alert.js`, `blocks/*/build/*`,
    `vendor/autoload.php`, `languages/*.mo`, `build-hash.txt` at the root);
    NOT present (`tests`, `docs`, any `*.ts` source, any `*.map`,
    `node_modules`, `admin/src`, dev vendor pkgs). `.zipignore`
@@ -1482,10 +1484,10 @@ Two facts that must stay true when you touch it:
   consent-independently.
 
 ### Every shipped bundle is an IIFE — never `es` output for a classic `<script>` (PRO-2391)
-`admin.js`, `sc-runtime.js`, `sc-landing.js` and `sc-recs.js` are all
-enqueued as CLASSIC scripts, so each is built in its OWN Vite pass (`--mode
-admin` default, `--mode runtime`, `--mode landing`, `--mode recs`;
-`npm run build:admin` chains all four)
+`admin.js`, `sc-runtime.js`, `sc-landing.js`, `sc-recs.js` and
+`sc-stock-alert.js` are all enqueued as CLASSIC scripts, so each is built in
+its OWN Vite pass (`--mode admin` default, `--mode runtime`, `--mode landing`,
+`--mode recs`, `--mode stockalert`; `npm run build:admin` chains all five)
 with `output.format: 'iife'` — Rollup allows `iife` only for a single-entry
 build. The scar (MiuMjau, 2026-09-08): the admin + runtime entries shared one
 pass, which forces `es` output = NO wrapper, so the minified top-level
@@ -1754,6 +1756,42 @@ which goes through AS's own runner) and clear the group in tearDown
 §9 delete (an erasure keeps the WP user, so the job would send the customer
 again). A new AS job that carries a user must be cancelled by the eraser too.
 
+### "Notify me when it's back" — one rule class, an answer that never differs for a guest (CON-360)
+Contract §6c, engine-connected stores only (the no-engine fallback is
+CON-515). `Smaily\RecEngine\StockAlerts` holds every rule — the switch
+(`smly_plus_rec_stock_alerts`, default off), the §12 `back_in_stock` gate
+(`live()`, 15-minute cache, a failed read hides the button), which product
+may be asked about, who may ask (`user_newsletter` = 1 AND `CustomerScope`)
+and the queue items; the storefront (`StockAlertButton`), the public route
+(`REST\StockAlertEndpoint`, `/stock-alert`) and My Account
+(`StockAlertAccount`) ask it, never a rule of their own. Rules a change keeps:
+- **The page HTML is the same for every visitor** — an empty container on the
+  stock line (`woocommerce_get_stock_html`) or the block/shortcode slot;
+  `sc-stock-alert.js` (its own `--mode stockalert` pass) fills it from the
+  route after `load`. Never put the shopper's state into the render.
+- **A guest gets one answer for every outcome** — `StockAlertEndpoint::
+  neutral()`, status 200, after the queue write, before the engine. A new
+  guest refusal returns it too; the engine's `skipped_items[].reason` stays in
+  the debug log (counts only). Identity of a logged-in shopper comes from the
+  `logged_in` cookie only.
+- **A guest's address lives only in its queue row** — `StockAlertFlusher`
+  deletes finished `stock_alert.guest_request` rows after every flush
+  (`IngestQueue::delete_finished()`); the Event Log hides its payload and sent
+  copy; its entity id is `PrivacyRequests::anonymous_id()` so the eraser finds
+  it. A throttle counter is named by `md5( wp_hash( address ) )`.
+- **Requests and cancels go in order** — one flusher drains the three event
+  types together and sends nothing while one is parked (`has_parked()`). The
+  `sku` is built at send time from the product id (SkuResolver), never stored.
+- **The store's copy follows the engine** — `smly_rec_stock_alert` (migration
+  014): a skipped or refused logged-in request deletes its row; the janitor
+  expires/deletes (90/30 days, behind `Migrator::schema_ready()`); the
+  privacy exporter and eraser cover it.
+**Integration-test trap:** the §12 cache, the 404 mark and the route's
+counters are transients EnvScrub does not sweep, and the counters outlive a
+run — `RecEngineStockAlertsTest::forget_transients()`. The mock catalogue has
+no `back_in_stock`: `set_automation_setup( 'back_in_stock', … )` adds it to
+§12 `setup[]`.
+
 ### An Elementor repeater row field needs an explicit `default` (PRO-3872)
 A repeater whose `fields` are raw arrays (not `Elementor\Repeater::add_control()`)
 skips the control-type default, so a new row's value is `undefined`. The editor
@@ -1779,7 +1817,8 @@ loads `../eslint.config.cjs` (and a `jest.config.cjs` loading
 `../jest.config.cjs` once it has tests) — without one, `wp-scripts lint-js`
 lints with its own default config (CON-56). A block with no stylesheet needs
 `lint:css` = `wp-scripts lint-style --allow-empty-input`, else stylelint fails
-on "no files".
+on "no files". Copy a sibling's `.gitignore` too: the root `.gitignore` does not keep a
+block's `build/` out of git, each block's own does (CON-360).
 
 ### The blocks build with `@wordpress/scripts` 37 — JSX goes through core's `react-jsx-runtime` (CON-56)
 Since wp-scripts 28 the blocks compile JSX to `react/jsx-runtime`, which the

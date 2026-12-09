@@ -120,6 +120,9 @@ final class QueueJanitorTest extends TestCase {
 
 		$this->scheduled          = array();
 		$this->pending_follow_ups = array();
+		// No schema version stored: the back-in-stock prune (CON-360) waits
+		// for migration 014 and touches nothing here.
+		Functions\when( 'get_option' )->justReturn( 0 );
 		Functions\when( 'as_get_scheduled_actions' )->alias(
 			function ( array $query ): array {
 				self::assertSame( QueueJanitor::HOOK, $query['hook'] );

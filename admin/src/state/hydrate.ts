@@ -232,6 +232,8 @@ export interface BootPayload {
        * made re-connect forget it. The only Step-4 toggle after 3.9.
        */
       trackBrowsing: boolean;
+      /** The "Notify me when it's back" switch (CON-360), kept like trackBrowsing. */
+      stockAlerts?: boolean;
     };
   };
 }
@@ -299,6 +301,7 @@ export function hydrateState(boot: BootPayload | null, inSettings: boolean): Wiz
       transactionalStatus: {},
       recEngineFeatures: {
         trackBrowsing: false,
+        stockAlerts: false,
       },
       engineAutomations: idleEngineAutomations,
       dirtyTabs: {
@@ -404,6 +407,7 @@ export function hydrateState(boot: BootPayload | null, inSettings: boolean): Wiz
     // merchant's last choice (disconnect preserves the option server-side).
     recEngineFeatures: {
       trackBrowsing: s.recEngine?.trackBrowsing ?? false,
+      stockAlerts: s.recEngine?.stockAlerts ?? false,
     },
     // Deliberately NOT part of the boot payload — the engine's GET is the
     // source of truth (F3-51); the section fetches catalog+config on open.
