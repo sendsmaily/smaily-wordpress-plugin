@@ -107,6 +107,16 @@ final class UpgradeLockTakeoverTest extends TestCase {
 		self::assertFalse( $this_request, 'A request that found the same lock free must not take it too.' );
 	}
 
+	public function test_a_live_lock_cached_as_absent_is_not_taken(): void {
+		add_option( UpgradeLock::OPTION, (string) time(), '', false );
+		// This request cached the key as absent before another request took it.
+		wp_cache_set( 'notoptions', array( UpgradeLock::OPTION => true ), 'options' );
+
+		self::assertFalse( ( new UpgradeLock() )->acquire(), 'A live lock is not taken because of a stale cache.' );
+		wp_cache_delete( 'notoptions', 'options' );
+		self::assertGreaterThan( time() - 5, (int) get_option( UpgradeLock::OPTION ), 'The holder keeps its lock.' );
+	}
+
 	private function forget_lock(): void {
 		delete_option( UpgradeLock::OPTION );
 		wp_cache_delete( UpgradeLock::OPTION, 'options' );

@@ -63,7 +63,9 @@ class UpgradeLock {
 	}
 
 	/**
-	 * Add the lock row unless one exists, in one statement (CQ-L2).
+	 * Add the lock row unless one exists, in one statement (CQ-L2). The
+	 * key's cache entry and `notoptions` are cleared either way, so a lost
+	 * insert's following read sees the row another request holds.
 	 *
 	 * @return bool True when this request's INSERT added the row.
 	 */
@@ -78,14 +80,11 @@ class UpgradeLock {
 				(string) time()
 			)
 		);
-		if ( 1 !== $inserted ) {
-			return false;
-		}
-
+		// Won or lost, the next read must see the row, not a cached absence.
 		wp_cache_delete( self::OPTION, 'options' );
 		wp_cache_delete( 'notoptions', 'options' );
 
-		return true;
+		return 1 === $inserted;
 	}
 
 	/**

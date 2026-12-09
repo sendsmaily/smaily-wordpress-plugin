@@ -13502,8 +13502,10 @@ the "released meanwhile" retry skipped even the read (the failed
 `get_option()` had put the key in `notoptions`). Both requests then ran
 `Activation::run()`. Now a free lock is taken by `INSERT IGNORE INTO
 options (option_name, option_value, autoload) VALUES (<lock>, <now>,
-'no')`; exactly one inserted row means this request holds the lock, and the
-key's object cache entry and `notoptions` are deleted after it. The retry
+'no')`; exactly one inserted row means this request holds the lock. The
+key's object cache entry and `notoptions` are deleted after the insert, won
+or lost, so a lost insert's following read sees the other request's row,
+not a cached absence. The retry
 uses the same statement. Unchanged: the takeover's conditional UPDATE, the
 15-minute rule, release in `finally`, the version stamp last. Pinned by
 `UpgradeLockTakeoverTest::test_two_requests_that_both_find_the_lock_free_leave_one_holder`
