@@ -1306,6 +1306,10 @@ they are no longer how the released asset is produced. Full sequence (verified
       header version fails the run **before** anything is uploaded. Wait for the
       run (`gh run watch`); optionally download the asset and re-check it with
       `bash bin/verify-release-zip.sh smaily-connect.zip <version>`.
+      `composer install --no-dev` sometimes leaves an empty `vendor/bin/`
+      (the 3.29.0 run failed once on `FAIL shipped vendor/bin`);
+      `.zipignore` now excludes it. A run that fails on it once is re-run,
+      not re-tagged.
    d. `./release.sh -u sendsmaily` — pushes that asset to the wordpress.org SVN.
       **One-way door:** it reaches every install; it is Erkki's to run.
       It runs in a SEPARATE clone (never this working tree) and does a
