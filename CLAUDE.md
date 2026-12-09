@@ -225,6 +225,13 @@ unit run is one process, and `CustomerPayloadBuilderTest` relies on the class
 being ABSENT (`class_exists` → no country/phone) — a minimal shim from another
 test file broke 8 of its tests. Code that needs a real `WC_Customer` is pinned
 by an integration test instead.
+**The same goes for a function** (CON-507): a Brain Monkey `Functions\when()` /
+`expect()` of `wc_get_orders` defines it for the rest of the unit process, and
+`ContactLanguageResolver`'s `function_exists( 'wc_get_orders' )` then turns —
+one `expect( 'wc_get_orders' )->never()` in `ReportBuilderTest` broke 9 tests
+of `BackfillJobTest` and `CartPayloadBuilderTest`. Don't stub a function that
+production code checks with `function_exists()` unless every later test
+expects it defined.
 
 ### Use SkuResolver for the engine product key — ALWAYS `woo-<id>`, NEVER the merchant SKU (PRO-1224)
 The engine keys catalog, order items, AND browse events on `sku`, but the

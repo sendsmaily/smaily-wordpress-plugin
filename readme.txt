@@ -100,7 +100,7 @@ The plugin uses the [Smaily Public API](https://smaily.com/help/api/) to connect
 
 **Smaily installation report**
 
-When a Smaily account is connected, Smaily Connect sends Smaily (https://subscription.smaily.com) an installation report when you save the settings, once a day, and when you remove a connection or deactivate the plugin, authenticated with the connected Smaily account's API credentials, which Smaily only checks and never stores: the site address, the WordPress, WooCommerce, PHP and plugin versions, the connected Smaily accounts, the switched-on features, whether each connection works (error codes only) and the time of the last successful sync — never customer, subscriber or order data.
+When a Smaily account is connected, Smaily Connect sends Smaily (https://subscription.smaily.com) an installation report when you save the settings, once a day, and when you remove a connection or deactivate the plugin, authenticated with the connected Smaily account's API credentials, which Smaily only checks and never stores: the site address, the WordPress, WooCommerce, PHP and plugin versions, the connected Smaily accounts, the switched-on features, the names of the extra order fields you chose for transactional emails (never their values), whether each connection works (error codes only) and the time of the last successful sync — never customer, subscriber or order data.
 
 **Smaily Campaign Intelligence — optional**
 

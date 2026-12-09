@@ -132,6 +132,17 @@ final class TransactionalOrderFields {
 	}
 
 	/**
+	 * The merge tags of the ticked fields, in their saved order — the
+	 * tags the emails send them under (values()) and the installation
+	 * report names (CON-507). Each tag once; never a value.
+	 *
+	 * @return string[]
+	 */
+	public static function tags(): array {
+		return array_map( array( self::class, 'tag' ), self::selected() );
+	}
+
+	/**
 	 * Keep each valid id once, and only the first id of a merge tag.
 	 *
 	 * @param array<mixed> $ids

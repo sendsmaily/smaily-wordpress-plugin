@@ -132,6 +132,7 @@ final class ReportBuilderTest extends TestCase {
 						'store_url'        => 'https://example-store.test',
 						'smaily_subdomain' => 'example-transactional',
 						'features'         => array( 'transactional_emails' ),
+						'merge_tags'       => array(),
 						'smaily'           => array(
 							'status'          => 'failing',
 							'last_sync_at'    => null,
@@ -155,6 +156,56 @@ final class ReportBuilderTest extends TestCase {
 			self::assertStringNotContainsString( $secret, $json );
 		}
 		self::assertSame( array(), $this->keys_outside_the_contract( (array) json_decode( $json, true ) ) );
+	}
+
+	public function test_the_transactional_connection_names_each_ticked_fields_merge_tag_in_its_saved_order(): void {
+		$this->connect_everything();
+		$this->options['smly_plus_transactional_order_fields'] = array( 'meta:_delivery_time', 'shipping_company', 'meta:Tracking Code', 'billing_company' );
+
+		$connections = $this->builder()->build( ReportBuilder::EVENT_SNAPSHOT, ReportBuilder::TRIGGER_DAILY )['body']['connections'];
+
+		self::assertSame( array( 'order_meta_delivery_time', 'order_shipping_company', 'order_meta_tracking_code', 'order_billing_company' ), $connections[1]['merge_tags'] );
+		self::assertArrayNotHasKey( 'merge_tags', $connections[0] );
+	}
+
+	public function test_a_stored_id_that_may_not_be_sent_or_repeats_a_tag_is_not_named(): void {
+		$this->connect_everything();
+		$this->options['smly_plus_transactional_order_fields'] = array( 'meta:_payment_token', 'meta:_delivery_time', 'meta:Delivery Time', 'meta:_order_key', 42 );
+
+		$connections = $this->builder()->build( ReportBuilder::EVENT_SNAPSHOT, ReportBuilder::TRIGGER_DAILY )['body']['connections'];
+
+		self::assertSame( array( 'order_meta_delivery_time' ), $connections[1]['merge_tags'] );
+	}
+
+	/**
+	 * The unit suite defines no wc_get_order() / wc_get_orders(), so a build
+	 * that read an order for a value would fail here. Not stubbed with
+	 * Brain Monkey: that would define wc_get_orders() for the rest of the
+	 * process, and ContactLanguageResolver's function_exists() check with it.
+	 */
+	public function test_the_report_names_a_ticked_field_and_never_reads_an_order_for_its_value(): void {
+		$this->connect_everything();
+		$this->options['smly_plus_transactional_order_fields'] = array( 'meta:_delivery_time', 'billing_company' );
+
+		$body = $this->builder()->build( ReportBuilder::EVENT_SNAPSHOT, ReportBuilder::TRIGGER_SETUP_SAVED )['body'];
+
+		self::assertSame( array( 'order_meta_delivery_time', 'order_billing_company' ), $body['connections'][1]['merge_tags'] );
+		self::assertSame( array(), $this->keys_outside_the_contract( $body ) );
+	}
+
+	public function test_the_list_stops_at_the_contracts_50_names(): void {
+		$this->connect_everything();
+		$ids = array();
+		for ( $i = 1; $i <= 60; $i++ ) {
+			$ids[] = 'meta:field_' . $i;
+		}
+		$this->options['smly_plus_transactional_order_fields'] = $ids;
+
+		$tags = $this->builder()->build( ReportBuilder::EVENT_SNAPSHOT, ReportBuilder::TRIGGER_DAILY )['body']['connections'][1]['merge_tags'];
+
+		self::assertCount( 50, $tags );
+		self::assertSame( 'order_meta_field_1', $tags[0] );
+		self::assertSame( 'order_meta_field_50', $tags[49] );
 	}
 
 	public function test_a_feature_needs_its_switch_and_a_finished_setup(): void {
@@ -334,10 +385,11 @@ final class ReportBuilderTest extends TestCase {
 		$allowed = array(
 			''                           => array( 'product', 'product_version', 'platforms', 'php_version', 'installation_url', 'smaily_subdomain', 'event', 'trigger', 'sent_at', 'connections' ),
 			'platforms'                  => array( 'name', 'version' ),
-			'connections'                => array( 'role', 'store_url', 'smaily_subdomain', 'language', 'features', 'smaily', 'intelligence' ),
+			'connections'                => array( 'role', 'store_url', 'smaily_subdomain', 'language', 'features', 'merge_tags', 'smaily', 'intelligence' ),
 			'connections.smaily'         => array( 'status', 'last_sync_at', 'last_error_code' ),
 			'connections.intelligence'   => array( 'tenant_id', 'connected', 'status', 'last_sync_at', 'last_error_code' ),
 			'connections.features'       => null,
+			'connections.merge_tags'     => null,
 		);
 
 		$outside = array();
