@@ -814,6 +814,7 @@ final class RecEngineOrdersTest extends TestCase {
 		$product  = $this->make_product( 'ORD-PAID-' . $later, '10.00' );
 		$order_id = $this->make_order( 'paid-' . $later . '@example.test', 'processing', $product );
 		self::assertSame( 1, $this->flusher()->flush()['sent'] );
+		self::assertSame( '', (string) wc_get_order( $order_id )->get_meta( OrderPayloadBuilder::META_SENT_AS_SALE ), 'A paid order needs no sent-as-sale mark.' );
 
 		OrderHookHandler::reset_seen();
 		wc_get_order( $order_id )->update_status( $later );
@@ -824,6 +825,48 @@ final class RecEngineOrdersTest extends TestCase {
 		self::assertCount( 1, $received );
 		self::assertSame( (string) $order_id, $received[0]['external_order_id'] );
 		self::assertSame( $later, $received[0]['status'] );
+	}
+
+	public function test_an_unpaid_order_sent_as_a_sale_is_sent_as_cancelled_when_cancelled(): void {
+		// The audit's CQ-L1 (CON-329 addendum): a bank-transfer order the
+		// merchant moves from pending straight to a custom fulfilment status
+		// is sent as a sale with no payment date. Its cancellation must
+		// reach the engine, or the engine keeps it as a purchase.
+		$custom_status = static function ( array $statuses ): array {
+			$statuses['wc-label-printed'] = 'Label printed';
+			return $statuses;
+		};
+		add_filter( 'wc_order_statuses', $custom_status );
+
+		$order_id = 0;
+		try {
+			$product  = $this->make_product( 'ORD-CUSTOM-CANCEL', '10.00' );
+			$order_id = $this->make_order( 'custom-cancel@example.test', 'pending', $product );
+
+			OrderHookHandler::reset_seen();
+			wc_get_order( $order_id )->update_status( 'label-printed' );
+			self::assertNull( wc_get_order( $order_id )->get_date_paid(), 'Precondition: a custom status stamps no payment date.' );
+
+			self::assertSame( 1, $this->flusher()->flush()['sent'] );
+			self::assertSame( 'processing', ( self::$engine->state()['last_orders_payload'] ?? array() )[0]['status'] ?? null );
+			self::assertSame( '1', (string) wc_get_order( $order_id )->get_meta( OrderPayloadBuilder::META_SENT_AS_SALE ), 'The stored sale is remembered on the order.' );
+
+			OrderHookHandler::reset_seen();
+			wc_get_order( $order_id )->update_status( 'cancelled' );
+
+			self::assertSame( 1, $this->flusher()->flush()['sent'] );
+			$received = self::$engine->state()['last_orders_payload'] ?? array();
+			self::assertCount( 1, $received );
+			self::assertSame( (string) $order_id, $received[0]['external_order_id'] );
+			self::assertSame( 'cancelled', $received[0]['status'] );
+		} finally {
+			// Status-blind by id, while the custom status is still registered.
+			$order = $order_id > 0 ? wc_get_order( $order_id ) : false;
+			if ( $order instanceof \WC_Order ) {
+				$order->delete( true );
+			}
+			remove_filter( 'wc_order_statuses', $custom_status );
+		}
 	}
 
 	/**

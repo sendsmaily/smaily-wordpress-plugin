@@ -120,6 +120,21 @@ class OrderFlusher extends AbstractD6Flusher {
 	}
 
 	/**
+	 * The engine stored this order: remember a sale it stored without a
+	 * payment date, so the order's later cancellation is sent (CON-329
+	 * addendum).
+	 *
+	 * @param array<string, mixed> $row
+	 * @param array<string, mixed> $sent
+	 */
+	protected function on_stored( array $row, array $sent ): void {
+		$order = $this->get_order( (int) ( $row['entity_id'] ?? 0 ) );
+		if ( $order !== null ) {
+			$this->builder->remember_sent_as_sale( $order, (string) ( $sent['status'] ?? '' ) );
+		}
+	}
+
+	/**
 	 * Load a WC order by id. Protected so tests can stub the lookup.
 	 */
 	protected function get_order( int $order_id ): ?\WC_Order {

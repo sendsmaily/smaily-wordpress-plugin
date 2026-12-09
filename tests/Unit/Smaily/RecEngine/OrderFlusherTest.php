@@ -24,6 +24,9 @@ use Smaily\Connect\Tests\Unit\Support\FakeRecEngineSettings;
 
 final class OrderFlusherTest extends TestCase {
 
+	/** @var OrderPayloadBuilder The last fake_flusher()'s builder double (its `remembered` list). */
+	private OrderPayloadBuilder $builder;
+
 	public function test_flush_scopes_drain_to_order_event_type(): void {
 		$queue = $this->fake_queue( array( $this->upsert_row( 1, 100, 'u1' ) ) );
 		$flush = $this->fake_flusher( $queue, $this->d6_client( array( 'processed' => 1 ) ), true, array( 100 => true ) );
@@ -184,6 +187,54 @@ final class OrderFlusherTest extends TestCase {
 
 		self::assertSame( 1, $stats['sent'] );
 		self::assertNotNull( $queue->exchanges[1]['sent'], 'The order is posted to the engine.' );
+	}
+
+	public function test_an_order_the_engine_stored_as_a_sale_is_remembered(): void {
+		// The audit's CQ-L1: the D6 answer is the moment the engine has the
+		// order as a sale — its later cancellation is then sent (CON-329).
+		$queue  = $this->fake_queue( array( $this->upsert_row( 1, 100, 'u1' ) ) );
+		$client = $this->d6_client( array( 'ok' => true, 'processed' => 1, 'deduplicated' => 0, 'errors' => array() ) );
+		$flush  = $this->fake_flusher( $queue, $client, true, array( 100 => true ), 'processing', true, 'buyer@example.test', false );
+
+		$flush->flush();
+
+		self::assertSame( array( 'processing' ), $this->builder->remembered );
+	}
+
+	public function test_a_rejected_or_horizon_skipped_order_is_not_remembered(): void {
+		// Row 1 refused per item, row 2 older than the horizon: the engine
+		// stored neither. Row 3 it stored.
+		$queue  = $this->fake_queue(
+			array(
+				$this->upsert_row( 1, 100, 'u1' ),
+				$this->upsert_row( 2, 101, 'u2' ),
+				$this->upsert_row( 3, 102, 'u3' ),
+			)
+		);
+		$client = $this->d6_client(
+			array(
+				'ok'             => true,
+				'processed'      => 1,
+				'deduplicated'   => 0,
+				'errors'         => array( array( 'index' => 0, 'field' => 'items', 'message' => 'x' ) ),
+				'skipped'        => 1,
+				'skipped_orders' => array( array( 'index' => 1, 'external_order_id' => '101', 'reason' => 'older_than_retention' ) ),
+			)
+		);
+		$flush  = $this->fake_flusher( $queue, $client, true, array( 100 => true, 101 => true, 102 => true ), 'processing', true, 'buyer@example.test', false );
+
+		$flush->flush();
+
+		self::assertSame( array( 'processing' ), $this->builder->remembered, 'Only row 3 is remembered.' );
+	}
+
+	public function test_a_failed_send_is_not_remembered(): void {
+		$queue = $this->fake_queue( array( $this->upsert_row( 1, 100, 'u1' ) ) );
+		$flush = $this->fake_flusher( $queue, $this->throwing_client( new ApiException( 503, 'unavailable', 'down' ) ), true, array( 100 => true ), 'processing', true, 'buyer@example.test', false );
+
+		$flush->flush();
+
+		self::assertSame( array(), $this->builder->remembered );
 	}
 
 	public function test_empty_items_payload_is_terminal_skip_not_send(): void {
@@ -452,6 +503,8 @@ final class OrderFlusherTest extends TestCase {
 			private bool $with_items;
 			private string $email;
 			private bool $paid;
+			/** @var array<int, string> Engine statuses remember_sent_as_sale() was called with. */
+			public array $remembered = array();
 			public function __construct( string $map_status, bool $with_items, string $email, bool $paid ) {
 				$this->map_status = $map_status;
 				$this->with_items = $with_items;
@@ -464,10 +517,14 @@ final class OrderFlusherTest extends TestCase {
 			protected function was_paid( \WC_Order $order ): bool {
 				return $this->paid;
 			}
+			public function remember_sent_as_sale( \WC_Order $order, string $sent_status ): void {
+				$this->remembered[] = $sent_status;
+			}
 			public function build( \WC_Order $order, string $event_uuid ): array {
 				return array(
 					'external_order_id' => 'WC',
 					'event_id'          => $event_uuid,
+					'status'            => $this->map_status,
 					'customer_email'    => $this->email,
 					'items'             => $this->with_items
 						? array( array( 'sku' => 'S', 'qty' => 1, 'unit_price' => 1.0, 'line_total' => 1.0 ) )
@@ -475,6 +532,8 @@ final class OrderFlusherTest extends TestCase {
 				);
 			}
 		};
+
+		$this->builder = $builder;
 
 		$factory = static function () use ( $client ): Client {
 			return $client;

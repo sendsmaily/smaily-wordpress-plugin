@@ -263,16 +263,31 @@ abstract class AbstractD6Flusher {
 			$this->queue->store_exchange( $id, $this->trim_json( $objects[ $index ] ?? null ), $this->response_json( 200, 'accepted' ) );
 			++$stats['sent'];
 
-			// An import's row the engine stored counts on its run (CON-248);
-			// an order skipped as older than the horizon was not stored.
+			// An order skipped as older than the horizon was not stored.
+			if ( isset( $skipped_index[ $index ] ) ) {
+				continue;
+			}
+			$this->on_stored( $row, $objects[ $index ] ?? array() );
+
+			// An import's row the engine stored counts on its run (CON-248).
 			$mark = ImportRows::of( $row );
-			if ( $mark !== null && ! isset( $skipped_index[ $index ] ) ) {
+			if ( $mark !== null ) {
 				$accepted[] = $mark;
 			}
 		}
 		ImportRows::record_accepted( $accepted );
 
 		$this->assert_invariant( $response, count( $batch_rows ), count( $errors ) );
+	}
+
+	/**
+	 * Called for each row the engine stored (accepted, not in errors[] or
+	 * skipped_orders[]) after it is marked sent. No-op by default.
+	 *
+	 * @param array<string, mixed> $row
+	 * @param array<string, mixed> $sent The wire object this row sent.
+	 */
+	protected function on_stored( array $row, array $sent ): void {
 	}
 
 	/**
