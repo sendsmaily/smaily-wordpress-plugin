@@ -13564,6 +13564,46 @@ classic and block checkout, My Account, no tick, staff / import / sync-back),
 `tests/Integration/ContactSyncToggleTest.php` and the PRO-4093 / CON-510
 cases of `tests/Unit/Integrations/WooCommerce/HookHandlerTest.php`.
 
+**CON-510 addendum — pre-3.29.0 audit fix S-L1 (Erkki approved, 2026-12-09).**
+The pre-3.29.0 security audit
+(`docs/audits/SECURITY_DELTA_AUDIT_2026-12-09_3.29.0.md`, L1) found that a
+tick is as open to a script as the form route: WooCommerce fires the
+checkout's processed hook before it takes the payment, and the checkout and
+registration nonces of a logged-out visitor are the same for every visitor.
+So a script could subscribe any address and start a `force_opt_in` welcome
+with its discount code, once per pending order or account, without the form
+route's limits (CON-478 addendum S-L2). **Decision:** every tick welcome has
+the form path's limits, through one helper both paths call,
+`HookHandler::enqueue_limited_welcome()`:
+- **One welcome per address per 24 h**, the form path's keyed-hash
+  transient (`FORM_WELCOME_COOLDOWN_PREFIX` + `wp_hash` of the lower-cased
+  address): a form signup and a tick of one address count together,
+  whichever comes first. This covers every tick — guest or account,
+  checkout, registration or My Account — so a shopper who unsubscribes and
+  ticks again the same day is subscribed again but gets no second welcome;
+  under legitimate interest, two ticked checkouts in one day start one.
+- **At most `FORM_WELCOME_CODES_PER_ADDRESS` = 3 welcome codes per posting
+  address per 24 h**, the same `RequestThrottle` count
+  (`FORM_WELCOME_CODES_PREFIX`), form signups and ticks together; a later
+  welcome is queued with `discount_code_withheld` and goes without a code.
+  The Event Log note now says "newsletter signups from one address (forms
+  and ticks in the store)".
+- **A request without a client address:** `RequestThrottle::client_ip()`
+  returns `''` for a missing or non-IP `REMOTE_ADDR`, and such requests share
+  one count, as on the form route and the relay (PRO-3620) — never skipped.
+  A tick happens only in a storefront request (the checkout hooks,
+  `run_as_storefront_optin()`), never in cron or WP-CLI, so an absent
+  address there means a socket proxy (`unix:`), and skipping the count would
+  give such a store unlimited codes.
+- **Unchanged:** the tick's contact write (subscribe, language, account) is
+  queued every time, never held; the per-request dedupe stays.
+**Relationships:** pinned by `tests/Integration/NewsletterSignupTest.php`
+(a tick and a form signup of one address, in either order, start one
+welcome; four ticks from one posting address get three codes, then a
+welcome without one; another posting address has its own count) and
+`tests/Integration/WelcomeTriggerAudienceTest.php` (a second tick the same
+day starts no welcome; a day later it does).
+
 ### CON-511 — The unsubscribe sync-back runs every 15 minutes on its own action (2026-12-09)
 
 **Context:** `ContactReconciler` (F3-48.2), which mirrors Smaily's
@@ -13608,3 +13648,24 @@ daily tick reads nothing; a second running copy reads nothing),
 `tests/Integration/AccountPerLanguageConsentReadTest.php` (each account on
 the new action) and `tests/Unit/BootstrapTest.php` (the gates, the overlap
 guard, the registration count).
+
+**CON-511 addendum — pre-3.29.0 audit fix CQ-L3 (Erkki's decision, 2026-12-09).**
+The pre-3.29.0 code-quality audit
+(`docs/audits/CODE_QUALITY_DELTA_AUDIT_2026-12-09_3.29.0.md`, L3) found that
+the "contact sync off → read nothing" gate above disagrees with CON-510,
+merged after it: with contact sync off a tick still subscribes the shopper
+in Smaily and, in consent mode, writes `user_newsletter` 1. After an
+unsubscribe in Smaily the store's record stayed 1, so the checkout hid the
+box (`Profile_Settings::current_user_subscribed()`) and a My Account save
+with the box still ticked was no change — the shopper could not subscribe
+again from the store. **Decision (Erkki):** the sync-back runs when setup is
+finished, the mode is "Subscribers only", AND contact sync is on OR the
+welcome is on (`HookHandler::automation_enabled( 'welcome' )`, the toggle
+the welcome's own gate reads). The welcome is the condition because only a
+tick with the welcome on reaches Smaily while contact sync is off. The
+other gates, the overlap guard, the per-account loop and each account's
+cursor are unchanged; with both switches off nothing is read, as before.
+**Relationships:** pinned by `tests/Integration/ContactReconcileScheduleTest.php`
+(contact sync off and the welcome on: an unsubscribe clears `user_newsletter`
+and the checkout shows the box again; both off: nothing is read) and
+`tests/Unit/BootstrapTest.php` (the gate rows).

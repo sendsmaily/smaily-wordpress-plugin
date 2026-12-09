@@ -337,7 +337,7 @@ class AutomationDiscount {
 		if ( ( $payload[ self::PAYLOAD_WITHHELD ] ?? false ) === true ) {
 			return array(
 				'fields' => array(),
-				'note'   => sprintf( self::NOTE, sprintf( 'newsletter-form signups from one address get at most %d codes a day', HookHandler::FORM_WELCOME_CODES_PER_ADDRESS ) ),
+				'note'   => sprintf( self::NOTE, sprintf( 'newsletter signups from one address (forms and ticks in the store) get at most %d codes a day', HookHandler::FORM_WELCOME_CODES_PER_ADDRESS ) ),
 			);
 		}
 
