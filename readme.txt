@@ -6,7 +6,7 @@ Requires at least: 6.6
 Tested up to: 7.2
 WC requires at least: 6.9
 WC tested up to: 10.7
-Stable tag: 3.29.0
+Stable tag: 3.30.0
 License: GPLv3 or later
 
 Connect WordPress and WooCommerce to Smaily to collect subscribers, automate emails and add optional personalized product recommendations.
@@ -199,6 +199,17 @@ Use the [Smaily Connect documentation](https://smaily.com/connect-woo/) for setu
 
 The latest releases are listed here. Earlier releases are listed at https://github.com/sendsmaily/smaily-wordpress-plugin/releases
 
+= 3.30.0 =
+* New: a "Notify me when it's back" button for stores connected to Campaign Intelligence. It is off by default: switch it on in Smaily Connect → Settings → Campaign Intelligence. Shoppers see it on an out-of-stock product only while your back-in-stock email is live in Campaign Intelligence. A logged-in shopper who gave newsletter consent asks with one click and finds their requests under My Account → Stock alerts; a guest types an email address. Change the texts in WooCommerce → Settings → Products → Inventory, and place the button with the new block or the [smaily_stock_alert] shortcode. If your firewall filters requests, let /wp-json/smaily-connect/v1/stock-alert through. The update refreshes the store's permalinks once so the new My Account page opens.
+* New: a stock alert closes in My Account once the product can be ordered again.
+* New: on a store with WooCommerce Memberships, Campaign Intelligence receives member prices — each product's price for each set of membership discount plans, and each customer's set of plans (never plan names or discount percentages). A product that a YITH Dynamic Pricing rule targets gets no member price. Changing a membership discount rule or plan restarts the products import, and the customers import when the plans change.
+* Changed: on a WooCommerce Memberships store, the price sent to Campaign Intelligence is always the public price, never a logged-in member's discounted price.
+* Changed: an order paid in another currency reaches Campaign Intelligence in the store's default currency when WooPayments, CURCY or Aelia Currency Switcher stored the exchange rate on the order. Without a stored rate, or with one that cannot be right, the order is sent as charged.
+* Changed: the installation report names the merge tags of the extra order fields you chose for transactional emails, never their values.
+* Improved (pre-release review): a guest's stock alert address that could not be sent within a day is deleted unsent; WordPress's personal data export and erasure include the membership price group; a stock alert request over the per-address limit leaves a line in the debug log.
+* Improved: the release package no longer carries the empty vendor/bin folder.
+* Docs: the merchant guide describes the button and its texts, and the real-IP setting a store behind a proxy or CDN needs.
+
 = 3.29.0 =
 * Changed: with the welcome email on, every newsletter tick in the store (at checkout, on registration and in My Account) starts the welcome email, whatever "Sync contacts to Smaily" says. When contact sync does not send that shopper to Smaily, the tick adds them to Smaily as a subscriber, and a shopper who unsubscribed earlier is subscribed again.
 * Changed: one address gets at most one welcome email a day, and one connection address gets at most three welcome discount codes a day — the newsletter forms and the ticks in the store counted together. A later welcome from that address goes out without a code.
@@ -322,6 +333,9 @@ The latest releases are listed here. Earlier releases are listed at https://gith
 * Updated to the Smaily Campaign Intelligence API contract v1.29.0.
 
 == Upgrade Notice ==
+
+= 3.30.0 =
+Adds an optional "Notify me when it's back" button for Campaign Intelligence stores (off by default), member prices for WooCommerce Memberships stores, and orders sent in the store's default currency.
 
 = 3.29.0 =
 With the welcome email on, every newsletter tick in the store now starts it and subscribes the shopper in Smaily, whatever contact sync says. Unsubscribes made in Smaily reach the store every 15 minutes.

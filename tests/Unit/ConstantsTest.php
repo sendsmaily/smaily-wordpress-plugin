@@ -72,6 +72,6 @@ final class ConstantsTest extends TestCase {
 	}
 
 	public function test_version_helper_reflects_define(): void {
-		self::assertSame( '3.29.0', Constants::version() );
+		self::assertSame( '3.30.0', Constants::version() );
 	}
 }
