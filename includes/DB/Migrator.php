@@ -179,7 +179,7 @@ final class Migrator {
 
 		global $wpdb;
 		$table = $wpdb->prefix . self::REQUIRED_TABLE;
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- the plugin's own table; remembered for the request above.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- the plugin's own table ($wpdb->prefix + a constant); remembered for the request above.
 		$found = $wpdb->get_var( $wpdb->prepare( "SHOW COLUMNS FROM {$table} LIKE %s", self::REQUIRED_COLUMN ) );
 		if ( $found === null && (string) ( $wpdb->last_error ?? '' ) !== '' ) {
 			return null;
