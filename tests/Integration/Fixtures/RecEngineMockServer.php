@@ -506,6 +506,30 @@ final class RecEngineMockServer {
 		return (int) ( $this->state()['merge_404_count'][ $email ] ?? 0 );
 	}
 
+	/** §6c (CON-360): the guest addresses the engine has as subscribed customers. */
+	public function set_stock_alert_subscribed( array $emails ): void {
+		$this->write_state( array( 'stock_alert_subscribed' => array_values( $emails ) ) );
+	}
+
+	/** §6c: skip every request with this reason (`not_offered`, `limit`); null = none. */
+	public function set_stock_alert_skip_reason( ?string $reason ): void {
+		$this->write_state( array( 'stock_alert_skip_reason' => $reason ) );
+	}
+
+	/** §6c answers 404, as while the engine has the endpoint switched off. */
+	public function set_stock_alerts_off( bool $off ): void {
+		$this->write_state( array( 'stock_alerts_off' => $off ) );
+	}
+
+	/**
+	 * Every §6c item that reached the engine, in order.
+	 *
+	 * @return array<int, array<string, mixed>>
+	 */
+	public function stock_alert_items(): array {
+		return array_values( (array) ( $this->state()['stock_alert_items'] ?? array() ) );
+	}
+
 	/**
 	 * Merge keys into the router's shared state file.
 	 *

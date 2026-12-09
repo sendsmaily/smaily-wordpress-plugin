@@ -47,6 +47,13 @@ final class RecEngineSchemaGateTest extends TestCase {
 
 	private const TYPES = array( 'products', 'customers', 'orders' );
 
+	/**
+	 * The schema of 3.20: before migration 013 adds `sent_count`. Not
+	 * REQUIRED_VERSION - 1 — a later migration (014, CON-360) moved that past
+	 * 013, and an update from it would not add the column again.
+	 */
+	private const SCHEMA_BEFORE_SENT_COUNT = 12;
+
 	/** Safety cap on the ticks one import may take. */
 	private const MAX_TICKS = 50;
 
@@ -82,7 +89,7 @@ final class RecEngineSchemaGateTest extends TestCase {
 		// Leave the schema as the rest of the suite expects it: migration 013
 		// re-adds the column when a test dropped it (a no-op otherwise).
 		$suppressed = $wpdb->suppress_errors( true );
-		update_option( Constants::OPTION_SCHEMA_VERSION, Migrator::REQUIRED_VERSION - 1, false );
+		update_option( Constants::OPTION_SCHEMA_VERSION, self::SCHEMA_BEFORE_SENT_COUNT, false );
 		( new Migrator() )->migrate();
 		$wpdb->suppress_errors( $suppressed );
 		parent::tearDown();
@@ -94,7 +101,7 @@ final class RecEngineSchemaGateTest extends TestCase {
 		// The connection's catalog import is running with its sequence stored;
 		// then the store runs the new code on the schema of 3.20.
 		$this->drop_sent_count();
-		update_option( Constants::OPTION_SCHEMA_VERSION, Migrator::REQUIRED_VERSION - 1, false );
+		update_option( Constants::OPTION_SCHEMA_VERSION, self::SCHEMA_BEFORE_SENT_COUNT, false );
 		delete_option( ImportsOnConnect::OPTION_UPDATE_CHECKED );
 		self::$engine->reset_request_count();
 
@@ -266,7 +273,7 @@ final class RecEngineSchemaGateTest extends TestCase {
 		// recorded without the column (the Contacts card, which CON-291's
 		// own reason leaves out).
 		$cases = array(
-			'old schema'                => array( Migrator::REQUIRED_VERSION - 1, array( 'contacts', 'products', 'customers', 'orders' ) ),
+			'old schema'                => array( self::SCHEMA_BEFORE_SENT_COUNT, array( 'contacts', 'products', 'customers', 'orders' ) ),
 			'recorded without a column' => array( Migrator::REQUIRED_VERSION, array( 'contacts' ) ),
 		);
 		foreach ( $cases as $label => list( $version, $types ) ) {

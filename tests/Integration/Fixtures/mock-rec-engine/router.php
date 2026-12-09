@@ -369,6 +369,7 @@ if ( $method === 'POST' && $path === '/api/setup/exchange' ) {
 				'ingest_customers'        => $engine_base . '/api/v1/ingest/customers',
 				'ingest_orders'           => $engine_base . '/api/v1/ingest/orders',
 				'ingest_browse'           => $engine_base . '/api/v1/ingest/browse',
+				'ingest_stock_alerts'     => $engine_base . '/api/v1/ingest/stock-alerts',
 				// v1.20.0 §25 (CON-248 calls it). §24's `console_entry` is
 				// left out: the engine returns it only while console entry
 				// is switched on.
@@ -1892,6 +1893,160 @@ if ( $method === 'GET' && $path === '/api/v1/automations/catalog' ) {
 // least once — a fresh tenant returns {configs: []}. Each row carries the
 // eight §13 fields PLUS the read-only configured_via + updated_at (engine-
 // written; tolerated-but-overwritten if a client round-trips them).
+/**
+ * §6c stock alerts (v1.35.0, CON-360) — a shopper's back-in-stock request or
+ * cancel, as the contract describes it: the wrapper `requests` (1..100), each
+ * item validated on its own (`event_id`, `action`, `requester`, the guest's
+ * forbidden `external_id` / `marketing_consent`, a guest cancel refused on
+ * `requester`, `sku` under the connection's prefix, the time its action
+ * needs), `event_id` dedup (a skipped item's id is registered, a refused
+ * one's is not), and the answer's `skipped` / `skipped_items[]`:
+ *   - a `logged_in` item names a customer §4 sent (`known_customers`, by
+ *     email) — else `errors[]` `field: customer`;
+ *   - a `guest` address is stored only when it is in `stock_alert_subscribed`
+ *     (RecEngineMockServer::set_stock_alert_subscribed()) — else skipped
+ *     `not_subscribed`;
+ *   - `stock_alert_skip_reason` (set_stock_alert_skip_reason()) skips every
+ *     `request` with that reason (`not_offered`, `limit`);
+ *   - `stock_alerts_off` (set_stock_alerts_off()) answers 404, as the engine
+ *     does while the endpoint is switched off.
+ * Every item received is recorded (`stock_alert_items`), so a test can
+ * assert the wire shape.
+ */
+if ( $method === 'POST' && $path === '/api/v1/ingest/stock-alerts' ) {
+	require_bearer_auth();
+	if ( ! empty( $state['stock_alerts_off'] ) ) {
+		reply( 404, array( 'error' => 'not_found', 'message' => 'Not found' ) );
+	}
+
+	$body  = json_decode( (string) file_get_contents( 'php://input' ), true );
+	$items = is_array( $body ) ? ( $body['requests'] ?? null ) : null;
+	if ( ! is_array( $items ) || $items === array() || count( $items ) > 100 || array_keys( $items ) !== range( 0, count( $items ) - 1 ) ) {
+		reply(
+			400,
+			array(
+				'error'   => 'validation_failed',
+				'message' => 'Invalid request body',
+				'details' => array( array( 'field' => 'requests', 'message' => 'Array of 1..100 items required' ) ),
+			)
+		);
+	}
+
+	$scope      = connection_scope( $state );
+	$seen       = ( isset( $state['stock_alert_event_ids'] ) && is_array( $state['stock_alert_event_ids'] ) ) ? $state['stock_alert_event_ids'] : array();
+	$subscribed = array_map( 'strtolower', (array) ( $state['stock_alert_subscribed'] ?? array() ) );
+	$known      = ( isset( $state['known_customers'] ) && is_array( $state['known_customers'] ) ) ? $state['known_customers'] : array();
+	$skip_all   = isset( $state['stock_alert_skip_reason'] ) ? (string) $state['stock_alert_skip_reason'] : '';
+	$is_time    = static function ( $value ): bool {
+		return is_string( $value ) && preg_match( '/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/', $value ) === 1;
+	};
+
+	$processed     = 0;
+	$deduplicated  = 0;
+	$skipped_items = array();
+	$errors        = array();
+	$recorded      = ( isset( $state['stock_alert_items'] ) && is_array( $state['stock_alert_items'] ) ) ? $state['stock_alert_items'] : array();
+	foreach ( $items as $index => $item ) {
+		$recorded[] = $item;
+		$error      = static function ( string $field, string $message ) use ( &$errors, $index ): void {
+			$errors[] = array( 'index' => $index, 'field' => $field, 'message' => $message );
+		};
+		if ( ! is_array( $item ) ) {
+			$error( 'requests', 'Expected object' );
+			continue;
+		}
+
+		$event_id  = $item['event_id'] ?? null;
+		$action    = $item['action'] ?? null;
+		$requester = $item['requester'] ?? null;
+		$email     = $item['customer_email'] ?? null;
+		$sku       = $item['sku'] ?? null;
+		if ( ! is_string( $event_id ) || preg_match( '/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i', $event_id ) !== 1 ) {
+			$error( 'event_id', 'Must be a UUID v4' );
+			continue;
+		}
+		if ( $action !== 'request' && $action !== 'cancel' ) {
+			$error( 'action', 'Must be request or cancel' );
+			continue;
+		}
+		if ( $requester !== 'logged_in' && $requester !== 'guest' ) {
+			$error( 'requester', 'Must be logged_in or guest' );
+			continue;
+		}
+		if ( $action === 'cancel' && $requester === 'guest' ) {
+			$error( 'requester', 'A cancel needs requester logged_in' );
+			continue;
+		}
+		if ( $requester === 'guest' && array_key_exists( 'external_id', $item ) ) {
+			$error( 'external_id', 'Not allowed for a guest' );
+			continue;
+		}
+		if ( $requester === 'guest' && array_key_exists( 'marketing_consent', $item ) ) {
+			$error( 'marketing_consent', 'Not allowed for a guest' );
+			continue;
+		}
+		if ( $requester === 'guest' && ( ! is_string( $email ) || filter_var( $email, FILTER_VALIDATE_EMAIL ) === false ) ) {
+			$error( 'customer_email', 'Required for a guest' );
+			continue;
+		}
+		if ( $requester === 'logged_in' && ! is_string( $email ) && ! is_string( $item['external_id'] ?? null ) ) {
+			$error( 'customer_email', 'customer_email or external_id required' );
+			continue;
+		}
+		if ( $requester === 'logged_in' && $action === 'request' && ! is_bool( $item['marketing_consent'] ?? null ) ) {
+			$error( 'marketing_consent', 'Required for a logged_in request' );
+			continue;
+		}
+		if ( ! is_string( $sku ) || $sku === '' || strlen( $sku ) > 72 ) {
+			$error( 'sku', 'Required, at most 72 characters' );
+			continue;
+		}
+		if ( ! in_connection_scope( $sku, $scope ) ) {
+			$error( 'sku', connection_mismatch_message( $scope, 'sku' ) );
+			continue;
+		}
+		if ( ! $is_time( $item[ $action === 'request' ? 'requested_at' : 'cancelled_at' ] ?? null ) ) {
+			$error( $action === 'request' ? 'requested_at' : 'cancelled_at', 'Must be ISO 8601' );
+			continue;
+		}
+		if ( $requester === 'logged_in' && ! isset( $known[ strtolower( (string) $email ) ] ) ) {
+			$error( 'customer', 'Unknown customer' );
+			continue;
+		}
+
+		if ( in_array( $event_id, $seen, true ) ) {
+			++$deduplicated;
+			continue;
+		}
+		$seen[] = $event_id;
+
+		if ( $action === 'request' && $skip_all !== '' ) {
+			$skipped_items[] = array( 'index' => $index, 'reason' => $skip_all );
+			continue;
+		}
+		if ( $requester === 'guest' && ! in_array( strtolower( trim( (string) $email ) ), $subscribed, true ) ) {
+			$skipped_items[] = array( 'index' => $index, 'reason' => 'not_subscribed' );
+			continue;
+		}
+		++$processed;
+	}
+	$state['stock_alert_event_ids'] = $seen;
+	$state['stock_alert_items']     = $recorded;
+	save_state( $state_file, $state );
+
+	$response = array(
+		'ok'           => true,
+		'processed'    => $processed,
+		'deduplicated' => $deduplicated,
+		'skipped'      => count( $skipped_items ),
+		'errors'       => $errors,
+	);
+	if ( $skipped_items !== array() ) {
+		$response['skipped_items'] = $skipped_items;
+	}
+	reply( 200, $response );
+}
+
 if ( $method === 'GET' && $path === '/api/v1/automations/config' ) {
 	require_bearer_auth();
 	$rows = ( isset( $state['automations_configs'] ) && is_array( $state['automations_configs'] ) )
@@ -1932,6 +2087,22 @@ function automations_setup_items( array $state ): array {
 			'last_test_send_at' => $state['automations_last_test_send_at'][ $key ] ?? null,
 		);
 		$items[] = isset( $patches[ $key ] ) && is_array( $patches[ $key ] ) ? array_merge( $item, $patches[ $key ] ) : $item;
+	}
+	// An email the mock catalogue leaves out (e.g. `back_in_stock`, CON-360)
+	// is in setup[] once a test sets its state.
+	foreach ( $patches as $key => $patch ) {
+		if ( is_array( $patch ) && ! in_array( $key, array_column( automations_catalog_triggers(), 'key' ), true ) ) {
+			$items[] = array_merge(
+				array(
+					'trigger_key'      => (string) $key,
+					'setup_state'      => 'off',
+					'stop_reason'      => null,
+					'go_live_blockers' => array(),
+					'notice'           => null,
+				),
+				$patch
+			);
+		}
 	}
 	return $items;
 }
