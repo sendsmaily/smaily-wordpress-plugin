@@ -110,6 +110,15 @@ class CustomerHookHandler {
 	}
 
 	/**
+	 * A WooCommerce Memberships change that can move the user's price group
+	 * (CON-382, MembershipsHookHandler): the row is built at send time with
+	 * the group the user then holds.
+	 */
+	public function on_price_group_change( int $user_id ): void {
+		$this->enqueue_upsert( $user_id );
+	}
+
+	/**
 	 * Reset the per-request dedupe set. Tests use it between cases; production
 	 * never calls it (the static is request-scoped).
 	 */

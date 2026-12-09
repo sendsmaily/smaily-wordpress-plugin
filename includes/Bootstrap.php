@@ -22,6 +22,7 @@ use Smaily\Connect\Integrations\WooCommerce\GuestVisitorToken;
 use Smaily\Connect\Integrations\WooCommerce\HookHandler as WooHookHandler;
 use Smaily\Connect\Integrations\WooCommerce\IdentityHookHandler;
 use Smaily\Connect\Integrations\WooCommerce\LandingCapture;
+use Smaily\Connect\Integrations\WooCommerce\MembershipsHookHandler;
 use Smaily\Connect\Integrations\WooCommerce\OrderHookHandler;
 use Smaily\Connect\Integrations\WooCommerce\StorefrontBeacon;
 use Smaily\Connect\Integrations\WooCommerce\StorefrontRecommendations;
@@ -891,6 +892,22 @@ final class Bootstrap {
 		add_action( 'added_user_meta', array( $customer, 'on_user_meta_changed' ), 10, 3 );
 		add_action( 'updated_user_meta', array( $customer, 'on_user_meta_changed' ), 10, 3 );
 
+		// WooCommerce Memberships price groups (CON-382): a membership change
+		// queues the customer again; a discount rule or plan change restarts
+		// the products import (and the customers import when the discount
+		// plans change). These hooks fire only with Memberships active.
+		$memberships = new MembershipsHookHandler( $customer, $this->rec_engine_settings(), array( $this, 'restart_rec_import' ) );
+		add_action( 'wc_memberships_user_membership_created', array( $memberships, 'on_membership_saved' ), 10, 2 );
+		add_action( 'wc_memberships_user_membership_saved', array( $memberships, 'on_membership_saved' ), 10, 2 );
+		add_action( 'wc_memberships_user_membership_status_changed', array( $memberships, 'on_membership_changed' ), 10, 1 );
+		add_action( 'wc_memberships_user_membership_deleted', array( $memberships, 'on_membership_changed' ), 10, 1 );
+		add_action( 'wc_memberships_user_membership_transferred', array( $memberships, 'on_membership_transferred' ), 10, 3 );
+		add_action( 'update_option_' . MembershipsHookHandler::RULES_OPTION, array( $memberships, 'on_rules_updated' ), 10, 2 );
+		add_action( 'add_option_' . MembershipsHookHandler::RULES_OPTION, array( $memberships, 'on_rules_added' ), 10, 2 );
+		add_action( 'transition_post_status', array( $memberships, 'on_plan_status' ), 10, 3 );
+		add_action( 'before_delete_post', array( $memberships, 'on_plan_deleted' ), 10, 1 );
+		add_action( 'update_option_wc_memberships_exclude_on_sale_products_from_member_discounts', array( $memberships, 'on_exclude_on_sale_changed' ), 10, 0 );
+
 		// Rec-engine order ingest (Phase 3.3-orders.3). Self-gates on
 		// is_connected(); enqueues on order-status changes whose mapped engine
 		// status changes to a confirmed purchase (OrderHookHandler), and the
@@ -1387,6 +1404,27 @@ final class Bootstrap {
 		}
 
 		return $this->ingest_queue;
+	}
+
+	/**
+	 * Restart a Campaign Intelligence import as the card's "Import now"
+	 * does — the state row from the start, its waiting batch replaced by
+	 * one that runs now, none added beside one that runs (CON-285). Used
+	 * when WooCommerce Memberships' discounts change (CON-382).
+	 */
+	public function restart_rec_import( string $job_type ): void {
+		$job = $this->make_backfill_job( $job_type );
+		if ( ! $job instanceof AbstractBackfillJob || Migrator::schema_failed() || ! function_exists( 'as_enqueue_async_action' ) || ! function_exists( 'as_has_scheduled_action' ) || ! function_exists( 'as_unschedule_all_actions' ) ) {
+			return;
+		}
+		if ( $job->start() === 0 ) {
+			return;
+		}
+		$args = array( 'job_type' => $job_type );
+		as_unschedule_all_actions( BackfillJobInterface::TICK_HOOK, $args, EventQueue::AS_GROUP );
+		if ( ! as_has_scheduled_action( BackfillJobInterface::TICK_HOOK, $args, EventQueue::AS_GROUP ) ) {
+			as_enqueue_async_action( BackfillJobInterface::TICK_HOOK, $args, EventQueue::AS_GROUP );
+		}
 	}
 
 	public function catalog_payload_builder(): CatalogPayloadBuilder {
