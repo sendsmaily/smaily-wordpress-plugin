@@ -49,11 +49,19 @@ final class BootstrapTest extends TestCase {
 	public function test_a_background_upgrade_error_is_logged_and_not_thrown_into_the_queue_run(): void {
 		define( 'WP_DEBUG', true );
 		Functions\when( 'get_option' )->justReturn( '0.0.1' );
-		Functions\when( 'add_option' )->alias(
-			static function (): bool {
+		// The upgrade lock's INSERT throws.
+		$GLOBALS['wpdb'] = new class() {
+			public string $options = 'wp_options';
+
+			/** @param mixed ...$args */
+			public function prepare( string $sql, ...$args ): string {
+				return $sql;
+			}
+
+			public function query( string $sql ): int {
 				throw new \RuntimeException( 'secret@example.com' );
 			}
-		);
+		};
 		$stamped = false;
 		Functions\when( 'update_option' )->alias(
 			static function () use ( &$stamped ): bool {
