@@ -120,6 +120,11 @@ final class HookHandlerTest extends TestCase {
 		// No account behind an order unless a case says so — the order paths
 		// look the buyer's account address up (PRO-1723).
 		Functions\when( 'get_userdata' )->justReturn( false );
+		// A tick's welcome has the form path's limits (CON-510 audit): no
+		// address had a welcome yet, and no posting address used its codes.
+		Functions\when( 'get_transient' )->justReturn( false );
+		Functions\when( 'set_transient' )->justReturn( true );
+		Functions\when( 'wp_hash' )->alias( 'md5' );
 
 		// Default Settings: subscriber sync on, welcome / first_order off.
 		Functions\when( 'get_option' )->alias(

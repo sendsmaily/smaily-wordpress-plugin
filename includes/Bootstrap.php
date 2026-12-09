@@ -675,15 +675,19 @@ final class Bootstrap {
 	 * pull the Smaily action-log deltas and mirror opt-in/opt-out into WP,
 	 * from every account contact sync keeps contacts in — in the
 	 * account-per-language mode each language's account too (CON-471).
-	 * Reads nothing before setup is finished, while contact sync is
-	 * switched off, outside the "Subscribers only" mode, or while another
-	 * run of it is still in progress. Swallows API/credential errors per
+	 * Reads nothing before setup is finished, while both contact sync and
+	 * the welcome are switched off, outside the "Subscribers only" mode, or
+	 * while another run of it is still in progress. With contact sync off
+	 * and the welcome on, a newsletter tick still subscribes the shopper in
+	 * Smaily (CON-510), so an unsubscribe there must clear the store's
+	 * record, or the shopper could not subscribe from the store again
+	 * (CON-511 addendum, Erkki's decision). Swallows API/credential errors per
 	 * account so neither the run nor the other accounts fail — a missing
 	 * connection just means "nothing to reconcile yet"; a failed account
 	 * keeps its cursor and is read again on the next run.
 	 */
 	public function on_contact_reconcile(): void {
-		if ( ! SetupState::completed() || ! ContactSyncMode::sync_enabled() ) {
+		if ( ! SetupState::completed() || ( ! ContactSyncMode::sync_enabled() && ! WooHookHandler::automation_enabled( 'welcome' ) ) ) {
 			return;
 		}
 

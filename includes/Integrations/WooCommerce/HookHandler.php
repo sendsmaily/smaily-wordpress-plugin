@@ -83,16 +83,21 @@ class HookHandler {
 	public const SOURCE_MY_ACCOUNT     = 'my_account';
 	public const SOURCE_NEWSLETTER     = 'newsletter_form';
 
-	/** At most one newsletter-form welcome per address in this window (CON-478). */
+	/**
+	 * At most one welcome per address in this window from a newsletter form
+	 * signup (CON-478) or a newsletter tick in the store (CON-510 audit),
+	 * the two counted together.
+	 */
 	public const FORM_WELCOME_COOLDOWN = 86400;
 
 	/** Transient prefix of that window; the rest of the key is wp_hash() of the address. */
 	public const FORM_WELCOME_COOLDOWN_PREFIX = 'smly_form_welcome_';
 
 	/**
-	 * At most this many newsletter-form welcomes from one posting address
-	 * (REMOTE_ADDR) in FORM_WELCOME_COOLDOWN carry the welcome's discount
-	 * code; a later one goes without it (CON-478 audit, Erkki's decision).
+	 * At most this many welcomes from newsletter form signups and newsletter
+	 * ticks of one posting address (REMOTE_ADDR) in FORM_WELCOME_COOLDOWN
+	 * carry the welcome's discount code; a later one goes without it (CON-478
+	 * audit, Erkki's decision; ticks since the CON-510 audit).
 	 */
 	public const FORM_WELCOME_CODES_PER_ADDRESS = 3;
 
@@ -357,27 +362,44 @@ class HookHandler {
 			return false;
 		}
 
-		// One form welcome per address per FORM_WELCOME_COOLDOWN, across
-		// requests: the route is public, so someone with many addresses could
-		// otherwise make the store's Smaily account mail one person again and
-		// again. Keyed on a keyed hash, never the address; a finite TTL keeps
-		// the transient out of autoload. The subscribe above is never held.
-		$cooldown = self::FORM_WELCOME_COOLDOWN_PREFIX . wp_hash( strtolower( trim( $email ) ) );
-		if ( get_transient( $cooldown ) === false && $this->welcome_allowed( 0, self::SOURCE_NEWSLETTER ) ) {
-			set_transient( $cooldown, 1, self::FORM_WELCOME_COOLDOWN );
+		// The subscribe above is never held; the welcome is, by the limits of
+		// a welcome anyone can start.
+		if ( $this->welcome_allowed( 0, self::SOURCE_NEWSLETTER ) ) {
 			$welcome                 = $contact;
 			$welcome['fields']       = array_merge( $fields, EmailParameters::automation( 'welcome' ) );
 			$welcome['force_opt_in'] = true;
-			// Anyone can post the form, so one posting address gets a few
-			// discount codes a day; past that the welcome goes without one.
-			// REMOTE_ADDR only, under a keyed hash, in a fixed window.
-			if ( RequestThrottle::exceeded( self::FORM_WELCOME_CODES_PREFIX . wp_hash( RequestThrottle::client_ip() ), self::FORM_WELCOME_CODES_PER_ADDRESS, self::FORM_WELCOME_COOLDOWN ) ) {
-				$welcome[ AutomationDiscount::PAYLOAD_WITHHELD ] = true;
-			}
-			$this->enqueue_welcome( $entity_id, $welcome );
+			$this->enqueue_limited_welcome( $entity_id, $welcome );
 		}
 
 		return true;
+	}
+
+	/**
+	 * Queue a welcome anyone can start — a newsletter form signup (CON-478)
+	 * or a newsletter tick in the store (CON-510): a public route, a guest
+	 * checkout before payment and a registration are open to a script. So
+	 * one address gets at most one such welcome in FORM_WELCOME_COOLDOWN,
+	 * a form signup and a tick together — else someone with many addresses
+	 * could make the store's Smaily account mail one person again and again.
+	 * And one posting address (REMOTE_ADDR only; a missing or non-IP one
+	 * shares one count) gets at most FORM_WELCOME_CODES_PER_ADDRESS welcome
+	 * discount codes in that window; past that the welcome goes without one.
+	 * Both keys are keyed hashes, never the address in clear; the finite
+	 * TTLs keep the transients out of autoload.
+	 *
+	 * @param array<string, mixed> $welcome
+	 */
+	private function enqueue_limited_welcome( string $entity_id, array $welcome ): void {
+		$cooldown = self::FORM_WELCOME_COOLDOWN_PREFIX . wp_hash( strtolower( trim( (string) $welcome['email'] ) ) );
+		if ( get_transient( $cooldown ) !== false ) {
+			return;
+		}
+		set_transient( $cooldown, 1, self::FORM_WELCOME_COOLDOWN );
+
+		if ( RequestThrottle::exceeded( self::FORM_WELCOME_CODES_PREFIX . wp_hash( RequestThrottle::client_ip() ), self::FORM_WELCOME_CODES_PER_ADDRESS, self::FORM_WELCOME_COOLDOWN ) ) {
+			$welcome[ AutomationDiscount::PAYLOAD_WITHHELD ] = true;
+		}
+		$this->enqueue_welcome( $entity_id, $welcome );
 	}
 
 	/** The guest twin of maybe_enqueue_welcome(): the order's billing contact. */
@@ -412,7 +434,8 @@ class HookHandler {
 	 * contact with the tick — the switch off, or a contact its mode leaves
 	 * out — the tick writes the contact first, as the form path does:
 	 * subscribed, with its language, to the language's account, so the
-	 * workflow can branch on the language.
+	 * workflow can branch on the language. The welcome itself has the form
+	 * path's limits (enqueue_limited_welcome()); the contact write has none.
 	 *
 	 * @param array<string, mixed> $payload
 	 * @param string               $subscribe_entity Entity id of that contact write, '' for none.
@@ -435,7 +458,7 @@ class HookHandler {
 		}
 
 		$payload['force_opt_in'] = true;
-		$this->enqueue_welcome( $entity_id, $payload );
+		$this->enqueue_limited_welcome( $entity_id, $payload );
 	}
 
 	/**

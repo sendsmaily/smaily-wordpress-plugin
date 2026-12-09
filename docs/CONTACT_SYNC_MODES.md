@@ -255,7 +255,7 @@ One decision core, consumed by every surface:
   any mode.
 - `on_contact_reconcile` (its own Action Scheduler action every 15 minutes,
   CON-511; it was part of the daily tick before) → (consent mode, contact sync
-  on) `ContactReconciler`.
+  or the welcome on — CON-511 addendum) `ContactReconciler`.
 - `AutomationRouter::trigger_automation` → `ContactSyncPolicy::force_opt_in()`.
 - `LegacyHookBridge` already strips the legacy live hooks post-wizard; unchanged.
 

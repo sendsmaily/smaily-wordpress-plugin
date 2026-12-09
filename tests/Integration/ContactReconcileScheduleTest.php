@@ -12,6 +12,7 @@ namespace Smaily\Connect\Tests\Integration;
 
 use PHPUnit\Framework\TestCase;
 use Smaily\Connect\Bootstrap;
+use Smaily\Connect\Integrations\WooCommerce\HookHandler;
 use Smaily\Connect\Multilingual\Router;
 use Smaily\Connect\Smaily\BackfillJobInterface;
 use Smaily\Connect\Smaily\ContactAudience;
@@ -20,6 +21,7 @@ use Smaily\Connect\Smaily\ContactSyncMode;
 use Smaily\Connect\Smaily\EventQueue;
 use Smaily\Connect\Tests\Integration\Support\EnvScrub;
 use Smaily\Connect\Tests\Integration\Support\PipelineFixture;
+use Smaily_Connect\Integrations\WooCommerce\Profile_Settings;
 
 /**
  * The REAL action on its Action Scheduler hook, the REAL ContactReconciler and
@@ -53,6 +55,7 @@ final class ContactReconcileScheduleTest extends TestCase {
 	}
 
 	protected function tearDown(): void {
+		wp_set_current_user( 0 );
 		if ( ! function_exists( 'wp_delete_user' ) ) {
 			require_once ABSPATH . 'wp-admin/includes/user.php';
 		}
@@ -130,14 +133,36 @@ final class ContactReconcileScheduleTest extends TestCase {
 		self::assertSame( 9, (int) get_option( ContactReconciler::OPTION_CURSOR ) );
 	}
 
-	public function test_nothing_is_read_while_contact_sync_is_off(): void {
+	public function test_nothing_is_read_while_contact_sync_and_the_welcome_are_off(): void {
 		update_option( ContactSyncMode::OPTION_SYNC_ENABLED, '' );
+		update_option( HookHandler::OPTION_WELCOME_ENABLED, false );
 		$user = $this->make_subscriber();
 
 		$requests = $this->run_action( $this->optout( 7, $user ) );
 
 		self::assertSame( array(), $requests );
 		self::assertSame( 1, (int) get_user_meta( $user, ContactAudience::OPTIN_META, true ) );
+	}
+
+	/**
+	 * CON-511 addendum (CQ-L3, Erkki's decision): with contact sync off but
+	 * the welcome on, a tick in the store still subscribes the shopper in
+	 * Smaily (CON-510), so the sync-back still reads Smaily: an unsubscribe
+	 * there clears the store's record, and the checkout shows the box again
+	 * so the shopper can subscribe from the store once more.
+	 */
+	public function test_with_contact_sync_off_and_the_welcome_on_an_unsubscribe_in_smaily_reaches_the_store(): void {
+		update_option( ContactSyncMode::OPTION_SYNC_ENABLED, '' );
+		update_option( HookHandler::OPTION_WELCOME_ENABLED, true );
+		$user = $this->make_subscriber();
+		wp_set_current_user( $user );
+		self::assertTrue( Profile_Settings::current_user_subscribed(), 'A subscriber gets no box at checkout.' );
+
+		$requests = $this->run_action( $this->optout( 7, $user ) );
+
+		self::assertSame( array( '0' ), $this->history_reads( $requests ) );
+		self::assertSame( 0, (int) get_user_meta( $user, ContactAudience::OPTIN_META, true ), 'The store shows the contact unsubscribed.' );
+		self::assertFalse( Profile_Settings::current_user_subscribed(), 'The checkout shows the box again.' );
 	}
 
 	public function test_nothing_is_read_outside_the_subscribers_only_mode(): void {
