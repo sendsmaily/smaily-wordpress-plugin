@@ -14047,6 +14047,13 @@ without the engine (rule 10) is a separate story (CON-515).
   the store's own pages (`Sec-Fetch-Site`, else `Origin`), reads from
   another site answer ''. The engine's `skipped_items[].reason` is counted in
   the debug log (counts only) and never reaches the browser.
+  **2026-12-09 (3.30.0 delta audit, CQ L3):** a request over a limit was
+  dropped without a trace — behind a proxy that does not restore
+  `REMOTE_ADDR`, every guest shares one bucket. Each limit that trips now
+  writes one debug line per window naming the limit (`limit_reached
+  limit=…`; never an address, an IP or a user id), and the docs site's
+  firewall list says a store behind a proxy needs the web server's real-IP
+  setting.
 - **Rule 5/6, the queue:** three event types on the shared ingest queue —
   `stock_alert.request`, `stock_alert.cancel`, `stock_alert.guest_request` —
   drained together, in order, by `StockAlertFlusher` (AS
