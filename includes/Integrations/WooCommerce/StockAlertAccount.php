@@ -85,16 +85,16 @@ class StockAlertAccount {
 			return;
 		}
 
-		$rows = $this->requests->open_for_user( $user_id );
-		if ( $rows === array() ) {
+		$product_ids = $this->requests->open_for_user( $user_id );
+		if ( $product_ids === array() ) {
 			echo '<p>' . esc_html__( 'You have no stock alerts.', 'smaily-connect' ) . '</p>';
 			return;
 		}
 
 		echo '<p>' . esc_html__( 'We\'ll email you once when one of these products is back in stock.', 'smaily-connect' ) . '</p>';
 		echo '<table class="shop_table shop_table_responsive smaily-connect-stock-alerts"><tbody>';
-		foreach ( $rows as $row ) {
-			$product = function_exists( 'wc_get_product' ) ? wc_get_product( $row['product_id'] ) : null;
+		foreach ( $product_ids as $product_id ) {
+			$product = function_exists( 'wc_get_product' ) ? wc_get_product( $product_id ) : null;
 			$name    = $product instanceof \WC_Product
 				? sprintf( '<a href="%1$s">%2$s</a>', esc_url( $product->get_permalink() ), esc_html( $product->get_name() ) )
 				: esc_html__( 'A product no longer in the shop', 'smaily-connect' );
@@ -103,7 +103,7 @@ class StockAlertAccount {
 				$name, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped above.
 				wp_nonce_field( self::ACTION, '_wpnonce', true, false ), // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- WordPress's own field markup.
 				esc_attr( self::FIELD ),
-				(int) $row['product_id'],
+				(int) $product_id,
 				esc_html__( 'Cancel the alert', 'smaily-connect' )
 			);
 		}

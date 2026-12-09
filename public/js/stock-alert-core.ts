@@ -51,13 +51,15 @@ async function html(response: Response): Promise<string | null> {
   return null;
 }
 
-/** Ask the store for the shopper's state for a product and show it. */
-export async function load(boot: StockAlertBoot, target: Element, product: string): Promise<void> {
+/**
+ * Ask the store's route and put the HTML it answers into the target. An
+ * error (a bad URL, no answer, a refusal) leaves the target as it is.
+ */
+async function show(target: Element, url: () => string, init: RequestInit = {}): Promise<void> {
   try {
-    const url = new URL(boot.url, window.location.href);
-    url.searchParams.set('product', product);
     const answer = await html(
-      await fetch(url.toString(), {
+      await fetch(url(), {
+        ...init,
         credentials: 'same-origin',
         cache: 'no-store',
         headers: { Accept: 'application/json' },
@@ -67,8 +69,17 @@ export async function load(boot: StockAlertBoot, target: Element, product: strin
       target.innerHTML = answer;
     }
   } catch {
-    // Nothing shown.
+    // Nothing shown; a form stays as it is.
   }
+}
+
+/** Ask the store for the shopper's state for a product and show it. */
+export async function load(boot: StockAlertBoot, target: Element, product: string): Promise<void> {
+  await show(target, () => {
+    const url = new URL(boot.url, window.location.href);
+    url.searchParams.set('product', product);
+    return url.toString();
+  });
 }
 
 /** Post a container's form and show the answer. */
@@ -79,22 +90,7 @@ export async function submit(boot: StockAlertBoot, target: Element, form: HTMLFo
       body.append(name, value);
     }
   }
-  try {
-    const answer = await html(
-      await fetch(boot.url, {
-        method: 'POST',
-        credentials: 'same-origin',
-        cache: 'no-store',
-        headers: { Accept: 'application/json' },
-        body,
-      }),
-    );
-    if (answer !== null) {
-      target.innerHTML = answer;
-    }
-  } catch {
-    // The form stays as it is.
-  }
+  await show(target, () => boot.url, { method: 'POST', body });
 }
 
 /** Fill the containers that need it — after the page loaded and after every DOM change. */

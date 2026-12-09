@@ -77,11 +77,7 @@ class SignupEndpoint {
 	/** The plugin's own code: the signup could not be queued. */
 	public const CODE_FAILED = 500;
 
-	private const EMAIL_MAX_LENGTH = 254;
-
 	private const NAME_MAX_LENGTH = 255;
-
-	private const CACHE_CONTROL = 'no-store, private';
 
 	/** Every contact field whose name starts so is the plugin's own (`smaily_rec_profiling`, …). */
 	private const RESERVED_FIELD_PREFIX = 'smaily_rec_';
@@ -116,13 +112,13 @@ class SignupEndpoint {
 
 	public function handle( WP_REST_Request $request ): WP_REST_Response {
 		if ( ! ( $this->has_account )() ) {
-			return $this->refuse( 'not_found', 404 );
+			return PublicRequest::refuse( 'not_found', 404 );
 		}
 
 		// Read first, decided third: a refusal before it still returns the
 		// shopper to the failure page this site signed.
 		$body      = $request->get_body_params();
-		$form      = SignupForm::read( self::text( $body, SignupForm::FIELD_FORM ), self::text( $body, SignupForm::FIELD_SIGNATURE ) );
+		$form      = SignupForm::read( PublicRequest::text( $body, SignupForm::FIELD_FORM ), PublicRequest::text( $body, SignupForm::FIELD_SIGNATURE ) );
 		$form_page = self::form_page( $request );
 		$failure   = $form === null ? $form_page : $form['failure_url'];
 
@@ -130,20 +126,20 @@ class SignupEndpoint {
 			return $this->back( $failure, $form_page, self::CODE_FAILED );
 		}
 
-		if ( ! $this->from_own_pages( $request ) || $form === null ) {
+		if ( ! PublicRequest::from_own_pages( $request ) || $form === null ) {
 			return $this->back( $failure, $form_page, self::CODE_FAILED );
 		}
 
-		if ( self::text( $body, SignupForm::FIELD_HONEYPOT ) !== '' ) {
+		if ( PublicRequest::text( $body, SignupForm::FIELD_HONEYPOT ) !== '' ) {
 			return $this->back( $form['success_url'], $form_page, self::CODE_SUBSCRIBED );
 		}
 
-		$email = trim( self::text( $body, 'email' ) );
-		if ( ! self::is_address( $email ) ) {
+		$email = trim( PublicRequest::text( $body, 'email' ) );
+		if ( ! PublicRequest::is_address( $email ) ) {
 			return $this->back( $form['failure_url'], $form_page, self::CODE_INVALID_EMAIL );
 		}
 
-		$name   = mb_substr( sanitize_text_field( self::text( $body, 'name' ) ), 0, self::NAME_MAX_LENGTH );
+		$name   = mb_substr( sanitize_text_field( PublicRequest::text( $body, 'name' ) ), 0, self::NAME_MAX_LENGTH );
 		$queued = ( $this->signup )( $email, $name, ContactLanguageResolver::normalize( $form['language'] ), self::merchant_fields( $form['fields'] ) );
 
 		return $queued
@@ -186,46 +182,6 @@ class SignupEndpoint {
 		return $page !== '' ? $page : home_url( '/' );
 	}
 
-	/**
-	 * A browser marks a request from the store's own page `same-origin`. One
-	 * that sends no Fetch Metadata still sends `Origin` on a form post.
-	 */
-	private function from_own_pages( WP_REST_Request $request ): bool {
-		$site = (string) $request->get_header( 'sec_fetch_site' );
-		if ( $site !== '' ) {
-			return $site === 'same-origin';
-		}
-
-		$origin = (string) $request->get_header( 'origin' );
-		return $origin !== '' && $origin === self::store_origin();
-	}
-
-	private static function store_origin(): string {
-		$home = wp_parse_url( home_url() );
-		if ( ! is_array( $home ) || ! isset( $home['scheme'], $home['host'] ) ) {
-			return '';
-		}
-
-		return $home['scheme'] . '://' . $home['host'] . ( isset( $home['port'] ) ? ':' . $home['port'] : '' );
-	}
-
-	private static function is_address( string $email ): bool {
-		return $email !== ''
-			&& strlen( $email ) <= self::EMAIL_MAX_LENGTH
-			&& filter_var( $email, FILTER_VALIDATE_EMAIL ) !== false
-			&& is_email( $email ) !== false;
-	}
-
-	/**
-	 * A posted value as text; '' when it is missing or not a single value.
-	 * The REST server has unslashed the body already.
-	 *
-	 * @param array<string, mixed> $body
-	 */
-	private static function text( array $body, string $key ): string {
-		return isset( $body[ $key ] ) && is_string( $body[ $key ] ) ? $body[ $key ] : '';
-	}
-
 	/** Back to the form's return page with the code it reads; to $form_page when that page is not on the store. */
 	private function back( string $url, string $form_page, int $code ): WP_REST_Response {
 		$url = wp_validate_redirect( esc_url_raw( $url ), '' );
@@ -233,27 +189,8 @@ class SignupEndpoint {
 			$url = $form_page;
 		}
 
-		$response = $this->respond( null, 303 );
+		$response = PublicRequest::respond( null, 303 );
 		$response->header( 'Location', add_query_arg( 'code', (string) $code, $url ) );
-		return $response;
-	}
-
-	private function refuse( string $error, int $status ): WP_REST_Response {
-		return $this->respond(
-			array(
-				'ok'    => false,
-				'error' => $error,
-			),
-			$status
-		);
-	}
-
-	/**
-	 * @param array<string, mixed>|null $body
-	 */
-	private function respond( ?array $body, int $status ): WP_REST_Response {
-		$response = new WP_REST_Response( $body, $status );
-		$response->header( 'Cache-Control', self::CACHE_CONTROL );
 		return $response;
 	}
 }

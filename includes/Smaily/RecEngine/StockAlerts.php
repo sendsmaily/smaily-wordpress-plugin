@@ -124,6 +124,11 @@ class StockAlerts {
 		return $live;
 	}
 
+	/** §6c answered 404: no button for LIVE_CACHE_TTL (rule 1). */
+	public static function mark_unavailable(): void {
+		set_transient( self::UNAVAILABLE_KEY, 1, self::LIVE_CACHE_TTL );
+	}
+
 	/**
 	 * Whether a §12 answer says the back-in-stock email is `live` with no
 	 * `notice` (a missing `notice` is null, §12).
@@ -158,6 +163,16 @@ class StockAlerts {
 		return $product->is_in_stock() ? null : $product;
 	}
 
+	/**
+	 * The product() a shopper may ask about while the email is live(); null
+	 * when either says no. product() is asked first, so a product that does
+	 * not qualify never reads §12.
+	 */
+	public function askable( int $product_id ): ?\WC_Product {
+		$product = $this->product( $product_id );
+		return $product !== null && $this->live() ? $product : null;
+	}
+
 	/** What this shopper sees for the product. */
 	public function state( int $user_id, \WC_Product $product ): string {
 		if ( $user_id <= 0 ) {
@@ -187,7 +202,7 @@ class StockAlerts {
 		}
 
 		$now     = $this->now();
-		$consent = $this->consent( $user_id );
+		$consent = true; // may_ask() above required the recorded consent.
 		$id      = (int) $product->get_id();
 		if ( ! $this->requests->open( $user_id, $id, SkuResolver::resolve( $product ), $consent, gmdate( 'Y-m-d H:i:s', $now ) ) ) {
 			return false;
