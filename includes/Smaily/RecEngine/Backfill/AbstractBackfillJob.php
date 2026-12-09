@@ -15,6 +15,7 @@ defined( 'ABSPATH' ) || exit;
 // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange, WordPress.DB.PreparedSQLPlaceholders.UnquotedComplexPlaceholder, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Custom plugin tables: interpolated values are $wpdb->prepare()d (dynamic IN() lists build placeholder strings); object-cache is N/A for a write-through queue / cleanup / DDL path.
 
 use Smaily\Connect\Smaily\BackfillJobInterface;
+use Smaily\Connect\Smaily\EventQueue;
 use Smaily\Connect\Smaily\RecEngine\AbstractD6Flusher;
 use Smaily\Connect\Smaily\RecEngine\IngestQueue;
 
@@ -538,6 +539,25 @@ abstract class AbstractBackfillJob implements BackfillJobInterface {
 		}
 
 		return ! as_has_scheduled_action( BackfillJobInterface::TICK_HOOK, array( 'job_type' => $job_type ) );
+	}
+
+	/**
+	 * One tick chain per import, as "Import now" starts it (CON-285): a
+	 * batch that waits is replaced by one that runs now; a batch that runs
+	 * now reads the restarted row on its next batch and schedules the next
+	 * tick itself, so none is added beside it — two chains would send the
+	 * same rows twice. Any import on the tick hook, the contact import
+	 * included. Does nothing without Action Scheduler.
+	 */
+	public static function replace_tick_chain( string $job_type ): void {
+		if ( ! function_exists( 'as_enqueue_async_action' ) || ! function_exists( 'as_has_scheduled_action' ) || ! function_exists( 'as_unschedule_all_actions' ) ) {
+			return;
+		}
+		$args = array( 'job_type' => $job_type );
+		as_unschedule_all_actions( BackfillJobInterface::TICK_HOOK, $args, EventQueue::AS_GROUP );
+		if ( ! as_has_scheduled_action( BackfillJobInterface::TICK_HOOK, $args, EventQueue::AS_GROUP ) ) {
+			as_enqueue_async_action( BackfillJobInterface::TICK_HOOK, $args, EventQueue::AS_GROUP );
+		}
 	}
 
 	/**

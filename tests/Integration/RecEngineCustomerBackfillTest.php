@@ -272,6 +272,7 @@ final class RecEngineCustomerBackfillTest extends TestCase {
 			private string $bad;
 
 			public function __construct( string $bad ) {
+				parent::__construct();
 				$this->bad = $bad;
 			}
 

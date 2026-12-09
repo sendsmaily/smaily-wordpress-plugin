@@ -62,7 +62,10 @@ class MemberPriceGroups {
 	private const YITH_PRICE_RULE_MODES = array( 'bulk', 'discount_whole', 'category_discount', 'special_offer', 'bogo', 'gift_products' );
 
 	/**
-	 * @var array{at: int, plans: array<int, int>, sets: array<int, array{plans: array<int, int>, user: int}>, yith: ?array{all: bool, products: array<int, int>, categories: array<int, int>, tags: array<int, int>}}|null
+	 * The discount plans and when they were read; the member sets and the
+	 * YITH index are built from them only when a product asks.
+	 *
+	 * @var array{at: int, plans: array<int, int>, sets?: array<int, array{plans: array<int, int>, key: string, user: int}>, yith?: array{all: bool, products: array<int, int>, categories: array<int, int>, tags: array<int, int>}}|null
 	 */
 	private ?array $snapshot = null;
 
@@ -75,7 +78,7 @@ class MemberPriceGroups {
 			return '';
 		}
 		try {
-			return $this->key( $this->active_discount_plans( $user_id, $this->snapshot()['plans'] ) );
+			return $this->key( $this->active_discount_plans( $user_id, $this->plans() ) );
 		} catch ( \Throwable $e ) {
 			DebugLog::write( '[smaily-connect price-groups] customer group not read: ' . DebugLog::where( $e ) );
 			return '';
@@ -107,22 +110,24 @@ class MemberPriceGroups {
 	 * @return array<string, float>
 	 */
 	private function prices_for( \WC_Product $unit, float $price ): array {
-		$public   = round( $price, 2 );
-		$snapshot = $this->snapshot();
-		if ( $public < 0.01 || $snapshot['sets'] === array() ) {
+		$public = round( $price, 2 );
+		if ( $public < 0.01 ) {
 			return array();
 		}
-		if ( $this->yith_targets( $unit, $snapshot['yith'] ) || $this->excluded_from_member_discounts( $unit ) ) {
+		$sets = $this->sets();
+		if ( $sets === array() ) {
+			return array();
+		}
+		if ( $this->yith_targets( $unit, $this->yith() ) || $this->excluded_from_member_discounts( $unit ) ) {
 			return array();
 		}
 
 		$prices = array();
-		foreach ( $snapshot['sets'] as $set ) {
+		foreach ( $sets as $set ) {
 			if ( count( $prices ) >= self::MAX_GROUPS ) {
 				break;
 			}
-			$key = $this->key( $set['plans'] );
-			if ( $key === '' || ! $this->has_member_discount( $unit, $set['user'] ) ) {
+			if ( ! $this->has_member_discount( $unit, $set['user'] ) ) {
 				continue;
 			}
 			$group = $this->discounted_price( $price, $unit, $set['user'] );
@@ -131,7 +136,7 @@ class MemberPriceGroups {
 			}
 			$group = round( $group, 2 );
 			if ( $group >= 0.01 && $group < $public ) {
-				$prices[ $key ] = $group;
+				$prices[ $set['key'] ] = $group;
 			}
 		}
 		return $prices;
@@ -152,39 +157,60 @@ class MemberPriceGroups {
 	}
 
 	/**
-	 * The discount plans, their member sets with a representative each, and
-	 * the YITH targets — read once, reused for SNAPSHOT_SECONDS.
+	 * The discount plans in ascending order — read once, reused for
+	 * SNAPSHOT_SECONDS with the sets and the YITH index built from them.
 	 *
-	 * @return array{at: int, plans: array<int, int>, sets: array<int, array{plans: array<int, int>, user: int}>, yith: ?array{all: bool, products: array<int, int>, categories: array<int, int>, tags: array<int, int>}}
+	 * @return array<int, int>
 	 */
-	private function snapshot(): array {
+	private function plans(): array {
 		$now = time();
-		if ( $this->snapshot !== null && $now - $this->snapshot['at'] < self::SNAPSHOT_SECONDS ) {
-			return $this->snapshot;
+		if ( $this->snapshot === null || $now - $this->snapshot['at'] >= self::SNAPSHOT_SECONDS ) {
+			$plans = array_values( array_unique( array_map( 'intval', $this->discount_plan_ids() ) ) );
+			sort( $plans );
+			$this->snapshot = array(
+				'at'    => $now,
+				'plans' => $plans,
+			);
+			DebugLog::write( sprintf( '[smaily-connect price-groups] discount plans=%d', count( $plans ) ) );
 		}
+		return $this->snapshot['plans'];
+	}
 
-		$plans = array_values( array_unique( array_map( 'intval', $this->discount_plan_ids() ) ) );
-		sort( $plans );
-		$sets = $plans === array() ? array() : $this->member_sets( $plans );
+	/**
+	 * The member sets of the current plans, each with a representative.
+	 *
+	 * @return array<int, array{plans: array<int, int>, key: string, user: int}>
+	 */
+	private function sets(): array {
+		$plans = $this->plans();
+		if ( ! isset( $this->snapshot['sets'] ) ) {
+			$this->snapshot['sets'] = $plans === array() ? array() : $this->member_sets( $plans );
+			DebugLog::write( sprintf( '[smaily-connect price-groups] groups=%d', count( $this->snapshot['sets'] ) ) );
+		}
+		return $this->snapshot['sets'];
+	}
 
-		$this->snapshot = array(
-			'at'    => $now,
-			'plans' => $plans,
-			'sets'  => $sets,
-			'yith'  => $sets === array() ? null : $this->yith_index(),
-		);
-		DebugLog::write( sprintf( '[smaily-connect price-groups] discount plans=%d groups=%d', count( $plans ), count( $sets ) ) );
-
-		return $this->snapshot;
+	/**
+	 * What the YITH price rules target, read once per plans read.
+	 *
+	 * @return array{all: bool, products: array<int, int>, categories: array<int, int>, tags: array<int, int>}
+	 */
+	private function yith(): array {
+		$this->plans();
+		if ( ! isset( $this->snapshot['yith'] ) ) {
+			$this->snapshot['yith'] = $this->yith_index();
+		}
+		return $this->snapshot['yith'];
 	}
 
 	/**
 	 * Each set of discount plans some member holds, the sets with the most
-	 * members first, with its representative: the lowest user id whose
-	 * active plans Memberships confirms are exactly that set.
+	 * members first, with its key and its representative: the lowest user
+	 * id whose active plans Memberships confirms are exactly that set. A set
+	 * whose key is over 72 characters is left out (it is not sent).
 	 *
 	 * @param array<int, int> $plans Ascending discount plan ids.
-	 * @return array<int, array{plans: array<int, int>, user: int}>
+	 * @return array<int, array{plans: array<int, int>, key: string, user: int}>
 	 */
 	private function member_sets( array $plans ): array {
 		$by_user = array();
@@ -213,10 +239,15 @@ class MemberPriceGroups {
 		$sets = array();
 		foreach ( $candidates as $set => $users ) {
 			$wanted = array_map( 'intval', explode( '.', (string) $set ) );
+			$key    = $this->key( $wanted );
+			if ( $key === '' ) {
+				continue;
+			}
 			foreach ( $users as $user_id ) {
 				if ( $this->active_discount_plans( $user_id, $plans ) === $wanted ) {
 					$sets[] = array(
 						'plans' => $wanted,
+						'key'   => $key,
 						'user'  => $user_id,
 					);
 					break;
@@ -247,12 +278,9 @@ class MemberPriceGroups {
 	 * Whether a YITH price rule targets the unit (its id, its parent's id,
 	 * or a category or tag of the parent, ancestors included).
 	 *
-	 * @param array{all: bool, products: array<int, int>, categories: array<int, int>, tags: array<int, int>}|null $index
+	 * @param array{all: bool, products: array<int, int>, categories: array<int, int>, tags: array<int, int>} $index
 	 */
-	private function yith_targets( \WC_Product $unit, ?array $index ): bool {
-		if ( $index === null ) {
-			return false;
-		}
+	private function yith_targets( \WC_Product $unit, array $index ): bool {
 		if ( $index['all'] ) {
 			return true;
 		}
@@ -345,9 +373,6 @@ class MemberPriceGroups {
 	 * @return array<int, int>
 	 */
 	protected function discount_plan_ids(): array {
-		if ( ! function_exists( 'wc_memberships' ) ) {
-			return array();
-		}
 		$plans = array();
 		foreach ( (array) \wc_memberships()->get_rules_instance()->get_rules( array( 'rule_type' => 'purchasing_discount' ) ) as $rule ) {
 			if ( ! is_object( $rule ) || ! $rule->is_active() ) {
@@ -368,9 +393,6 @@ class MemberPriceGroups {
 	 * @return array<int, string>
 	 */
 	protected function active_access_statuses(): array {
-		if ( ! function_exists( 'wc_memberships' ) ) {
-			return array();
-		}
 		return array_map( 'strval', (array) \wc_memberships()->get_user_memberships_instance()->get_active_access_membership_statuses() );
 	}
 
@@ -415,21 +437,16 @@ class MemberPriceGroups {
 
 	/** Memberships' own product exclusion (per product, and on-sale products when set). */
 	protected function excluded_from_member_discounts( \WC_Product $unit ): bool {
-		return function_exists( 'wc_memberships' )
-			&& (bool) \wc_memberships()->get_member_discounts_instance()->is_product_excluded_from_member_discounts( $unit );
+		return (bool) \wc_memberships()->get_member_discounts_instance()->is_product_excluded_from_member_discounts( $unit );
 	}
 
 	/** Whether the user's plans give a discount on the unit (variation: its parent's and categories' rules too). */
 	protected function has_member_discount( \WC_Product $unit, int $user_id ): bool {
-		return function_exists( 'wc_memberships' )
-			&& (bool) \wc_memberships()->get_member_discounts_instance()->user_has_member_discount( $unit, $user_id );
+		return (bool) \wc_memberships()->get_member_discounts_instance()->user_has_member_discount( $unit, $user_id );
 	}
 
 	/** The user's member price for one unit; null when no discount applies. */
 	protected function discounted_price( float $price, \WC_Product $unit, int $user_id ): ?float {
-		if ( ! function_exists( 'wc_memberships' ) ) {
-			return null;
-		}
 		$discounted = \wc_memberships()->get_member_discounts_instance()->get_discounted_price( $price, $unit, $user_id );
 		return is_numeric( $discounted ) ? (float) $discounted : null;
 	}

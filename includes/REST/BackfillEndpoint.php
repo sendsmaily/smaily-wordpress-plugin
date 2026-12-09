@@ -240,17 +240,10 @@ class BackfillEndpoint {
 		// immediately. The tick handler reschedules itself until the job
 		// reaches its terminal state. A job start() already finished has
 		// nothing to tick for (PRO-1715: an empty contact audience) — and a
-		// tick would flip its row back to 'running'.
-		// One tick chain per import (CON-285): a batch that waits is replaced
-		// by one that runs now; a batch that runs now reads the restarted row
-		// on its next batch and schedules the next tick itself, so none is
-		// added beside it — two chains would send the same rows twice.
-		if ( $status === BackfillJobInterface::STATUS_RUNNING && function_exists( 'as_enqueue_async_action' ) && function_exists( 'as_has_scheduled_action' ) && function_exists( 'as_unschedule_all_actions' ) ) {
-			$args = array( 'job_type' => $job_type );
-			as_unschedule_all_actions( BackfillJobInterface::TICK_HOOK, $args, EventQueue::AS_GROUP );
-			if ( ! as_has_scheduled_action( BackfillJobInterface::TICK_HOOK, $args, EventQueue::AS_GROUP ) ) {
-				as_enqueue_async_action( BackfillJobInterface::TICK_HOOK, $args, EventQueue::AS_GROUP );
-			}
+		// tick would flip its row back to 'running'. One tick chain per
+		// import (CON-285): replace_tick_chain().
+		if ( $status === BackfillJobInterface::STATUS_RUNNING ) {
+			AbstractBackfillJob::replace_tick_chain( $job_type );
 		}
 
 		return new WP_REST_Response(
