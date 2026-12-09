@@ -12942,9 +12942,9 @@ example value and its merge tag. Details (`Smaily\TransactionalOrderFields`):
   `payload.context` and stored exchange like every built-in merge tag, so
   the existing eraser (PRO-2383) deletes a sendable row and blanks a sent
   one — pinned by `SmailyQueuePrivacyTest`.
-- **Not built yet:** the installation report naming each ticked field's
-  merge tag waits for the installation-report contract's next minor
-  version (SUB-253).
+- **Installation report:** each ticked field's merge tag is named on the
+  transactional connection since installation-report 1.4.0 (SUB-253) —
+  see CON-507.
 - **Out of scope:** product-line fields, customer profile fields, computed
   values (sums, formatted dates).
 **Relationships:** PRO-3190 (the filter and Customer details), PRO-2383
@@ -13718,3 +13718,36 @@ cursor are unchanged; with both switches off nothing is read, as before.
 (contact sync off and the welcome on: an unsubscribe clears `user_newsletter`
 and the checkout shows the box again; both off: nothing is read) and
 `tests/Unit/BootstrapTest.php` (the gate rows).
+
+### CON-507 — The installation report names the merge tags of the ticked order fields (2026-12-09)
+
+**Context:** an assistant that writes or checks a transactional email
+template through the Smaily MCP cannot see which extra order fields a store
+sends (CON-501): only the store's own settings show them. Installation-report
+1.4.0 (SUB-253, approved by Erkki 2026-12-09) adds `merge_tags` to a
+`transactional` connection: the names, never a value.
+**Decision:** the transactional connection carries `merge_tags` in every
+report that carries the connection (snapshot and event alike): the merge
+tags of the ticked fields in their saved order, an empty list when none is
+ticked. The marketing connections never carry it (the service refuses it
+there, `not_allowed`).
+- **One accessor:** `TransactionalOrderFields::tags()` — `selected()` and
+  `tag()`, the same pair `values()` uses for the emails. So the report names
+  exactly the tags the emails send, each once, each on the contract's pattern
+  (`TransactionalPayloadBuilder::EXTRA_KEY_PATTERN` is that pattern). A stored
+  id that may no longer be sent is not named. The builder reads no order.
+- **At most 50 names** (`ReportBuilder::MERGE_TAGS_LIMIT`, the contract's
+  limit): a longer list would refuse the whole report, so the first 50 in
+  saved order are named. The settings set no limit on the ticked fields.
+- **Named whatever the email switches say:** the list is the ticked fields;
+  whether the emails are on is the connection's `transactional_emails`
+  feature.
+- **No version field:** the report body declares no contract version, so
+  nothing moves to 1.4.0 on the wire.
+- **Release order:** the contract says no sender sends `merge_tags` before
+  the service release that stores them (migration
+  `0041_connections_merge_tags`). A service before it ignores the field.
+**Relationships:** CON-501 (the ticked fields), CON-290 (the report),
+SUB-253 (the contract). Pinned by `tests/Unit/Report/ReportBuilderTest.php`
+(ticked, none, an unsendable or repeated id, no order read, the 50-name
+limit, no key outside the contract).

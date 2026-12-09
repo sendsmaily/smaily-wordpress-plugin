@@ -22,6 +22,7 @@ use Smaily\Connect\Settings\SetupState;
 use Smaily\Connect\Smaily\ContactSyncMode;
 use Smaily\Connect\Smaily\RecEngine\Support\IsoDate;
 use Smaily\Connect\Smaily\TransactionalGate;
+use Smaily\Connect\Smaily\TransactionalOrderFields;
 
 /**
  * The body of `POST /v1/reports` (contract installation-report-v1, product
@@ -49,6 +50,9 @@ class ReportBuilder {
 	public const TRIGGER_DAILY       = 'daily';
 
 	private const TRANSACTIONAL_KEY = 'transactional';
+
+	/** The contract's limit on a connection's `merge_tags` (1.4.0). */
+	private const MERGE_TAGS_LIMIT = 50;
 
 	/** The contract's subdomain rule. */
 	private const SUBDOMAIN_PATTERN = '/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/';
@@ -119,7 +123,10 @@ class ReportBuilder {
 				'transactional',
 				$transactional,
 				'',
-				TransactionalGate::any_enabled() ? array( 'transactional_emails' ) : array()
+				TransactionalGate::any_enabled() ? array( 'transactional_emails' ) : array(),
+				// CON-507: the merge tags of the order fields ticked for the
+				// transactional emails — names only, never a value.
+				array_slice( TransactionalOrderFields::tags(), 0, self::MERGE_TAGS_LIMIT )
 			);
 		}
 
@@ -243,11 +250,12 @@ class ReportBuilder {
 	}
 
 	/**
-	 * @param array<int, string> $features
+	 * @param array<int, string>      $features
+	 * @param array<int, string>|null $merge_tags A transactional connection's list; null leaves the field out.
 	 *
 	 * @return array<string, mixed>
 	 */
-	private function connection( string $role, CredentialSet $set, string $language, array $features ): array {
+	private function connection( string $role, CredentialSet $set, string $language, array $features, ?array $merge_tags = null ): array {
 		$health     = $this->health->smaily( self::subdomain( $set ) );
 		$connection = array(
 			'role'             => $role,
@@ -258,7 +266,10 @@ class ReportBuilder {
 			$connection['language'] = $language;
 		}
 		$connection['features'] = $features;
-		$connection['smaily']   = array(
+		if ( $merge_tags !== null ) {
+			$connection['merge_tags'] = $merge_tags;
+		}
+		$connection['smaily'] = array(
 			'status'          => $health['status'],
 			'last_sync_at'    => self::time_or_null( $health['last_sync_at'] ),
 			'last_error_code' => $health['last_error_code'],
