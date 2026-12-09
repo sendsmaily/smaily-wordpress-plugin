@@ -173,6 +173,15 @@ class OrderPayloadBuilder {
 	/** Aelia Currency Switcher: 1 unit of the order currency in the base currency. */
 	private const META_AELIA_RATE = '_base_currency_exchange_rate';
 
+	/**
+	 * The plausible range of a stored rate (store currency per order
+	 * currency, 3.30.0 audit I5): the widest real pair, about a million
+	 * units to one, with a factor of ten to spare each way. A rate outside
+	 * it is corrupt order meta, and the order goes as charged.
+	 */
+	private const MIN_STORE_CURRENCY_RATE = 1e-7;
+	private const MAX_STORE_CURRENCY_RATE = 1e7;
+
 	/** Engine statuses that send the order as a sale. */
 	private const SALE_ENGINE_STATUSES = array( 'processing', 'completed' );
 
@@ -185,6 +194,13 @@ class OrderPayloadBuilder {
 		$currency       = $this->currency( $order );
 		$store_currency = $this->store_currency();
 		$rate           = $this->store_currency_rate( $order, $currency, $store_currency );
+		$money          = $this->money( $order, $rate );
+		if ( $rate !== null && ! $this->all_finite( $money ) ) {
+			// A converted amount overflowed: JSON cannot carry it.
+			$this->log_sent_as_charged( $order, $currency, $store_currency, 'a converted amount is not a finite number' );
+			$rate  = null;
+			$money = $this->money( $order, null );
+		}
 
 		$payload = array(
 			'event_id'          => $event_uuid,
@@ -194,15 +210,13 @@ class OrderPayloadBuilder {
 			// the customer from this when it doesn't exist yet.
 			'customer_email'    => strtolower( trim( (string) $order->get_billing_email() ) ),
 			'ordered_at'        => $this->ordered_at( $order ),
-			'total_amount'      => $this->in_store_currency( (float) $order->get_total(), $rate ),
+			'total_amount'      => $money['total'],
 			'currency'          => $rate === null ? $currency : $store_currency,
 			'status'            => $this->map_status( (string) $order->get_status() ),
-			'items'             => $this->items( $order, $rate ),
+			'items'             => $money['items'],
 		);
 
-		// GROSS discount (v1.4.0 §5): get_total_discount() defaults to
-		// ex-tax; `false` includes the tax share of the discount.
-		$discount = $this->in_store_currency( (float) $order->get_total_discount( false ), $rate );
+		$discount = $money['discount'];
 		if ( $discount > 0.0 ) {
 			$payload['discount_amount'] = round( $discount, 4 );
 		}
@@ -399,19 +413,64 @@ class OrderPayloadBuilder {
 				: $this->positive( $this->meta( $order, self::META_AELIA_RATE ) );
 		}
 
-		if ( $rate > 0.0 && is_finite( $rate ) ) {
-			return $rate;
+		if ( ! ( $rate > 0.0 && is_finite( $rate ) ) ) {
+			$this->log_sent_as_charged( $order, $currency, $store_currency, 'no exchange rate is stored on the order' );
+			return null;
+		}
+		if ( $rate < self::MIN_STORE_CURRENCY_RATE || $rate > self::MAX_STORE_CURRENCY_RATE ) {
+			$this->log_sent_as_charged( $order, $currency, $store_currency, 'the exchange rate stored on the order is outside the plausible range' );
+			return null;
 		}
 
+		return $rate;
+	}
+
+	/** The order id and the two currency codes only — never an address. */
+	private function log_sent_as_charged( \WC_Order $order, string $currency, string $store_currency, string $why ): void {
 		DebugLog::write(
 			sprintf(
-				'[smaily-connect orders] order %d: placed in %s, the store currency is %s and no exchange rate is stored on the order — sent in the order\'s currency',
+				'[smaily-connect orders] order %d: placed in %s, the store currency is %s and %s — sent in the order\'s currency',
 				$order->get_id(),
 				$currency,
-				$store_currency
+				$store_currency,
+				$why
 			)
 		);
-		return null;
+	}
+
+	/**
+	 * The order's money at $rate (see in_store_currency()): the total, the
+	 * GROSS discount (v1.4.0 §5: get_total_discount() defaults to ex-tax;
+	 * `false` includes the tax share) and the product lines.
+	 *
+	 * @return array{total: float, discount: float, items: array<int, array<string, mixed>>}
+	 */
+	private function money( \WC_Order $order, ?float $rate ): array {
+		return array(
+			'total'    => $this->in_store_currency( (float) $order->get_total(), $rate ),
+			'discount' => $this->in_store_currency( (float) $order->get_total_discount( false ), $rate ),
+			'items'    => $this->items( $order, $rate ),
+		);
+	}
+
+	/**
+	 * Whether every amount money() built is a finite number.
+	 *
+	 * @param array{total: float, discount: float, items: array<int, array<string, mixed>>} $money
+	 */
+	private function all_finite( array $money ): bool {
+		$amounts = array( $money['total'], $money['discount'] );
+		foreach ( $money['items'] as $line ) {
+			$amounts[] = $line['unit_price'];
+			$amounts[] = $line['line_total'];
+			$amounts[] = $line['discount_amount'] ?? 0.0;
+		}
+		foreach ( $amounts as $amount ) {
+			if ( ! is_finite( (float) $amount ) ) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/**

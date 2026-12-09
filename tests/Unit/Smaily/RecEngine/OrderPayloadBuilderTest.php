@@ -334,7 +334,46 @@ final class OrderPayloadBuilderTest extends TestCase {
 					'_wcpay_multi_currency_order_default_currency' => 'EUR',
 				),
 			),
+			'a rate above the plausible range'     => array( array( '_base_currency_exchange_rate' => '2e7' ) ),
+			'a rate below the plausible range'     => array( array( '_base_currency_exchange_rate' => '5e-8' ) ),
+			'an inverse above the plausible range' => array(
+				array(
+					'_wcpay_multi_currency_order_exchange_rate'    => '5e-8',
+					'_wcpay_multi_currency_order_default_currency' => 'EUR',
+				),
+			),
 		);
+	}
+
+	public function test_rates_at_the_edges_of_the_plausible_range_convert(): void {
+		$payload = ( new OrderPayloadBuilder() )->build( $this->usd_order( array( '_base_currency_exchange_rate' => '1e7' ) ), 'u' );
+		self::assertSame( 'EUR', $payload['currency'] );
+		self::assertSame( 500000000.0, $payload['total_amount'] );
+
+		$payload = ( new OrderPayloadBuilder() )->build( $this->usd_order( array( '_base_currency_exchange_rate' => '1e-7' ) ), 'u' );
+		self::assertSame( 'EUR', $payload['currency'] );
+	}
+
+	/**
+	 * A converted amount that overflows to INF would make the batch's JSON
+	 * fail to encode: the order goes as charged instead (3.30.0 audit I5).
+	 */
+	public function test_an_order_whose_converted_amount_is_not_finite_is_sent_as_charged(): void {
+		$order = $this->mock_order(
+			array(
+				'currency' => 'USD',
+				'total'    => '1e305',
+				'meta'     => array( '_base_currency_exchange_rate' => '1e6' ),
+				'items'    => array( $this->mock_item( 'H1', 1, '1e305', '1e305', array( 'product_id' => 3 ) ) ),
+			)
+		);
+
+		$payload = ( new OrderPayloadBuilder() )->build( $order, 'u' );
+
+		self::assertSame( 'USD', $payload['currency'] );
+		self::assertSame( 1e305, $payload['total_amount'] );
+		self::assertSame( 1e305, $payload['items'][0]['line_total'] );
+		self::assertNotFalse( wp_json_encode( $payload ) );
 	}
 
 	public function test_an_order_in_the_store_currency_is_sent_as_charged_whatever_rate_it_carries(): void {
@@ -444,6 +483,37 @@ final class OrderPayloadBuilderTest extends TestCase {
 
 		self::assertStringContainsString( "order 42: placed in USD, the store currency is EUR and no exchange rate is stored on the order — sent in the order's currency", $written );
 		self::assertStringNotContainsString( 'example.test', $written );
+	}
+
+	/**
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_an_implausible_rate_leaves_a_debug_line(): void {
+		define( 'WP_DEBUG', true );
+		if ( ! class_exists( \WC_Order::class ) ) {
+			// phpcs:ignore Squiz.PHP.Eval.Discouraged -- test shim, as above.
+			eval( 'class WC_Order { public function get_id() { return 0; } public function get_billing_email() { return ""; } public function get_status() { return ""; } public function get_currency() { return ""; } public function get_total() { return "0"; } public function get_total_discount( $ex_tax = true ) { return "0"; } public function get_items() { return array(); } public function get_date_created() { return null; } public function get_meta( $key = "", $single = true ) { return ""; } }' );
+		}
+
+		$log      = (string) tempnam( sys_get_temp_dir(), 'smly-log' );
+		$previous = (string) ini_set( 'error_log', $log );
+		try {
+			$order = $this->mock_order(
+				array(
+					'id'       => 42,
+					'currency' => 'USD',
+					'meta'     => array( '_base_currency_exchange_rate' => '1e300' ),
+				)
+			);
+			( new OrderPayloadBuilder() )->build( $order, 'u' );
+			$written = (string) file_get_contents( $log );
+		} finally {
+			ini_set( 'error_log', $previous );
+			unlink( $log );
+		}
+
+		self::assertStringContainsString( "order 42: placed in USD, the store currency is EUR and the exchange rate stored on the order is outside the plausible range — sent in the order's currency", $written );
 	}
 
 	/**

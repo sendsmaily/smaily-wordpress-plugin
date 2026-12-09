@@ -13805,6 +13805,17 @@ setting, no filter.
   and no exchange rate is stored on the order — sent in the order's currency`
   (codes only). "Usable" = a positive number whose factor is finite, taken
   against the store currency where the plugin records which one.
+  **2026-12-09 (3.30.0 delta audit, security I5 / CQ I6):** a usable rate
+  must also be plausible — the factor (store currency per order currency)
+  lies in `1e-7`…`1e7` (`OrderPayloadBuilder::MIN_STORE_CURRENCY_RATE` /
+  `MAX_STORE_CURRENCY_RATE`). The widest real pair is about a million
+  units to one (the Iranian rial or the Lebanese pound against the euro or
+  the dollar); the bound leaves a factor of ten each way, and anything
+  beyond it is corrupt order meta, which would send near-zero or huge
+  money. And each converted amount must be finite: an amount that
+  overflows to INF fails the whole batch's JSON. Either way the order goes
+  as charged, with the same debug line naming the reason (`…outside the
+  plausible range` / `…a converted amount is not a finite number`).
 **The plugins and their order meta** (read 2026-12-09 from public source; each
 rate is read the way its own plugin reads it for its reports):
 
