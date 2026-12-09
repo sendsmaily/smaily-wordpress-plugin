@@ -23,6 +23,7 @@ use Smaily\Connect\Smaily\RecEngine\ApiException;
 use Smaily\Connect\Smaily\RecEngine\Backfill\OrderBackfillJob;
 use Smaily\Connect\Smaily\RecEngine\Client;
 use Smaily\Connect\Smaily\RecEngine\CustomerFlusher;
+use Smaily\Connect\Smaily\RecEngine\CustomerPayloadBuilder;
 use Smaily\Connect\Smaily\RecEngine\IngestQueue;
 use Smaily\Connect\Smaily\RecEngine\LoginMerge;
 use Smaily\Connect\Smaily\RecEngine\OrderFlusher;
@@ -450,6 +451,16 @@ class GdprHandler {
 					array( IdentityHookHandler::MERGED_META_KEY => $merged )
 				);
 			}
+			// Which set of membership plans the engine holds for the
+			// customer (CON-382).
+			$price_group = (string) get_user_meta( $user->ID, CustomerPayloadBuilder::META_PRICE_GROUP, true );
+			if ( $price_group !== '' ) {
+				$items[] = $this->group_item(
+					'Recommendation price group',
+					'user-price-group',
+					array( CustomerPayloadBuilder::META_PRICE_GROUP => $price_group )
+				);
+			}
 		}
 
 		return $items;
@@ -636,9 +647,14 @@ class GdprHandler {
 		$removed = false;
 
 		$user = $this->user_for( $email );
-		if ( $user instanceof \WP_User && (string) get_user_meta( $user->ID, IdentityHookHandler::MERGED_META_KEY, true ) !== '' ) {
-			delete_user_meta( $user->ID, IdentityHookHandler::MERGED_META_KEY );
-			$removed = true;
+		if ( ! $user instanceof \WP_User ) {
+			return false;
+		}
+		foreach ( array( IdentityHookHandler::MERGED_META_KEY, CustomerPayloadBuilder::META_PRICE_GROUP ) as $key ) {
+			if ( (string) get_user_meta( $user->ID, $key, true ) !== '' ) {
+				delete_user_meta( $user->ID, $key );
+				$removed = true;
+			}
 		}
 
 		return $removed;

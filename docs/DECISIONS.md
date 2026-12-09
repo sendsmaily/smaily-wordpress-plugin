@@ -13936,6 +13936,10 @@ reads Memberships for the engine.
   `CustomerFlusher::on_stored()` and the login merge) is set; a stored
   `null` deletes it, so `null` goes once and survives a failed send. A
   customer who never had a group gets no field. Uninstall deletes the meta.
+  **2026-12-09 (3.30.0 delta audit, security L2):** the meta says which
+  paid membership plans the customer holds, so the WP privacy exporter
+  lists it beside the identity marker and the eraser deletes it
+  (`GdprHandler`).
 - **Background only.** The catalogue and customer rows are built in Action
   Scheduler runs (the flushers and the imports), never in a shopper's
   request: for a plan the representative does not hold, Memberships reads

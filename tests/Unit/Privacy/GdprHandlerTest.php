@@ -24,6 +24,7 @@ use Smaily\Connect\Smaily\CartSessionStore;
 use Smaily\Connect\Smaily\EventQueue;
 use Smaily\Connect\Smaily\PaymentReminderCheck;
 use Smaily\Connect\Smaily\RecEngine\Client;
+use Smaily\Connect\Smaily\RecEngine\CustomerPayloadBuilder;
 use Smaily\Connect\Smaily\RecEngine\IngestQueue;
 use Smaily\Connect\Smaily\RecEngine\LoginMerge;
 use Smaily\Connect\Smaily\RecEngine\PrivacyRequests;
@@ -406,6 +407,40 @@ final class GdprHandlerTest extends TestCase {
 			array( array( StockAlertFlusher::EVENT_GUEST_REQUEST, array( PrivacyRequests::anonymous_id( 'guest@example.test' ) ) ) ),
 			$ingest->stock_calls
 		);
+	}
+
+	public function test_export_lists_the_users_membership_price_group(): void {
+		// CON-382: the marker says which membership plans the customer holds.
+		$this->user_with_address( 7, 'shopper@example.test' );
+		Functions\when( 'get_user_meta' )->alias(
+			static fn ( int $id, string $key ): string => ( 7 === $id && CustomerPayloadBuilder::META_PRICE_GROUP === $key ) ? 'wcm-11.12' : ''
+		);
+
+		$export = $this->handler( $this->fake_store( array() ) )->export( 'shopper@example.test' );
+		$item   = $this->find_group_item( $export, 'Recommendation price group' );
+
+		self::assertNotNull( $item );
+		self::assertSame( 'wcm-11.12', $this->field( $item, CustomerPayloadBuilder::META_PRICE_GROUP ) );
+	}
+
+	public function test_erase_deletes_the_users_membership_price_group(): void {
+		$this->user_with_address( 7, 'shopper@example.test' );
+		Functions\when( 'as_get_scheduled_actions' )->justReturn( array() ); // No login job waits.
+		Functions\when( 'get_user_meta' )->alias(
+			static fn ( int $id, string $key ): string => ( 7 === $id && CustomerPayloadBuilder::META_PRICE_GROUP === $key ) ? 'wcm-11.12' : ''
+		);
+		$deleted = array();
+		Functions\when( 'delete_user_meta' )->alias(
+			static function ( int $id, string $key ) use ( &$deleted ): bool {
+				$deleted[] = array( $id, $key );
+				return true;
+			}
+		);
+
+		$result = $this->handler( $this->fake_store( array() ) )->erase( 'shopper@example.test' );
+
+		self::assertTrue( $result['items_removed'] );
+		self::assertSame( array( array( 7, CustomerPayloadBuilder::META_PRICE_GROUP ) ), $deleted );
 	}
 
 	private function user_with_address( int $id, string $email ): void {
