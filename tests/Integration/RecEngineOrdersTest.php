@@ -296,6 +296,74 @@ final class RecEngineOrdersTest extends TestCase {
 		self::assertEqualsWithDelta( (float) $payload['total_amount'], $line_sum, 0.01, 'No shipping, no tax: Σ line_total == total_amount.' );
 	}
 
+	/**
+	 * CON-422 (contract v1.36.1 §5 "One currency per store"): a real order
+	 * placed in USD on a EUR store, with the rate its multi-currency plugin
+	 * stores on the order (1 EUR = 1.25 USD), reaches the engine in EUR.
+	 *
+	 * @dataProvider order_rate_meta
+	 * @param array<string, mixed> $meta
+	 */
+	public function test_an_order_in_another_currency_reaches_the_engine_in_the_store_currency( array $meta ): void {
+		$store_currency = get_option( 'woocommerce_currency' );
+		update_option( 'woocommerce_currency', 'EUR' );
+		try {
+			$product = $this->make_product( 'FX-USD', '12.50' );
+			$order   = wc_create_order();
+			$order->set_currency( 'USD' );
+			$order->set_billing_email( 'fx-order@example.test' );
+			$order->add_product( $product, 2 );
+			$order->calculate_totals();
+			foreach ( $meta as $key => $value ) {
+				$order->update_meta_data( $key, $value );
+			}
+			$order->set_status( 'completed' );
+			$this->created_orders[] = (int) $order->save();
+
+			$stats = $this->flusher()->flush();
+			self::assertSame( 1, $stats['sent'], 'stats: ' . wp_json_encode( $stats ) );
+
+			$payloads = self::$engine->state()['last_orders_payload'] ?? null;
+			self::assertIsArray( $payloads );
+			$payload = $payloads[0];
+
+			self::assertSame( 'EUR', $payload['currency'] );
+			self::assertEqualsWithDelta( 20.0, (float) $payload['total_amount'], 0.0001, '25.00 USD ÷ 1.25' );
+			self::assertEqualsWithDelta( 20.0, (float) $payload['items'][0]['line_total'], 0.0001 );
+			self::assertEqualsWithDelta( 10.0, (float) $payload['items'][0]['unit_price'], 0.0001 );
+		} finally {
+			update_option( 'woocommerce_currency', $store_currency );
+		}
+	}
+
+	/**
+	 * The order's rate as WooPayments, CURCY and Aelia store it.
+	 *
+	 * @return array<string, array{0: array<string, mixed>}>
+	 */
+	public static function order_rate_meta(): array {
+		return array(
+			'WooPayments' => array(
+				array(
+					'_wcpay_multi_currency_order_exchange_rate'    => '1.25',
+					'_wcpay_multi_currency_order_default_currency' => 'EUR',
+				),
+			),
+			'CURCY'       => array(
+				array(
+					'wmc_order_info' => array(
+						'EUR' => array(
+							'rate'    => '1',
+							'is_main' => 1,
+						),
+						'USD' => array( 'rate' => '1.25' ),
+					),
+				),
+			),
+			'Aelia'       => array( array( '_base_currency_exchange_rate' => '0.8' ) ),
+		);
+	}
+
 	public function test_order_with_no_product_lines_is_terminal_skipped(): void {
 		// Only non-product lines (a fee) → items[] builds empty → the engine
 		// would D6-reject on items min 1 forever. The flusher terminal-skips
