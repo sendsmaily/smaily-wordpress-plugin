@@ -147,7 +147,7 @@ class StockAlertFlusher extends AbstractD6Flusher {
 		} catch ( ApiException $e ) {
 			if ( $e->getCode() === 404 ) {
 				// The engine switched the endpoint off: no button until it says otherwise.
-				set_transient( StockAlerts::UNAVAILABLE_KEY, 1, StockAlerts::LIVE_CACHE_TTL );
+				StockAlerts::mark_unavailable();
 			}
 			throw $e;
 		}

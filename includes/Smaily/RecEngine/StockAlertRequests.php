@@ -124,9 +124,9 @@ class StockAlertRequests {
 	}
 
 	/**
-	 * The user's open requests, newest first.
+	 * The product ids of the user's open requests, newest first.
 	 *
-	 * @return array<int, array{product_id: int, sku: string, requested_at: string}>
+	 * @return int[]
 	 */
 	public function open_for_user( int $user_id ): array {
 		global $wpdb;
@@ -134,7 +134,7 @@ class StockAlertRequests {
 
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT product_id, sku, requested_at FROM {$table} WHERE user_id = %d AND state = %s ORDER BY requested_at DESC, id DESC",
+				"SELECT product_id FROM {$table} WHERE user_id = %d AND state = %s ORDER BY requested_at DESC, id DESC",
 				$user_id,
 				self::STATE_OPEN
 			),
@@ -143,11 +143,7 @@ class StockAlertRequests {
 
 		$out = array();
 		foreach ( is_array( $rows ) ? $rows : array() as $row ) {
-			$out[] = array(
-				'product_id'   => (int) $row['product_id'],
-				'sku'          => (string) $row['sku'],
-				'requested_at' => (string) $row['requested_at'],
-			);
+			$out[] = (int) $row['product_id'];
 		}
 		return $out;
 	}

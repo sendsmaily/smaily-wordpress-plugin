@@ -44,7 +44,8 @@ use WP_REST_Response;
  *      it), a logged-in shopper per login session; reads per address;
  *   3. a read another site makes (`Sec-Fetch-Site: cross-site`/`same-site`)
  *      gets '' — WordPress sends credentialed CORS headers for any origin;
- *      a post must come from the store's own pages (as SignupEndpoint);
+ *      a post must come from the store's own pages (PublicRequest, as
+ *      SignupEndpoint);
  *   4. a filled honeypot is dropped silently.
  * No nonce: the product page is served from full-page caches. Every answer
  * carries `Cache-Control: no-store, private`. Nothing here logs an address,
@@ -66,10 +67,6 @@ class StockAlertEndpoint {
 
 	/** Logged-in requests and cancels per login session per hour. */
 	public const RL_PER_SESSION = 20;
-
-	private const EMAIL_MAX_LENGTH = 254;
-
-	private const CACHE_CONTROL = 'no-store, private';
 
 	private StockAlerts $alerts;
 
@@ -101,17 +98,11 @@ class StockAlertEndpoint {
 
 	public function state( WP_REST_Request $request ): WP_REST_Response {
 		if ( ! $this->alerts->enabled() ) {
-			return $this->not_found();
+			return PublicRequest::refuse( 'not_found', 404 );
 		}
 
 		if ( RequestThrottle::exceeded( 'smly_stock_rl_read_' . md5( RequestThrottle::client_ip() ), self::RL_READS_PER_IP, MINUTE_IN_SECONDS ) ) {
-			return $this->respond(
-				array(
-					'ok'    => false,
-					'error' => 'rate_limited',
-				),
-				429
-			);
+			return PublicRequest::refuse( 'rate_limited', 429 );
 		}
 
 		$site = (string) $request->get_header( 'sec_fetch_site' );
@@ -119,8 +110,8 @@ class StockAlertEndpoint {
 			return $this->html( '' );
 		}
 
-		$product = $this->alerts->product( (int) $request->get_param( 'product' ) );
-		if ( $product === null || ! $this->alerts->live() ) {
+		$product = $this->alerts->askable( (int) $request->get_param( 'product' ) );
+		if ( $product === null ) {
 			return $this->html( '' );
 		}
 
@@ -129,7 +120,7 @@ class StockAlertEndpoint {
 
 	public function submit( WP_REST_Request $request ): WP_REST_Response {
 		if ( ! $this->alerts->enabled() ) {
-			return $this->not_found();
+			return PublicRequest::refuse( 'not_found', 404 );
 		}
 
 		$body    = $request->get_body_params();
@@ -145,31 +136,19 @@ class StockAlertEndpoint {
 	 */
 	private function submit_logged_in( WP_REST_Request $request, array $body, int $user_id ): WP_REST_Response {
 		if ( RequestThrottle::exceeded( 'smly_stock_rl_session_' . md5( $this->session_token() . '|' . $user_id ), self::RL_PER_SESSION, HOUR_IN_SECONDS ) ) {
-			return $this->respond(
-				array(
-					'ok'    => false,
-					'error' => 'rate_limited',
-				),
-				429
-			);
+			return PublicRequest::refuse( 'rate_limited', 429 );
 		}
 
-		if ( ! $this->from_own_pages( $request ) ) {
-			return $this->respond(
-				array(
-					'ok'    => false,
-					'error' => 'forbidden',
-				),
-				403
-			);
+		if ( ! PublicRequest::from_own_pages( $request ) ) {
+			return PublicRequest::refuse( 'forbidden', 403 );
 		}
 
-		$product = $this->alerts->product( (int) self::text( $body, 'product' ) );
-		if ( $product === null || ! $this->alerts->live() ) {
+		$product = $this->alerts->askable( (int) PublicRequest::text( $body, 'product' ) );
+		if ( $product === null ) {
 			return $this->html( '' );
 		}
 
-		if ( self::text( $body, 'action' ) === 'cancel' ) {
+		if ( PublicRequest::text( $body, 'action' ) === 'cancel' ) {
 			$this->alerts->cancel( $user_id, (int) $product->get_id(), StockAlerts::SOURCE_PRODUCT_PAGE );
 		} else {
 			$this->alerts->request( $user_id, $product );
@@ -189,12 +168,12 @@ class StockAlertEndpoint {
 			return $this->neutral();
 		}
 
-		if ( ! $this->from_own_pages( $request ) || self::text( $body, StockAlertButton::HONEYPOT_FIELD ) !== '' || self::text( $body, 'action' ) !== 'request' ) {
+		if ( ! PublicRequest::from_own_pages( $request ) || PublicRequest::text( $body, StockAlertButton::HONEYPOT_FIELD ) !== '' || PublicRequest::text( $body, 'action' ) !== 'request' ) {
 			return $this->neutral();
 		}
 
-		$email = trim( self::text( $body, 'email' ) );
-		if ( ! self::is_address( $email ) ) {
+		$email = trim( PublicRequest::text( $body, 'email' ) );
+		if ( ! PublicRequest::is_address( $email ) ) {
 			return $this->neutral();
 		}
 
@@ -203,8 +182,8 @@ class StockAlertEndpoint {
 			return $this->neutral();
 		}
 
-		$product = $this->alerts->product( (int) self::text( $body, 'product' ) );
-		if ( $product !== null && $this->alerts->live() ) {
+		$product = $this->alerts->askable( (int) PublicRequest::text( $body, 'product' ) );
+		if ( $product !== null ) {
 			$this->alerts->request_guest( $email, $product );
 		}
 
@@ -226,65 +205,11 @@ class StockAlertEndpoint {
 		return is_array( $cookie ) ? (string) $cookie['token'] : '';
 	}
 
-	/**
-	 * A browser marks a request from the store's own page `same-origin`. One
-	 * that sends no Fetch Metadata still sends `Origin` on a post.
-	 */
-	private function from_own_pages( WP_REST_Request $request ): bool {
-		$site = (string) $request->get_header( 'sec_fetch_site' );
-		if ( $site !== '' ) {
-			return $site === 'same-origin';
-		}
-
-		$origin = (string) $request->get_header( 'origin' );
-		$home   = wp_parse_url( home_url() );
-		if ( $origin === '' || ! is_array( $home ) || ! isset( $home['scheme'], $home['host'] ) ) {
-			return false;
-		}
-
-		return $origin === $home['scheme'] . '://' . $home['host'] . ( isset( $home['port'] ) ? ':' . $home['port'] : '' );
-	}
-
-	private static function is_address( string $email ): bool {
-		return $email !== ''
-			&& strlen( $email ) <= self::EMAIL_MAX_LENGTH
-			&& filter_var( $email, FILTER_VALIDATE_EMAIL ) !== false
-			&& is_email( $email ) !== false;
-	}
-
-	/**
-	 * A posted value as text; '' when it is missing or not a single value.
-	 *
-	 * @param array<string, mixed> $body
-	 */
-	private static function text( array $body, string $key ): string {
-		return isset( $body[ $key ] ) && is_string( $body[ $key ] ) ? $body[ $key ] : '';
-	}
-
 	private function neutral(): WP_REST_Response {
 		return $this->html( $this->button->guest_answer() );
 	}
 
 	private function html( string $html ): WP_REST_Response {
-		return $this->respond( array( 'html' => $html ), 200 );
-	}
-
-	private function not_found(): WP_REST_Response {
-		return $this->respond(
-			array(
-				'ok'    => false,
-				'error' => 'not_found',
-			),
-			404
-		);
-	}
-
-	/**
-	 * @param array<string, mixed> $body
-	 */
-	private function respond( array $body, int $status ): WP_REST_Response {
-		$response = new WP_REST_Response( $body, $status );
-		$response->header( 'Cache-Control', self::CACHE_CONTROL );
-		return $response;
+		return PublicRequest::respond( array( 'html' => $html ), 200 );
 	}
 }

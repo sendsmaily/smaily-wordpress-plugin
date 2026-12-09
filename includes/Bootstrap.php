@@ -174,6 +174,9 @@ final class Bootstrap {
 	/** @var array<string, Client> */
 	private array $smaily_clients = array();
 
+	/** @var array<int, StockAlerts> One per site (blog id). */
+	private array $stock_alerts = array();
+
 	public static function instance(): self {
 		if ( self::$instance === null ) {
 			self::$instance = new self();
@@ -1549,19 +1552,25 @@ final class Bootstrap {
 	/**
 	 * "Notify me when it's back" (§6c, CON-360). Its §12 read runs in a
 	 * shopper's background request: one attempt, StockAlerts::TIMEOUT_SECONDS.
+	 * One per site, shared by the button, the account page and the route.
 	 */
 	public function stock_alerts(): StockAlerts {
-		$bootstrap = $this;
+		$site = get_current_blog_id();
+		if ( ! isset( $this->stock_alerts[ $site ] ) ) {
+			$bootstrap = $this;
 
-		return new StockAlerts(
-			$this->rec_engine_settings(),
-			$this->ingest_queue(),
-			new StockAlertRequests(),
-			$this->customer_scope(),
-			static function () use ( $bootstrap ): RecEngineClient {
-				return $bootstrap->rec_client( 1, StockAlerts::TIMEOUT_SECONDS );
-			}
-		);
+			$this->stock_alerts[ $site ] = new StockAlerts(
+				$this->rec_engine_settings(),
+				$this->ingest_queue(),
+				new StockAlertRequests(),
+				$this->customer_scope(),
+				static function () use ( $bootstrap ): RecEngineClient {
+					return $bootstrap->rec_client( 1, StockAlerts::TIMEOUT_SECONDS );
+				}
+			);
+		}
+
+		return $this->stock_alerts[ $site ];
 	}
 
 	public function stock_alert_button(): StockAlertButton {
