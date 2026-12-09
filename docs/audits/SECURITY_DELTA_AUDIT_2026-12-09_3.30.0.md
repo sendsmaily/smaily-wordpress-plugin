@@ -89,7 +89,7 @@ on the built ZIP) is green — see the code-quality report's L1 for the
 warnings that gate can expect.
 
 Erkki dispositioned every finding on 2026-12-09 (see "Disposition"): L1,
-L2 and I5 are fixed in the audit-fix pull request (branch
+L2 and I5 are fixed in PR #467 (branch
 `fix/audit-3.30.0`); I1–I4 and I6 are accepted.
 
 ## Findings
@@ -341,11 +341,11 @@ privacy tools (L2). Erkki decides whether to close them before 3.30.0.
 
 | # | Disposition |
 |---|---|
-| L1 (Low) | **Fixed in the audit-fix pull request** (branch `fix/audit-3.30.0`) — the daily janitor deletes `stock_alert.guest_request` rows older than one day in ANY status, pending included, with a debug line that counts them (`QueueJanitor::GUEST_STOCK_ALERT_RETENTION_DAYS`, not filterable). Unit + integration tests; DECISIONS "CON-360" addendum; the docs site's privacy paragraph (EN + ET). |
-| L2 (Low) | **Fixed in the audit-fix pull request** — the WP privacy exporter lists `_smly_rec_price_group` beside the identity marker ("Recommendation price group") and the eraser deletes it. Unit tests in `GdprHandlerTest`; DECISIONS "CON-382" addendum. |
+| L1 (Low) | **Fixed in PR #467** (branch `fix/audit-3.30.0`) — the daily janitor deletes `stock_alert.guest_request` rows older than one day in ANY status, pending included, with a debug line that counts them (`QueueJanitor::GUEST_STOCK_ALERT_RETENTION_DAYS`, not filterable). Unit + integration tests; DECISIONS "CON-360" addendum; the docs site's privacy paragraph (EN + ET). |
+| L2 (Low) | **Fixed in PR #467** — the WP privacy exporter lists `_smly_rec_price_group` beside the identity marker ("Recommendation price group") and the eraser deletes it. Unit tests in `GdprHandlerTest`; DECISIONS "CON-382" addendum. |
 | I1 | Accepted — the PRO-3620 model (`REMOTE_ADDR` only, no trusted forwarding header). The silent loss is closed by code-quality L3: each limit that trips writes a debug line, and the docs site's firewall list now says a store behind a proxy needs the web server's real-IP setting. |
 | I2 | Accepted — the difference is milliseconds and tells the caller only what it already knows; §6c asks for the same status, body and text, which holds. |
 | I3 | Accepted — contract §6c design, bounded by the store's and the engine's limits; the email goes only to a subscribed customer, with Smaily's unsubscribe link. |
 | I4 | Accepted — the same exposure as the recommendations route (PRO-3835); it needs a browser without Fetch Metadata that still sends the store's cookies cross-site, and the posts are not affected. |
-| I5 | **Fixed in the audit-fix pull request** — a stored rate is used only when the factor lies in `1e-7`…`1e7` and every converted amount is finite; otherwise the order goes as charged with the no-rate debug line naming the reason. Unit tests in `OrderPayloadBuilderTest`; DECISIONS "CON-422" addendum (the bound and why); the docs site's currency paragraph (EN + ET). |
+| I5 | **Fixed in PR #467** — a stored rate is used only when the factor lies in `1e-7`…`1e7` and every converted amount is finite; otherwise the order goes as charged with the no-rate debug line naming the reason. Unit tests in `OrderPayloadBuilderTest`; DECISIONS "CON-422" addendum (the bound and why); the docs site's currency paragraph (EN + ET). |
 | I6 | Accepted — the transients expire within an hour by themselves and hold no address. |
