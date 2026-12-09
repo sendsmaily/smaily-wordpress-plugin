@@ -169,6 +169,71 @@ final class CatalogPayloadBuilderTest extends TestCase {
 		self::assertArrayNotHasKey( 'compare_price', $builder->build( $full_price, 'u' ) );
 	}
 
+	/**
+	 * CON-513: in a WooCommerce Memberships member's request the price
+	 * getters return the member price. The row carries the price a guest
+	 * sees, and Memberships' adjustments are back on afterwards.
+	 */
+	public function test_member_discounts_are_off_while_the_prices_are_read(): void {
+		$adjusting = true;
+		Monkey\Actions\expectDone( 'wc_memberships_discounts_disable_price_adjustments' )
+			->once()
+			->whenHappen(
+				static function () use ( &$adjusting ): void {
+					$adjusting = false;
+				}
+			);
+		Monkey\Actions\expectDone( 'wc_memberships_discounts_enable_price_adjustments' )
+			->once()
+			->whenHappen(
+				static function () use ( &$adjusting ): void {
+					$adjusting = true;
+				}
+			);
+		$product = $this->fake_product(
+			array(
+				'sku'           => 'M',
+				'price'         => static function () use ( &$adjusting ): string {
+					return $adjusting ? '18.00' : '20.00';
+				},
+				'regular_price' => '20.00',
+			)
+		);
+
+		$payload = $this->member_builder( true )->build( $product, 'u' );
+
+		self::assertSame( 20.0, $payload['price'], 'The public price, not the member price.' );
+		self::assertArrayNotHasKey( 'compare_price', $payload, 'A member discount is no sale.' );
+		self::assertTrue( $adjusting, 'Memberships applies its discounts again after the read.' );
+	}
+
+	public function test_member_discounts_are_back_on_when_a_price_read_throws(): void {
+		Monkey\Actions\expectDone( 'wc_memberships_discounts_disable_price_adjustments' )->once();
+		Monkey\Actions\expectDone( 'wc_memberships_discounts_enable_price_adjustments' )->once();
+		$product = $this->fake_product(
+			array(
+				'sku'   => 'T',
+				'price' => static function (): string {
+					throw new \RuntimeException( 'price read failed' );
+				},
+			)
+		);
+
+		$this->expectException( \RuntimeException::class );
+		$this->member_builder( true )->build( $product, 'u' );
+	}
+
+	public function test_without_member_discounts_no_memberships_action_fires(): void {
+		Monkey\Actions\expectDone( 'wc_memberships_discounts_disable_price_adjustments' )->never();
+		Monkey\Actions\expectDone( 'wc_memberships_discounts_enable_price_adjustments' )->never();
+		$product = $this->fake_product( array( 'sku' => 'N', 'price' => '18.00', 'regular_price' => '20.00' ) );
+
+		$payload = ( new CatalogPayloadBuilder() )->build( $product, 'u' );
+
+		self::assertSame( 18.0, $payload['price'] );
+		self::assertSame( 20.0, $payload['compare_price'] );
+	}
+
 	public function test_on_sale_until_serialised_iso8601_with_z_suffix(): void {
 		$date    = new class() {
 			public function getTimestamp(): int {
@@ -733,6 +798,25 @@ final class CatalogPayloadBuilderTest extends TestCase {
 	/**
 	 * @param array<string, mixed> $p
 	 */
+	/**
+	 * A builder that reports WooCommerce Memberships applying (or not
+	 * applying) member discounts — the paid plugin is not loaded here.
+	 */
+	private function member_builder( bool $applying ): CatalogPayloadBuilder {
+		return new class( $applying ) extends CatalogPayloadBuilder {
+			private bool $applying;
+
+			public function __construct( bool $applying ) {
+				parent::__construct();
+				$this->applying = $applying;
+			}
+
+			protected function applying_member_discounts(): bool {
+				return $this->applying;
+			}
+		};
+	}
+
 	private function fake_product( array $p ): \WC_Product {
 		return new class( $p ) extends \WC_Product {
 			/** @var array<string, mixed> */
@@ -756,7 +840,8 @@ final class CatalogPayloadBuilderTest extends TestCase {
 				return (string) ( $this->p['name'] ?? '' );
 			}
 			public function get_price( $context = 'view' ) {
-				return (string) ( $this->p['price'] ?? '' );
+				$price = $this->p['price'] ?? '';
+				return (string) ( $price instanceof \Closure ? $price() : $price );
 			}
 			public function get_regular_price( $context = 'view' ) {
 				return (string) ( $this->p['regular_price'] ?? '' );

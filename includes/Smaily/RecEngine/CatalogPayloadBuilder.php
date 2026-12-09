@@ -129,6 +129,8 @@ class CatalogPayloadBuilder {
 		$category_defaulted = false;
 		$category_path      = $this->primary_category_path( $product, $category_defaulted );
 
+		list( $price, $compare_price ) = $this->public_prices( $product );
+
 		$payload = array(
 			// queue.event_uuid → wire body.event_id. The one rename that
 			// carries the row's idempotency key to the engine, per-product.
@@ -136,7 +138,7 @@ class CatalogPayloadBuilder {
 			'sku'           => SkuResolver::resolve( $product, $this->detector() ),
 			'name'          => $this->localized( $translations['name'], (string) $product->get_name() ),
 			'category_path' => $category_path,
-			'price'         => (float) $product->get_price(),
+			'price'         => $price,
 			'in_stock'      => (bool) $product->is_in_stock(),
 			'product_url'   => $this->localized( $translations['product_url'], $this->product_url( $product ) ),
 			'external_id'   => (string) $product->get_id(),
@@ -151,7 +153,6 @@ class CatalogPayloadBuilder {
 			'is_downloadable' => (bool) $product->is_downloadable(),
 		);
 
-		$compare_price = $this->compare_price( $product );
 		if ( $compare_price !== null ) {
 			$payload['compare_price'] = $compare_price;
 		}
@@ -321,6 +322,51 @@ class CatalogPayloadBuilder {
 			return '';
 		}
 		return home_url( '/?smaily_connect_removed_product=' . $product_id );
+	}
+
+	/**
+	 * The price and compare_price a guest sees (CON-513). WooCommerce
+	 * Memberships filters the price getters at priority 999 for a member
+	 * who has a discount, in that member's own storefront, AJAX and REST
+	 * requests — a row built there would carry the member's price as the
+	 * public one, and read as on sale. Memberships' documented way for
+	 * other code to read the undiscounted price: fire its disable action,
+	 * read, fire its enable action. Only when it is applying discounts in
+	 * this request, and the enable always runs.
+	 *
+	 * @return array{0: float, 1: ?float}
+	 */
+	private function public_prices( \WC_Product $product ): array {
+		$disabled = $this->applying_member_discounts();
+		if ( $disabled ) {
+			do_action( 'wc_memberships_discounts_disable_price_adjustments' );
+		}
+		try {
+			return array( (float) $product->get_price(), $this->compare_price( $product ) );
+		} finally {
+			if ( $disabled ) {
+				do_action( 'wc_memberships_discounts_enable_price_adjustments' );
+			}
+		}
+	}
+
+	/**
+	 * Whether WooCommerce Memberships applies member discounts to prices in
+	 * this request; false without the plugin. Protected so tests can stand
+	 * in for the paid plugin.
+	 */
+	protected function applying_member_discounts(): bool {
+		if ( ! function_exists( 'wc_memberships' ) ) {
+			return false;
+		}
+		$memberships = \wc_memberships();
+		if ( ! is_object( $memberships ) || ! method_exists( $memberships, 'get_member_discounts_instance' ) ) {
+			return false;
+		}
+		$discounts = $memberships->get_member_discounts_instance();
+		return is_object( $discounts )
+			&& method_exists( $discounts, 'applying_discounts' )
+			&& (bool) $discounts->applying_discounts();
 	}
 
 	/**
