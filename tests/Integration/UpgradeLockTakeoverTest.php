@@ -19,6 +19,9 @@ use Smaily\Connect\Support\UpgradeLock;
  */
 final class UpgradeLockTakeoverTest extends TestCase {
 
+	/** @var callable|null The `query` filter of the free-lock race. */
+	private $race = null;
+
 	protected function setUp(): void {
 		parent::setUp();
 		$this->forget_lock();
@@ -26,6 +29,10 @@ final class UpgradeLockTakeoverTest extends TestCase {
 
 	protected function tearDown(): void {
 		remove_all_filters( 'option_' . UpgradeLock::OPTION );
+		if ( null !== $this->race ) {
+			remove_filter( 'query', $this->race );
+			$this->race = null;
+		}
 		$this->forget_lock();
 		parent::tearDown();
 	}
@@ -75,6 +82,39 @@ final class UpgradeLockTakeoverTest extends TestCase {
 
 		self::assertTrue( $other, 'The request that wrote first takes the abandoned lock.' );
 		self::assertFalse( $this_request, 'A request that read the same stale lock must not take it too.' );
+	}
+
+	public function test_two_requests_that_both_find_the_lock_free_leave_one_holder(): void {
+		// Request B runs to the end at the moment request A has found the lock
+		// free and is about to write it — the race of two requests at the
+		// start of an update (CQ-L2).
+		$other = null;
+		$armed = true;
+		$this->race = static function ( string $sql ) use ( &$armed, &$other ): string {
+			if ( $armed && 0 === stripos( ltrim( $sql ), 'INSERT' ) && false !== strpos( $sql, UpgradeLock::OPTION ) ) {
+				$armed = false;
+				// B writes in a later second, so an upsert would overwrite it.
+				sleep( 1 );
+				$other = ( new UpgradeLock() )->acquire();
+			}
+			return $sql;
+		};
+		add_filter( 'query', $this->race );
+
+		$this_request = ( new UpgradeLock() )->acquire();
+
+		self::assertTrue( $other, 'The request that wrote first takes the free lock.' );
+		self::assertFalse( $this_request, 'A request that found the same lock free must not take it too.' );
+	}
+
+	public function test_a_live_lock_cached_as_absent_is_not_taken(): void {
+		add_option( UpgradeLock::OPTION, (string) time(), '', false );
+		// This request cached the key as absent before another request took it.
+		wp_cache_set( 'notoptions', array( UpgradeLock::OPTION => true ), 'options' );
+
+		self::assertFalse( ( new UpgradeLock() )->acquire(), 'A live lock is not taken because of a stale cache.' );
+		wp_cache_delete( 'notoptions', 'options' );
+		self::assertGreaterThan( time() - 5, (int) get_option( UpgradeLock::OPTION ), 'The holder keeps its lock.' );
 	}
 
 	private function forget_lock(): void {

@@ -41,6 +41,9 @@ final class NewsletterSignupTest extends TestCase {
 	/** @var array<int, int> Coupon templates this test made. */
 	private array $coupons = array();
 
+	/** @var array<int, int> Orders this test made. */
+	private array $orders = array();
+
 	protected function setUp(): void {
 		parent::setUp();
 		EnvScrub::reset();
@@ -90,6 +93,14 @@ final class NewsletterSignupTest extends TestCase {
 			}
 		}
 		$this->coupons = array();
+		foreach ( $this->orders as $order_id ) {
+			// HPOS: wp_delete_post() is a silent no-op on an order.
+			$order = wc_get_order( $order_id );
+			if ( $order ) {
+				$order->delete( true );
+			}
+		}
+		$this->orders = array();
 		HookHandler::reset_seen();
 		wp_set_current_user( 0 );
 
@@ -358,6 +369,94 @@ final class NewsletterSignupTest extends TestCase {
 	}
 
 	/**
+	 * CON-510 audit (S-L1, Erkki approved): a newsletter tick at a guest
+	 * checkout and a form signup share the one-welcome-per-address-a-day
+	 * window, whichever comes first. Each still subscribes.
+	 */
+	public function test_a_checkout_tick_and_a_form_signup_of_one_address_within_a_day_start_one_welcome(): void {
+		if ( ! function_exists( 'wc_create_order' ) ) {
+			self::markTestSkipped( 'WooCommerce not active — the tick hangs on its checkout hook.' );
+		}
+		$this->enable_welcome();
+		$form = $this->shortcode_form();
+
+		// A tick first, then a form signup of the same address.
+		$this->guest_checkout_tick( self::EMAIL );
+		HookHandler::reset_seen(); // A new request.
+		$this->submit( $form, array( 'email' => self::EMAIL ) );
+
+		// A form signup first, then a tick of the same address.
+		HookHandler::reset_seen();
+		$this->submit( $form, array( 'email' => 'form-then-tick@example.test' ) );
+		HookHandler::reset_seen();
+		$this->guest_checkout_tick( 'form-then-tick@example.test' );
+
+		$requests = $this->flush();
+		$welcomed = array();
+		$written  = array();
+		foreach ( $requests as $request ) {
+			$body = is_string( $request['body'] ) ? json_decode( $request['body'], true ) : $request['body'];
+			if ( $request['endpoint'] === 'autoresponder' ) {
+				$welcomed[] = strtolower( (string) $body['addresses'][0]['email'] );
+			} elseif ( $request['endpoint'] === 'contact' ) {
+				foreach ( (array) $body as $row ) {
+					$written[] = strtolower( (string) $row['email'] );
+				}
+			}
+		}
+
+		self::assertSame( array( self::EMAIL, 'form-then-tick@example.test' ), $welcomed, 'One welcome per address a day, a tick and a form signup together.' );
+		self::assertSame( 2, count( array_keys( $written, self::EMAIL, true ) ), 'The tick and the signup both subscribe.' );
+		self::assertSame( 2, count( array_keys( $written, 'form-then-tick@example.test', true ) ) );
+	}
+
+	/**
+	 * CON-510 audit (S-L1): newsletter ticks at a guest checkout count
+	 * against the posting address's FORM_WELCOME_CODES_PER_ADDRESS welcome
+	 * codes a day, as form signups do; past that the welcome goes without
+	 * one. Another posting address has its own count.
+	 */
+	public function test_one_posting_address_gets_a_few_welcome_codes_a_day_from_checkout_ticks(): void {
+		if ( ! class_exists( 'WC_Coupon' ) ) {
+			self::markTestSkipped( 'WooCommerce not active — discount codes are WooCommerce coupons.' );
+		}
+		$template = new \WC_Coupon();
+		$template->set_props(
+			array(
+				'code'          => 'smly-tick-template-' . strtolower( wp_generate_password( 6, false ) ),
+				'discount_type' => 'percent',
+				'amount'        => '10',
+			)
+		);
+		$this->coupons[] = (int) $template->save();
+		$this->enable_welcome( $this->coupons[0] );
+
+		$ticks = HookHandler::FORM_WELCOME_CODES_PER_ADDRESS + 1;
+		for ( $i = 1; $i <= $ticks; $i++ ) {
+			HookHandler::reset_seen(); // A new request.
+			$this->guest_checkout_tick( "tick-code-{$i}@example.test" );
+		}
+		$_SERVER['REMOTE_ADDR'] = '198.51.100.31';
+		HookHandler::reset_seen();
+		$this->guest_checkout_tick( 'tick-code-other@example.test' );
+
+		$codes = array();
+		foreach ( $this->flush() as $request ) {
+			if ( $request['endpoint'] === 'autoresponder' ) {
+				$address                    = $request['body']['addresses'][0];
+				$codes[ $address['email'] ] = (string) ( $address['welcome_coupon_code'] ?? '' );
+			}
+		}
+
+		self::assertCount( $ticks + 1, $codes, 'Every tick is welcomed.' );
+		for ( $i = 1; $i <= HookHandler::FORM_WELCOME_CODES_PER_ADDRESS; $i++ ) {
+			self::assertNotSame( '', $codes[ "tick-code-{$i}@example.test" ], "Tick {$i} gets a code." );
+		}
+		self::assertSame( '', $codes[ "tick-code-{$ticks}@example.test" ], 'Past the limit the welcome goes without a code.' );
+		self::assertNotSame( '', $codes['tick-code-other@example.test'], 'Another posting address has its own count.' );
+	}
+
+	/**
 	 * CON-478 audit (S-L3): the form rows are named by a keyed hash of the
 	 * address, so the name the eraser leaves cannot be matched against the
 	 * erased address; the eraser still finds and redacts every row.
@@ -418,6 +517,24 @@ final class NewsletterSignupTest extends TestCase {
 		);
 		self::assertSame( 200, $response->get_status() );
 		wp_set_current_user( 0 );
+	}
+
+	/** A guest's classic checkout with the newsletter box ticked, as WooCommerce fires it. */
+	private function guest_checkout_tick( string $email ): void {
+		$order = wc_create_order();
+		$order->set_billing_email( $email );
+		$order->save();
+		$this->orders[] = $order->get_id();
+
+		do_action(
+			'woocommerce_checkout_order_processed',
+			$order->get_id(),
+			array(
+				'billing_email'   => $email,
+				'user_newsletter' => 1,
+			),
+			$order
+		);
 	}
 
 	/**

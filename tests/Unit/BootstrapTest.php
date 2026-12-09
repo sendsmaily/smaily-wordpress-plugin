@@ -49,11 +49,19 @@ final class BootstrapTest extends TestCase {
 	public function test_a_background_upgrade_error_is_logged_and_not_thrown_into_the_queue_run(): void {
 		define( 'WP_DEBUG', true );
 		Functions\when( 'get_option' )->justReturn( '0.0.1' );
-		Functions\when( 'add_option' )->alias(
-			static function (): bool {
+		// The upgrade lock's INSERT throws.
+		$GLOBALS['wpdb'] = new class() {
+			public string $options = 'wp_options';
+
+			/** @param mixed ...$args */
+			public function prepare( string $sql, ...$args ): string {
+				return $sql;
+			}
+
+			public function query( string $sql ): int {
 				throw new \RuntimeException( 'secret@example.com' );
 			}
-		);
+		};
 		$stamped = false;
 		Functions\when( 'update_option' )->alias(
 			static function () use ( &$stamped ): bool {
@@ -125,8 +133,9 @@ final class BootstrapTest extends TestCase {
 
 	/**
 	 * CON-511: the unsubscribe sync-back runs on its own action, every 15
-	 * minutes — only once setup is finished, contact sync is on and the
-	 * mode is "Subscribers only". Reading Smaily needs a client, so a
+	 * minutes — only once setup is finished, contact sync or the welcome is
+	 * on (CQ-L3 addendum: a tick subscribes with contact sync off, CON-510)
+	 * and the mode is "Subscribers only". Reading Smaily needs a client, so a
 	 * credentials read tells a run from a skip.
 	 *
 	 * @dataProvider contact_reconcile_gates
@@ -166,7 +175,21 @@ final class BootstrapTest extends TestCase {
 		return array(
 			'every gate open'           => array( $open, true ),
 			'setup not finished'        => array( array( 'smly_plus_setup_completed' => false ) + $open, false ),
-			'contact sync switched off' => array( array( 'smaily_connect_subscriber_sync_enabled' => '' ) + $open, false ),
+			'contact sync and the welcome switched off' => array( array( 'smaily_connect_subscriber_sync_enabled' => '' ) + $open, false ),
+			'contact sync off, the welcome on' => array(
+				array(
+					'smaily_connect_subscriber_sync_enabled' => '',
+					'smly_plus_welcome_enabled'              => '1',
+				) + $open,
+				true,
+			),
+			'all customers mode, the welcome on' => array(
+				array(
+					'smly_plus_contact_sync_mode' => 'legitimate_interest',
+					'smly_plus_welcome_enabled'   => '1',
+				) + $open,
+				false,
+			),
 			'all customers mode'        => array( array( 'smly_plus_contact_sync_mode' => 'legitimate_interest' ) + $open, false ),
 			'checkout opt-in mode'      => array( array( 'smly_plus_contact_sync_mode' => 'checkout_optin' ) + $open, false ),
 		);
