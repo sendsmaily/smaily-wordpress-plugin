@@ -1089,16 +1089,24 @@ the plugin's REST calls there — no option change needed.
 (Verify exact paths/scripts against the repo — this list is the working set as
 of orders ingest; update if the build evolves.)
 
-### Dev-tool security updates: targeted, then `overrides` — two npm traps (PRO-3858)
+### Dev-tool security updates: targeted, then `overrides` — three npm traps (PRO-3858)
 Dependabot alerts here are all in dev tools (three lockfiles: root,
 `blocks/`, `composer.lock`). Fix them in-range and check the built output
-afterwards (DECISIONS "PRO-3858"). Two traps:
+afterwards (DECISIONS "PRO-3858"). Three traps:
 - **`npm audit fix` in `blocks/` also moves the `@wordpress/*` editor
   packages** (one run: +88 / −34 lockfile packages, unrelated to any alert).
   Use `npm update <vulnerable-pkg> …` for exactly the flagged packages instead.
 - **A new `overrides` entry is not applied by a plain `npm install`** when the
   lockfile already satisfies the parent ("up to date"). Run `npm update
   <overridden-pkg>` to re-resolve it, then confirm with a fresh `npm ci`.
+- **CI runs npm 10.9.9 (Node 22); the Mac runs npm 11 — confirm with CI's
+  npm** (2026-12-09): a new version-range override key (`glob@<14.0.6`) was
+  applied by npm 11, whose `npm ci` passed, while CI's npm 10 ignored it and
+  refused the lockfile as out of sync ("Missing: glob@13.0.7 from lock
+  file"). Prefer a plain-name key (`"glob": "^14.0.6"`) or a parent-scoped
+  one (`"test-exclude@7": {"minimatch": …}`), and run `npx -y npm@10.9.9 ci
+  --workspaces --include-workspace-root --prefix blocks` from an empty
+  `node_modules` before pushing.
 
 ### Merchant docs site lives in `docs/site/index.html` — one bilingual HTML file
 The user-facing documentation (install, wizard, settings, imports, errors, FAQ,
