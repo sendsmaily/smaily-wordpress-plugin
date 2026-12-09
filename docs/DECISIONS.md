@@ -8314,6 +8314,22 @@ patterns without the root path the advisory is about. Admin, storefront and bloc
 37. Every `blocks/` override above except `uuid@<11.1.1` is removed (its
 parent is gone or asks for a patched version); `npm-packlist@3 → glob
 ^14.0.6` is added, so no glob 7 is left (entry "CON-56", 2026-12-09).
+**Addendum (2026-12-09, after CON-56):** seven more `blocks/` alerts, none
+closable in range. `glob → ^14.0.6` for every copy (Jest 30 asks for glob
+^13.0.6, test-exclude 7 for ^10.4.1; both call `glob()`, `glob.sync()` or
+`globSync()`, which 14 keeps; it replaces the `npm-packlist@3` entry),
+`test-exclude@7 → minimatch ^11.0.8` (named `minimatch()` only),
+`katex → ^0.18.2` (its one parent, micromark-extension-math 3.1, the
+latest, asks for ^0.16; it calls only `renderToString()`, and markdownlint
+loads it for parsing, not rendering), and `markdownlint-cli@0.49 → js-yaml
+^5.4.1, minimatch ^11.0.8, smol-toml ^1.9.0` (wp-scripts 37.3 asks for
+markdownlint-cli ^0.49.1, which pins `~` ranges; 0.50 takes the same three
+versions). glob and katex are plain-name keys, not `glob@<14.0.6`-style
+version-range keys: CI's npm 10.9.9 (Node 22) did not apply the range keys,
+and its `npm ci` refused the lockfile that npm 11 had written as in sync.
+Block lint and tests stay green; block bundles and asset files stayed
+byte-identical. Remove the markdownlint-cli entry once `@wordpress/scripts`
+asks for markdownlint-cli 0.50.
 
 ### PRO-3996 — An order or a login removes the buyer's carts, not an accented address's (2026-10-09)
 
