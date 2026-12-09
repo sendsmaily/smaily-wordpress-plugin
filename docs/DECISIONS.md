@@ -13814,3 +13814,54 @@ queue row shows what went out). Pinned by
 meta, the unusable rates, the store-currency order, the rounding and the
 invariant, the debug line) and `tests/Integration/RecEngineOrdersTest.php`
 (a real USD order on a EUR store per plugin, legacy and HPOS).
+
+### CON-513 — A catalogue row carries the public price on a WooCommerce Memberships store (2026-12-09)
+
+**Context:** WooCommerce Memberships gives a member's plan its discount by
+filtering WooCommerce's price getters — `woocommerce_product_get_price`,
+`woocommerce_product_variation_get_price`, the sale-price getters, the
+variation-price filters and hash, at priority 999 — for an eligible user,
+outside wp-admin screens (the storefront, AJAX, REST and Store API
+requests). `CatalogPayloadBuilder::build()` read a bare `get_price()` and
+`get_regular_price()`, so a catalogue row built inside a logged-in member's
+request (a stock change at the member's checkout, an inline flush) sent the
+member's price as the product's `price`, and with it a `compare_price` that
+made a member discount read as a sale.
+**Decision:** `build()` reads `price` and `compare_price` through
+`public_prices()`, which follows Memberships' documented pattern for other
+code that needs the undiscounted price: when Memberships is applying
+discounts in this request, `do_action(
+'wc_memberships_discounts_disable_price_adjustments' )`, read, then
+`do_action( 'wc_memberships_discounts_enable_price_adjustments' )` in
+`finally`.
+- **Gate:** `applying_member_discounts()` — `wc_memberships()` exists, its
+  `get_member_discounts_instance()` returns an object, and that object's
+  `applying_discounts()` is true. Memberships guards its own disable/enable
+  pairs with that flag (`get_product_discount()`). Without the plugin, or
+  for a user who gets no discount (cron, wp-admin, a guest), no action fires
+  and the row is byte-identical to before.
+- **Only the price adjustments.** The builder reads no price HTML and no
+  `is_on_sale()`, so the `…_price_html_adjustments` pair is left alone.
+  Memberships does not filter `get_date_on_sale_to()`.
+- **Every catalogue path builds through `build()`** (the live hook, the
+  import, the flusher's send-time build), so the one guard covers them. The
+  nightly manifest carries no price.
+**Source:** a public copy of WooCommerce Memberships 1.22.9
+(github.com/kingfunnel/woocommerce-memberships @ 3256bd36377c):
+`src/class-wc-memberships-member-discounts.php` — the `init()` docblock
+naming the two actions for third-party code (lines 95-110), the actions
+registered outside wp-admin screens only (lines 120-134),
+`applying_discounts()` (line 236), `enable_price_adjustments()` /
+`disable_price_adjustments()` (lines 2082-2134); `class-wc-memberships.php`
+— `get_member_discounts_instance()` (line 592) and `wc_memberships()` (line
+1287). The research for this issue read 1.24.0, with the same names.
+**Not covered:** the plugin is paid and not in wp-env. A real member's
+request on a Memberships store reaching the engine with the public price is
+human acceptance.
+**Relationships:** PRO-1241 (order money is gross — the order side is what
+the member paid, unchanged here). Pinned by
+`tests/Unit/Smaily/RecEngine/CatalogPayloadBuilderTest.php` (public price
+read with the adjustments off, back on after, back on when a read throws, no
+action without the plugin) and
+`tests/Integration/RecEngineCatalogMemberPriceTest.php` (a real product and a
+priority-999 price filter played the way Memberships adds and removes it).

@@ -341,6 +341,18 @@ option — never `get_woocommerce_currency()`, which currency switchers filter
 to the shopper's currency. A unit test that calls `build()` stubs `get_option`
 (`OrderPayloadBuilderTest::setUp()`).
 
+### A catalogue price is read with WooCommerce Memberships' discounts off (CON-513)
+Memberships filters the price getters at priority 999 in a member's own
+request, so a catalogue row built there would send the member's price.
+`CatalogPayloadBuilder::public_prices()` reads `price` and `compare_price`
+between Memberships' `wc_memberships_discounts_disable_price_adjustments` and
+`…_enable_price_adjustments` actions (enable in `finally`), only while
+`applying_member_discounts()` is true. A new catalogue price field is read
+inside `public_prices()`, never beside it. The plugin is paid and not in
+wp-env: a unit test answers `applying_member_discounts()` with a builder
+subclass — never stub `wc_memberships()` with Brain Monkey (it stays defined
+for the rest of the unit process, CON-507).
+
 ### The order confirmation goes out on the paid status change, never at checkout (CON-500)
 `TransactionalEmailHookHandler::on_order_status_changed()` sends it on the
 order's first arrival in Processing, Completed or On hold, only for an
