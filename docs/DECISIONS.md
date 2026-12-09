@@ -14062,6 +14062,15 @@ without the engine (rule 10) is a separate story (CON-515).
   after every flush once the engine answered, whatever the answer; the Event
   Log Details never show its payload or sent copy; the row's entity id is
   the address's keyed hash, so the eraser finds a waiting one.
+  **2026-12-09 (3.30.0 delta audit, security L1, Erkki):** a guest row that
+  cannot be sent — sending stopped by Disconnect, a refused connection or
+  a deactivated plugin — used to wait `pending` with the address and no
+  end date. The daily janitor now deletes `stock_alert.guest_request` rows
+  older than one day in ANY status (`QueueJanitor::
+  GUEST_STOCK_ALERT_RETENTION_DAYS`, not filterable), with a debug line
+  that counts them: a request that old is no longer worth sending, and the
+  shopper was told only "if this address is on our list". The only
+  exception to "the janitor never deletes a pending row".
 - **Rule 7, cancel:** a logged-in shopper on the product page ("You will be
   notified" + cancel) and in My Account → Stock alerts (endpoint
   `stock-alerts`, a nonce form; the update flushes the rewrite rules once).

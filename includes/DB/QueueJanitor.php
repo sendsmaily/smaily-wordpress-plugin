@@ -16,6 +16,7 @@ use Smaily\Connect\Smaily\EventQueue;
 use Smaily\Connect\Smaily\RecEngine\Backfill\AbstractBackfillJob;
 use Smaily\Connect\Smaily\RecEngine\Backfill\ImportRows;
 use Smaily\Connect\Smaily\RecEngine\IngestQueue;
+use Smaily\Connect\Smaily\RecEngine\StockAlertFlusher;
 use Smaily\Connect\Smaily\RecEngine\StockAlertRequests;
 use Smaily\Connect\Support\DebugLog;
 
@@ -34,6 +35,11 @@ use Smaily\Connect\Support\DebugLog;
  *
  * `pending` rows are NEVER touched, whatever their age — they are work, not
  * history; an old parked retry must survive until it terminally resolves.
+ * The one exception is a guest's back-in-stock request (CON-360): it holds
+ * the address the guest typed, and it goes after a day in ANY status —
+ * a row that has waited that long is one that could not be sent (the store
+ * disconnected or refused, the plugin deactivated), and contract §6c rule 8
+ * keeps the address only until the engine has answered.
  *
  * Deletes run in LIMIT-ed batches of BATCH_SIZE rows, so no statement holds
  * the table locked for long, with a short pause between batches. A run keeps
@@ -60,6 +66,12 @@ class QueueJanitor {
 	public const DEFAULT_SENT_RETENTION_DAYS        = 30;
 	public const DEFAULT_FAILED_RETENTION_DAYS      = 90;
 	public const DEFAULT_IMPORT_SENT_RETENTION_DAYS = 7;
+
+	/**
+	 * Days a guest's back-in-stock request is kept in any status (CON-360).
+	 * Not filterable: it bounds how long a typed address stays in the store.
+	 */
+	public const GUEST_STOCK_ALERT_RETENTION_DAYS = 1;
 
 	/**
 	 * Days a finished Action Scheduler row of ours is kept (PRO-2438).
@@ -408,7 +420,7 @@ class QueueJanitor {
 		$table   = $wpdb->prefix . $table_suffix;
 		$deleted = 0;
 
-		// [ status, days, extra condition, its values, log label ].
+		// [ status ('' = any), days, extra condition, its values, log label ].
 		$rules = array(
 			array( EventQueue::STATUS_SENT, $this->sent_retention_days(), '', array(), EventQueue::STATUS_SENT ),
 			array( EventQueue::STATUS_FAILED, $this->failed_retention_days(), '', array(), EventQueue::STATUS_FAILED ),
@@ -416,6 +428,7 @@ class QueueJanitor {
 		if ( IngestQueue::TABLE_SUFFIX === $table_suffix ) {
 			array_unshift(
 				$rules,
+				array( '', self::GUEST_STOCK_ALERT_RETENTION_DAYS, ' AND event_type = %s', array( StockAlertFlusher::EVENT_GUEST_REQUEST ), 'guest_request' ),
 				array( EventQueue::STATUS_SENT, $this->import_sent_retention_days(), ' AND ( payload LIKE %s OR payload LIKE %s )', $this->import_payload_patterns(), 'sent_import' )
 			);
 		}
@@ -423,14 +436,17 @@ class QueueJanitor {
 		foreach ( $rules as list( $status, $days, $only, $only_values, $label ) ) {
 			// created_at is written as UTC (current_time('mysql', true) /
 			// gmdate) — compare against a UTC cutoff.
-			$cutoff = gmdate( 'Y-m-d H:i:s', time() - ( $days * DAY_IN_SECONDS ) );
+			$cutoff      = gmdate( 'Y-m-d H:i:s', time() - ( $days * DAY_IN_SECONDS ) );
+			$status_sql  = $status === '' ? '' : 'status = %s AND ';
+			$head_values = $status === '' ? array( $cutoff ) : array( $status, $cutoff );
+			$rule_count  = 0;
 
 			for ( $batch = 0; $this->next_batch( $batch, self::MAX_BATCHES_PER_RUN ); $batch++ ) {
-				// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, PluginCheck.Security.DirectDB.UnescapedDBParameter -- the values are one array: status, cutoff, the import rule's LIKE patterns, the limit.
+				// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, PluginCheck.Security.DirectDB.UnescapedDBParameter -- the values are one array: status, cutoff, the rule's own values (LIKE patterns, event type), the limit.
 				$rows = $wpdb->query(
 					$wpdb->prepare(
-						"DELETE FROM {$table} WHERE status = %s AND created_at < %s{$only} LIMIT %d",
-						array_merge( array( $status, $cutoff ), $only_values, array( self::BATCH_SIZE ) )
+						"DELETE FROM {$table} WHERE {$status_sql}created_at < %s{$only} LIMIT %d",
+						array_merge( $head_values, $only_values, array( self::BATCH_SIZE ) )
 					)
 				);
 				// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
@@ -439,11 +455,18 @@ class QueueJanitor {
 					$this->log_delete_failed( $table_suffix, $label );
 					break;
 				}
-				$rows = is_numeric( $rows ) ? (int) $rows : 0;
-				$deleted += $rows;
+				$rows        = is_numeric( $rows ) ? (int) $rows : 0;
+				$deleted    += $rows;
+				$rule_count += $rows;
 				if ( $rows < self::BATCH_SIZE ) {
 					break;
 				}
+			}
+
+			if ( 'guest_request' === $label && $rule_count > 0 ) {
+				// A guest was told "we'll email you" and the request never
+				// reached the engine: say how many, nothing about whom.
+				DebugLog::write( sprintf( '[smaily-connect queue-janitor] deleted %d guest stock-alert request(s) older than %d day(s), sent or not', $rule_count, $days ) );
 			}
 		}
 
