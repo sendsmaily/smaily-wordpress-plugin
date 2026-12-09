@@ -16,6 +16,7 @@ namespace Smaily\Connect\Tests\Integration;
 use PHPUnit\Framework\TestCase;
 use Smaily\Connect\Bootstrap;
 use Smaily\Connect\Constants;
+use Smaily\Connect\Integrations\WooCommerce\StockAlertAccount;
 use Smaily\Connect\Privacy\GdprHandler;
 use Smaily\Connect\Settings\RecEngineSettings;
 use Smaily\Connect\Smaily\CartSessionStore;
@@ -74,6 +75,8 @@ final class RecEngineStockAlertsTest extends TestCase {
 
 	protected function tearDown(): void {
 		unset( $_COOKIE[ LOGGED_IN_COOKIE ] );
+		$_POST = array();
+		wp_set_current_user( 0 );
 		if ( $this->product_id > 0 ) {
 			wp_delete_post( $this->product_id, true );
 		}
@@ -159,6 +162,71 @@ final class RecEngineStockAlertsTest extends TestCase {
 		self::assertSame( 'logged_in', $items[1]['requester'] );
 		self::assertArrayHasKey( 'cancelled_at', $items[1] );
 		self::assertFalse( ( new StockAlertRequests() )->is_open( $this->user_id, $this->product_id ) );
+	}
+
+	/**
+	 * My Account → Stock alerts (3.30.0 audit CQ L4): the list shows only the
+	 * shopper's own open requests, and a deleted product by a plain label.
+	 */
+	public function test_the_account_list_shows_only_the_shoppers_open_requests(): void {
+		$this->log_in( 'stock-account@example.test', true );
+		wp_set_current_user( $this->user_id );
+		$cancelled = new \WC_Product_Simple();
+		$cancelled->set_name( 'CON-360 cancelled one' );
+		$cancelled->set_status( 'publish' );
+		$cancelled_id = (int) $cancelled->save();
+		$requests     = new StockAlertRequests();
+		$at           = gmdate( 'Y-m-d H:i:s' );
+		$requests->open( $this->user_id, $this->product_id, 'woo-' . $this->product_id, true, $at );
+		$requests->open( $this->user_id, $cancelled_id, 'woo-' . $cancelled_id, true, $at );
+		$requests->cancel( $this->user_id, $cancelled_id, $at );
+		$requests->open( $this->user_id, 999999, 'woo-999999', true, $at );
+		$requests->open( $this->user_id + 1000, $cancelled_id, 'woo-' . $cancelled_id, true, $at );
+
+		try {
+			ob_start();
+			$this->account()->render();
+			$html = (string) ob_get_clean();
+		} finally {
+			$requests->delete_for_user( $this->user_id + 1000 );
+			wp_delete_post( $cancelled_id, true );
+		}
+
+		self::assertStringContainsString( 'CON-360 sold out', $html );
+		self::assertStringContainsString( 'A product no longer in the shop', $html );
+		self::assertStringNotContainsString( 'CON-360 cancelled one', $html, 'Neither the shopper\'s cancelled request nor another user\'s open one.' );
+		self::assertSame( 2, substr_count( $html, 'name="_wpnonce"' ), 'A nonce in each cancel form.' );
+	}
+
+	public function test_an_account_cancel_with_a_valid_nonce_closes_the_request_and_queues_the_cancel(): void {
+		$this->log_in( 'stock-account-cancel@example.test', true );
+		wp_set_current_user( $this->user_id );
+		( new StockAlertRequests() )->open( $this->user_id, $this->product_id, 'woo-' . $this->product_id, true, gmdate( 'Y-m-d H:i:s' ) );
+
+		if ( WC()->session === null ) {
+			wc_load_cart(); // The success notice needs WooCommerce's session.
+		}
+
+		$redirected = $this->account_post( wp_create_nonce( StockAlertAccount::ACTION ) );
+		wc_clear_notices();
+
+		self::assertTrue( $redirected, 'Back to the list.' );
+		self::assertFalse( ( new StockAlertRequests() )->is_open( $this->user_id, $this->product_id ) );
+		$row = $this->last_row( StockAlertFlusher::EVENT_CANCEL );
+		self::assertSame( (string) $this->user_id, $row['entity_id'] );
+		self::assertSame( StockAlerts::SOURCE_ACCOUNT, json_decode( (string) $row['payload'], true )['source'] );
+	}
+
+	public function test_an_account_cancel_with_a_bad_nonce_does_nothing(): void {
+		$this->log_in( 'stock-account-nonce@example.test', true );
+		wp_set_current_user( $this->user_id );
+		( new StockAlertRequests() )->open( $this->user_id, $this->product_id, 'woo-' . $this->product_id, true, gmdate( 'Y-m-d H:i:s' ) );
+
+		self::assertFalse( $this->account_post( 'not-a-nonce' ) );
+		self::assertFalse( $this->account_post( '' ) );
+
+		self::assertTrue( ( new StockAlertRequests() )->is_open( $this->user_id, $this->product_id ) );
+		self::assertSame( 0, $this->rows_of( StockAlertFlusher::EVENT_CANCEL ) );
 	}
 
 	public function test_a_logged_in_shopper_without_marketing_consent_sees_no_button(): void {
@@ -319,6 +387,35 @@ final class RecEngineStockAlertsTest extends TestCase {
 		$request->set_header( 'Sec-Fetch-Site', 'same-origin' );
 		$request->set_query_params( array( 'product' => (string) $this->product_id ) );
 		return rest_do_request( $request );
+	}
+
+	private function account(): StockAlertAccount {
+		return new StockAlertAccount( Bootstrap::instance()->stock_alerts(), new StockAlertRequests() );
+	}
+
+	/**
+	 * Post My Account's cancel form for the product; true when the handler
+	 * got as far as its redirect (stopped by an exception before its exit).
+	 */
+	private function account_post( string $nonce ): bool {
+		$_POST = array(
+			StockAlertAccount::FIELD => (string) $this->product_id,
+			'_wpnonce'               => $nonce,
+		);
+		$stop  = static function (): void {
+			throw new \RuntimeException( 'redirected' );
+		};
+		add_filter( 'wp_redirect', $stop );
+		try {
+			$this->account()->handle_post();
+		} catch ( \RuntimeException $e ) {
+			self::assertSame( 'redirected', $e->getMessage() );
+			return true;
+		} finally {
+			remove_filter( 'wp_redirect', $stop );
+			$_POST = array();
+		}
+		return false;
 	}
 
 	private function flush(): void {
