@@ -198,6 +198,44 @@ final class StockAlertEndpointTest extends TestCase {
 		self::assertCount( StockAlertEndpoint::RL_PER_SESSION, $this->world->calls );
 	}
 
+	/**
+	 * 3.30.0 audit CQ L3: a request over a limit is dropped behind the
+	 * neutral answer, so each limit that trips writes one debug line per
+	 * window — its name, never an address or an IP.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_each_limit_that_trips_writes_one_debug_line_without_an_address(): void {
+		define( 'WP_DEBUG', true );
+		$log      = (string) tempnam( sys_get_temp_dir(), 'smly-log' );
+		$previous = (string) ini_set( 'error_log', $log );
+		try {
+			for ( $i = 0; $i < 5; $i++ ) {
+				$this->endpoint()->submit( $this->guest_post( 'shopper@example.test' ) );
+			}
+			for ( $i = 0; $i < 12; $i++ ) {
+				$this->endpoint()->submit( $this->guest_post( "shopper{$i}@example.test" ) );
+			}
+			for ( $i = 0; $i < StockAlertEndpoint::RL_PER_SESSION + 2; $i++ ) {
+				$this->endpoint( 42 )->submit( $this->post( array( 'product' => '101', 'action' => 'request' ) ) );
+			}
+			for ( $i = 0; $i < StockAlertEndpoint::RL_READS_PER_IP + 2; $i++ ) {
+				$this->endpoint()->state( $this->read( 101 ) );
+			}
+			$written = (string) file_get_contents( $log );
+		} finally {
+			ini_set( 'error_log', $previous );
+			unlink( $log );
+		}
+
+		foreach ( array( 'guests_per_typed_address', 'guests_per_connection', 'per_login_session', 'reads_per_connection' ) as $limit ) {
+			self::assertSame( 1, substr_count( $written, "[smaily-connect stock-alert] limit_reached limit={$limit} " ), $limit );
+		}
+		self::assertStringNotContainsStringIgnoringCase( 'shopper', $written );
+		self::assertStringNotContainsString( '203.0.113.7', $written );
+	}
+
 	// --- helpers -----------------------------------------------------------
 
 	private function read( int $product ): WP_REST_Request {

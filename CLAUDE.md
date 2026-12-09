@@ -1814,13 +1814,16 @@ and the queue items; the storefront (`StockAlertButton`), the public route
 - **A guest gets one answer for every outcome** — `StockAlertEndpoint::
   neutral()`, status 200, after the queue write, before the engine. A new
   guest refusal returns it too; the engine's `skipped_items[].reason` stays in
-  the debug log (counts only). Identity of a logged-in shopper comes from the
-  `logged_in` cookie only.
+  the debug log (counts only). A new limit goes through `over_limit()`, which
+  logs the limit's name once per window — never an address or an IP.
+  Identity of a logged-in shopper comes from the `logged_in` cookie only.
 - **A guest's address lives only in its queue row** — `StockAlertFlusher`
   deletes finished `stock_alert.guest_request` rows after every flush
   (`IngestQueue::delete_finished()`); the Event Log hides its payload and sent
   copy; its entity id is `PrivacyRequests::anonymous_id()` so the eraser finds
-  it. A throttle counter is named by `md5( wp_hash( address ) )`.
+  it. A guest row that could not be sent goes after a day in any status — the
+  janitor's one status-blind rule, `pending` included (3.30.0 audit L1). A
+  throttle counter is named by `md5( wp_hash( address ) )`.
 - **Requests and cancels go in order** — one flusher drains the three event
   types together and sends nothing while one is parked (`has_parked()`). The
   `sku` is built at send time from the product id (SkuResolver), never stored.

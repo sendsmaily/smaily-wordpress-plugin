@@ -44,7 +44,7 @@ final class QueueJanitorTest extends TestCase {
 		$this->wpdb = new class( $time ) {
 			public string $prefix     = 'wp_';
 			public string $last_error = '';
-			/** @var array<string, array<string, int>> Rows past retention: table => status (`sent_import` for the import rule) => count. */
+			/** @var array<string, array<string, int>> Rows past retention: table => status (`sent_import` for the import rule, `guest_request` for the guest stock-alert rule) => count. */
 			public array $rows = array();
 			/** @var array<int, string> Every DELETE statement. */
 			public array $deletes = array();
@@ -65,13 +65,15 @@ final class QueueJanitorTest extends TestCase {
 			 * @return int|false
 			 */
 			public function query( string $sql ) {
-				if ( ! preg_match( "/^DELETE FROM (\\w+) WHERE status = '(\\w+)' AND created_at < '[^']+'( AND \\( payload LIKE .+\\))? LIMIT (\\d+)$/", $sql, $m ) ) {
+				if ( ! preg_match( "/^DELETE FROM (\\w+) WHERE (?:status = '(\\w+)' AND )?created_at < '[^']+'( AND \\( payload LIKE .+\\)| AND event_type = '[\\w.]+')? LIMIT (\\d+)$/", $sql, $m ) ) {
 					return 0;
 				}
 				$this->deletes[]     = $sql;
 				$this->time->clock  += $this->delete_seconds;
-				[ , $table, $status, $import, $limit ] = $m;
-				if ( $import !== '' ) {
+				[ , $table, $status, $only, $limit ] = $m;
+				if ( $status === '' ) {
+					$status = 'guest_request';
+				} elseif ( $only !== '' ) {
 					$status .= '_import';
 				}
 				$this->keys[] = $table . '|' . $status;
@@ -306,8 +308,47 @@ final class QueueJanitorTest extends TestCase {
 		self::assertSame( 5000, $this->wpdb->rows[ self::INGEST_QUEUE ]['pending'] );
 		self::assertNotEmpty( $this->wpdb->deletes );
 		foreach ( $this->wpdb->deletes as $sql ) {
-			self::assertMatchesRegularExpression( "/ WHERE status = '(sent|failed)' /", $sql );
+			self::assertMatchesRegularExpression(
+				"/ WHERE status = '(sent|failed)' | AND event_type = 'stock_alert\\.guest_request' LIMIT /",
+				$sql,
+				'a status-blind DELETE is only ever the guest stock-alert rule'
+			);
 		}
+	}
+
+	/**
+	 * CON-360: a guest's back-in-stock request carries the typed address, so
+	 * it goes after a day in any status — pending included — on the engine
+	 * queue only, and the run says how many with no address.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_guest_stock_alert_rows_go_after_a_day_in_any_status(): void {
+		define( 'WP_DEBUG', true );
+		$this->wpdb->rows = array( self::INGEST_QUEUE => array( 'guest_request' => 1200 ) );
+
+		$log      = (string) tempnam( sys_get_temp_dir(), 'smly-log' );
+		$previous = (string) ini_set( 'error_log', $log );
+		try {
+			$deleted = $this->janitor()->run();
+			$written = (string) file_get_contents( $log );
+		} finally {
+			ini_set( 'error_log', $previous );
+			unlink( $log );
+		}
+
+		self::assertSame( 1200, $deleted );
+		self::assertSame( 0, $this->wpdb->rows[ self::INGEST_QUEUE ]['guest_request'] );
+		self::assertSame( array(), $this->wpdb->deletes_of( self::EVENT_QUEUE, 'guest_request' ), 'the Smaily queue has no stock-alert rows' );
+
+		$guest = $this->wpdb->deletes_of( self::INGEST_QUEUE, 'guest_request' );
+		self::assertCount( 2, $guest, '1000 + 200' );
+		self::assertStringNotContainsString( 'status', $guest[0], 'any status, pending included' );
+		self::assertStringContainsString( "event_type = 'stock_alert.guest_request'", $guest[0] );
+		$cutoff = gmdate( 'Y-m-d', time() - DAY_IN_SECONDS );
+		self::assertStringContainsString( "created_at < '{$cutoff}", $guest[0], 'one day' );
+		self::assertStringContainsString( '[smaily-connect queue-janitor] deleted 1200 guest stock-alert request(s) older than 1 day(s)', $written );
 	}
 
 	/**

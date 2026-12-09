@@ -607,14 +607,14 @@ class IngestQueue {
 		$table        = $this->table_name();
 		$placeholders = implode( ', ', array_fill( 0, count( $event_types ), '%s' ) );
 
-		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- custom plugin table, a write-through cleanup (the file header's reason; reset_failed() re-enabled the last two); the event types go through placeholders.
 		return (int) $wpdb->query(
 			$wpdb->prepare(
 				"DELETE FROM {$table} WHERE status IN ( %s, %s ) AND event_type IN ( {$placeholders} )",
 				array_merge( array( self::STATUS_SENT, self::STATUS_FAILED ), array_values( $event_types ) )
 			)
 		);
-		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 	}
 
 	/**

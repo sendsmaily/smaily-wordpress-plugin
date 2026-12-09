@@ -16,6 +16,7 @@ use Smaily\Connect\DB\QueueJanitor;
 use Smaily\Connect\Smaily\EventQueue;
 use Smaily\Connect\Smaily\RecEngine\Backfill\ImportRows;
 use Smaily\Connect\Smaily\RecEngine\IngestQueue;
+use Smaily\Connect\Smaily\RecEngine\StockAlertFlusher;
 use Smaily\Connect\Tests\Integration\Support\EnvScrub;
 use Smaily\Connect\Tests\Integration\Support\QueueRowFixture;
 
@@ -29,7 +30,9 @@ use Smaily\Connect\Tests\Integration\Support\QueueRowFixture;
  *   The invariants pinned here: terminal rows past retention are deleted,
  *   recent terminal rows survive, and PENDING rows are NEVER deleted
  *   regardless of age (they are work, not history — an old parked retry
- *   must outlive any retention window).
+ *   must outlive any retention window) — except a guest's back-in-stock
+ *   request, which holds a typed address and goes after a day in any
+ *   status (CON-360, contract §6c rule 8).
  */
 final class QueueJanitorTest extends TestCase {
 
@@ -219,6 +222,44 @@ final class QueueJanitorTest extends TestCase {
 			array( $this->seed_row( $q, 'sent', 31, '[]' ), false, '31-day-old sent live row deleted' ),
 			array( $this->seed_row( $q, 'failed', 40, $mark ), true, 'failed import row keeps 90 days' ),
 			array( $this->seed_row( $q, 'pending', 400, $mark ), true, 'pending import row NEVER pruned, any age' ),
+		);
+
+		$deleted = ( new QueueJanitor() )->run();
+
+		self::assertSame( 3, $deleted );
+		foreach ( $cases as [ $id, $should_survive, $why ] ) {
+			self::assertSame( $should_survive, $this->row_exists( $q, $id ), $why );
+		}
+	}
+
+	/**
+	 * CON-360: a guest's request waits `pending` with the typed address when
+	 * sending stops (Disconnect, a refused connection, the plugin
+	 * deactivated) — the janitor deletes it after a day whatever its status;
+	 * a newer guest row and every other pending row stay.
+	 */
+	public function test_guest_stock_alert_rows_go_after_a_day_in_any_status(): void {
+		$q     = IngestQueue::TABLE_SUFFIX;
+		$guest = function ( string $status, int $age_hours ) use ( $q ): int {
+			return QueueRowFixture::insert(
+				$q,
+				array(
+					'event_type' => StockAlertFlusher::EVENT_GUEST_REQUEST,
+					'entity_id'  => 'guest-' . $status . '-' . $age_hours,
+					'payload'    => '{"email":"guest@example.com","product_id":7}',
+					'created_at' => gmdate( 'Y-m-d H:i:s', time() - ( $age_hours * HOUR_IN_SECONDS ) ),
+					'status'     => $status,
+					'event_uuid' => wp_generate_uuid4(),
+				)
+			);
+		};
+
+		$cases = array(
+			array( $guest( 'pending', 25 ), false, 'a pending guest row over a day old is deleted' ),
+			array( $guest( 'failed', 25 ), false, 'a failed guest row over a day old is deleted' ),
+			array( $guest( 'sent', 25 ), false, 'a sent guest row over a day old is deleted' ),
+			array( $guest( 'pending', 23 ), true, 'a pending guest row under a day old is kept' ),
+			array( $this->seed_row( $q, 'pending', 400 ), true, 'other pending rows are NEVER pruned, any age' ),
 		);
 
 		$deleted = ( new QueueJanitor() )->run();

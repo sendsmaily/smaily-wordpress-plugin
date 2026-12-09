@@ -13805,6 +13805,17 @@ setting, no filter.
   and no exchange rate is stored on the order — sent in the order's currency`
   (codes only). "Usable" = a positive number whose factor is finite, taken
   against the store currency where the plugin records which one.
+  **2026-12-09 (3.30.0 delta audit, security I5 / CQ I6):** a usable rate
+  must also be plausible — the factor (store currency per order currency)
+  lies in `1e-7`…`1e7` (`OrderPayloadBuilder::MIN_STORE_CURRENCY_RATE` /
+  `MAX_STORE_CURRENCY_RATE`). The widest real pair is about a million
+  units to one (the Iranian rial or the Lebanese pound against the euro or
+  the dollar); the bound leaves a factor of ten each way, and anything
+  beyond it is corrupt order meta, which would send near-zero or huge
+  money. And each converted amount must be finite: an amount that
+  overflows to INF fails the whole batch's JSON. Either way the order goes
+  as charged, with the same debug line naming the reason (`…outside the
+  plausible range` / `…a converted amount is not a finite number`).
 **The plugins and their order meta** (read 2026-12-09 from public source; each
 rate is read the way its own plugin reads it for its reports):
 
@@ -13936,6 +13947,10 @@ reads Memberships for the engine.
   `CustomerFlusher::on_stored()` and the login merge) is set; a stored
   `null` deletes it, so `null` goes once and survives a failed send. A
   customer who never had a group gets no field. Uninstall deletes the meta.
+  **2026-12-09 (3.30.0 delta audit, security L2):** the meta says which
+  paid membership plans the customer holds, so the WP privacy exporter
+  lists it beside the identity marker and the eraser deletes it
+  (`GdprHandler`).
 - **Background only.** The catalogue and customer rows are built in Action
   Scheduler runs (the flushers and the imports), never in a shopper's
   request: for a plan the representative does not hold, Memberships reads
@@ -14043,6 +14058,13 @@ without the engine (rule 10) is a separate story (CON-515).
   the store's own pages (`Sec-Fetch-Site`, else `Origin`), reads from
   another site answer ''. The engine's `skipped_items[].reason` is counted in
   the debug log (counts only) and never reaches the browser.
+  **2026-12-09 (3.30.0 delta audit, CQ L3):** a request over a limit was
+  dropped without a trace — behind a proxy that does not restore
+  `REMOTE_ADDR`, every guest shares one bucket. Each limit that trips now
+  writes one debug line per window naming the limit (`limit_reached
+  limit=…`; never an address, an IP or a user id), and the docs site's
+  firewall list says a store behind a proxy needs the web server's real-IP
+  setting.
 - **Rule 5/6, the queue:** three event types on the shared ingest queue —
   `stock_alert.request`, `stock_alert.cancel`, `stock_alert.guest_request` —
   drained together, in order, by `StockAlertFlusher` (AS
@@ -14062,6 +14084,15 @@ without the engine (rule 10) is a separate story (CON-515).
   after every flush once the engine answered, whatever the answer; the Event
   Log Details never show its payload or sent copy; the row's entity id is
   the address's keyed hash, so the eraser finds a waiting one.
+  **2026-12-09 (3.30.0 delta audit, security L1, Erkki):** a guest row that
+  cannot be sent — sending stopped by Disconnect, a refused connection or
+  a deactivated plugin — used to wait `pending` with the address and no
+  end date. The daily janitor now deletes `stock_alert.guest_request` rows
+  older than one day in ANY status (`QueueJanitor::
+  GUEST_STOCK_ALERT_RETENTION_DAYS`, not filterable), with a debug line
+  that counts them: a request that old is no longer worth sending, and the
+  shopper was told only "if this address is on our list". The only
+  exception to "the janitor never deletes a pending row".
 - **Rule 7, cancel:** a logged-in shopper on the product page ("You will be
   notified" + cancel) and in My Account → Stock alerts (endpoint
   `stock-alerts`, a nonce form; the update flushes the rewrite rules once).

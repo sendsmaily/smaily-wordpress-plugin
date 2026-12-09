@@ -416,7 +416,7 @@ class MemberPriceGroups {
 
 		$status_in = implode( ', ', array_fill( 0, count( $statuses ), '%s' ) );
 		$plan_in   = implode( ', ', array_fill( 0, count( $plan_ids ), '%d' ) );
-		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, PluginCheck.Security.DirectDB.UnescapedDBParameter -- {$wpdb->posts} is core's table name; {$status_in} / {$plan_in} are placeholder lists, every value goes through $wpdb->prepare().
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
 				"SELECT post_author AS user_id, post_parent AS plan_id FROM {$wpdb->posts} WHERE post_type = 'wc_user_membership' AND post_status IN ( {$status_in} ) AND post_parent IN ( {$plan_in} )",
@@ -424,7 +424,7 @@ class MemberPriceGroups {
 			),
 			ARRAY_A
 		);
-		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, PluginCheck.Security.DirectDB.UnescapedDBParameter
 
 		return is_array( $rows ) ? $rows : array();
 	}
