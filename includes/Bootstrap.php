@@ -83,6 +83,7 @@ use Smaily\Connect\Smaily\RecEngine\HistoryConfig;
 use Smaily\Connect\Smaily\RecEngine\IngestFlusher;
 use Smaily\Connect\Smaily\RecEngine\IngestQueue;
 use Smaily\Connect\Smaily\RecEngine\LoginMerge;
+use Smaily\Connect\Smaily\RecEngine\MemberPriceGroups;
 use Smaily\Connect\Smaily\RecEngine\OrderFlusher;
 use Smaily\Connect\Smaily\RecEngine\OrderPayloadBuilder;
 use Smaily\Connect\Smaily\RecEngine\PrivacyRequests;
@@ -160,6 +161,7 @@ final class Bootstrap {
 	private ?IngestFlusher $ingest_flusher                = null;
 	private ?CatalogRemoveFlusher $catalog_remove_flusher = null;
 	private ?CustomerPayloadBuilder $customer_builder     = null;
+	private ?MemberPriceGroups $member_price_groups       = null;
 	private ?CustomerFlusher $customer_flusher            = null;
 	private ?OrderPayloadBuilder $order_builder           = null;
 	private ?OrderFlusher $order_flusher                  = null;
@@ -1449,16 +1451,12 @@ final class Bootstrap {
 		if ( $job->start() === 0 ) {
 			return;
 		}
-		$args = array( 'job_type' => $job_type );
-		as_unschedule_all_actions( BackfillJobInterface::TICK_HOOK, $args, EventQueue::AS_GROUP );
-		if ( ! as_has_scheduled_action( BackfillJobInterface::TICK_HOOK, $args, EventQueue::AS_GROUP ) ) {
-			as_enqueue_async_action( BackfillJobInterface::TICK_HOOK, $args, EventQueue::AS_GROUP );
-		}
+		AbstractBackfillJob::replace_tick_chain( $job_type );
 	}
 
 	public function catalog_payload_builder(): CatalogPayloadBuilder {
 		if ( $this->catalog_builder === null ) {
-			$this->catalog_builder = new CatalogPayloadBuilder( $this->multilingual_detector() );
+			$this->catalog_builder = new CatalogPayloadBuilder( $this->multilingual_detector(), $this->member_price_groups() );
 		}
 
 		return $this->catalog_builder;
@@ -1686,10 +1684,22 @@ final class Bootstrap {
 
 	public function customer_payload_builder(): CustomerPayloadBuilder {
 		if ( $this->customer_builder === null ) {
-			$this->customer_builder = new CustomerPayloadBuilder();
+			$this->customer_builder = new CustomerPayloadBuilder( null, $this->member_price_groups() );
 		}
 
 		return $this->customer_builder;
+	}
+
+	/**
+	 * The one WooCommerce Memberships price-group reader (CON-382) both
+	 * payload builders share, so they read the plans once.
+	 */
+	public function member_price_groups(): MemberPriceGroups {
+		if ( $this->member_price_groups === null ) {
+			$this->member_price_groups = new MemberPriceGroups();
+		}
+
+		return $this->member_price_groups;
 	}
 
 	public function customer_flusher(): CustomerFlusher {

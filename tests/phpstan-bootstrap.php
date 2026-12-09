@@ -22,3 +22,15 @@ if ( ! defined( 'SMAILY_CONNECT_PLUGIN_FILE' ) ) {
 if ( ! defined( 'SMAILY_CONNECT_VERSION' ) ) {
 	define( 'SMAILY_CONNECT_VERSION', '3.29.0' );
 }
+
+if ( ! function_exists( 'wc_memberships' ) ) {
+	/**
+	 * WooCommerce Memberships (paid, not installed here): its main instance.
+	 * MemberPriceGroups reads it only behind available().
+	 *
+	 * @return mixed
+	 */
+	function wc_memberships() {
+		return null;
+	}
+}
