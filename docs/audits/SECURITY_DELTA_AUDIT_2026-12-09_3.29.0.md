@@ -76,9 +76,10 @@ are wrapped. The one Low is CON-510's welcome: a guest checkout or a My
 Account registration is an anonymous way to subscribe any address in the
 store's Smaily account and start a `force_opt_in` welcome (with the
 welcome's discount code), and none of the bounds the public form route got
-in 3.28.0 apply to it. **RESULT: 3.29.0 may proceed once Erkki has
-dispositioned L1 (bound it, or accept it in DECISIONS CON-510) and its
-release gate (Plugin Check on the built ZIP) is green.**
+in 3.28.0 apply to it. **RESULT: 3.29.0 may proceed** — Erkki
+dispositioned L1 on 2026-12-09 (see "Disposition": fixed by #453, every
+tick welcome now has the form route's bounds), and Plugin Check on the
+built ZIP shows only the accepted set (see "Release gate").
 
 ## Findings
 
@@ -267,14 +268,38 @@ off.
 
 ## Release gate — not part of this audit
 
-No ZIP was built and Plugin Check was not run: both belong to the 3.29.0
-release gate on the bump commit. The **expectation from the code** is
-0 ERRORS / 17 WARNINGS, the accepted set by file and code, with
-`DynamicHooknameFound` moved from `HookHandler.php:402` to `:405` (CON-510
-added lines above it); the new takeover query carries a `phpcs:ignore`, and
-the files of the other accepted warnings are unchanged. The gate run must
-confirm it, and `bin/verify-release-zip.sh` must pass on the CI asset with
-the rebuilt block builds.
+No ZIP was built and Plugin Check was not run during the audit itself. The
+**expectation from the code** was 0 ERRORS / 17 WARNINGS, the accepted set
+by file and code, with `DynamicHooknameFound` moved from
+`HookHandler.php:402` to `:405` (CON-510 added lines above it); the new
+takeover query carries a `phpcs:ignore`, and the files of the other
+accepted warnings are unchanged.
+
+**Run on the bump commit `c4555bf` (2026-12-09, branch
+`erkki/release-3.29.0`, on top of main `d73fb76`, i.e. this audit #451 and
+its fixes #452 / #453 / #454):** local ZIP built per CLAUDE.md steps 2–6 in
+a fresh worktree (`npm ci`, `npm run build:admin` — bundle scope OK,
+`composer run install-block-modules && composer run build`, translations on
+the host with `WP_CLI_BIN=vendor/bin/wp` — the regenerated `.pot` /
+`-et.po` (874 msgids against the committed 877) reverted, only the `.mo` /
+`.json` build artifacts kept — `composer install --no-dev
+--optimize-autoloader`, `composer run package`, dev vendor restored).
+**ZIP 1 157 131 B, SHA256
+`9efb22642b3541a3e211e5eef819bde758fb059d184c18bc039dc0a52b4ead88`,
+build-hash `c4555bf`, 448 entries, `bin/verify-release-zip.sh … 3.29.0`
+VERIFY OK (43 checks).** Every block `*.asset.php` lists
+`react-jsx-runtime`. Plugin Check 2.2.0 on that ZIP (own worktree wp-env,
+WordPress 7.2, `smaily-connect-pkg`, `--slug=smaily-connect
+--exclude-directories=vendor`): **0 ERRORS / 17 WARNINGS**, the accepted
+set by file and code — `DirectQuery` + `NoCaching` at `BackfillJob.php:790`,
+`IngestQueue.php:523` and `:552`, `QueueJanitor.php:298`,
+`EventsEndpoint.php:848`; `DynamicHooknameFound` at
+`TransactionalPayloadBuilder.php:200`, `:271`, `HookHandler.php:427`
+(predicted 405: #453, merged after the audit baseline, added lines above
+it), `MarketingConsent.php:42`; `UnescapedDBParameter` at
+`CartSessionStore.php:310`, `:334`, `GdprHandler.php:732`. `UpgradeLock.php`
+(#446's takeover `UPDATE` and #452's `INSERT IGNORE`, both under a
+`phpcs:ignore` with the reason) draws no finding.
 
 ## Conclusion
 
@@ -286,11 +311,11 @@ WordPress. One Low remains on consent: CON-510 gave the storefront tick the
 form's power to subscribe and welcome any address, without the form's
 bounds. Erkki decides whether to bound it before 3.29.0.
 
-## Disposition
+## Disposition (2026-12-09, Erkki)
 
 | # | Disposition |
 |---|---|
-| L1 (Low) | |
-| I1 | |
-| I2 | |
-| I3 | |
+| L1 (Low) | **Fixed in PR #453, merged as main `19127d9`** — every tick welcome goes through the form path's limits (`HookHandler::enqueue_limited_welcome()`): one welcome per address per 24 h and at most 3 welcome codes per posting address per 24 h, form signups and ticks counted together; the tick's contact write is unchanged (DECISIONS "CON-510" addendum). The 3.29.0 changelog in `readme.txt` says so. |
+| I1 | Accepted — by design (DECISIONS "CON-63"), no change for 3.29.0. |
+| I2 | Accepted — Erkki's decision (DECISIONS "CON-510"), no change; the 3.29.0 changelog says a tick resubscribes an earlier unsubscriber. |
+| I3 | Accepted as documented (CON-511); its effect on the welcome (code-quality L3) is fixed in PR #453: the sync-back now also reads while the welcome is on (DECISIONS "CON-511" addendum). |

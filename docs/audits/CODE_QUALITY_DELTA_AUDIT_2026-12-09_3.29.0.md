@@ -38,8 +38,10 @@ CON-329 drops the cancellation of an order it earlier sent as a sale (L1);
 the lock's free-lock path is still `add_option()`, which WordPress writes as
 an upsert (L2); and CON-511's "switch off reads nothing" no longer matches
 CON-510's "switch off still writes the tick" (L3). **RESULT: 3.29.0 may
-proceed once Erkki has dispositioned L1–L3 (fix or accept in DECISIONS) and
-its release gate (Plugin Check on the built ZIP) is green.**
+proceed** — L1 was fixed by #454, L2 by #452 and L3 by #453 (see
+"Disposition", Erkki 2026-12-09), and Plugin Check on the built ZIP shows
+only the accepted set (the security report's "Release gate" and the 3.29.0
+row of [`INDEX.md`](INDEX.md)).
 
 ## Findings
 
@@ -234,15 +236,15 @@ contact sync off keeps its own subscription record as last set in the store.
 - **Error texts (CON-301):** no new log line, stored reason or answer
   carries a remote message.
 
-## Disposition
+## Disposition (2026-12-09, Erkki)
 
 | # | Disposition |
 |---|---|
-| L1 (Low) | |
-| L2 (Low) | |
-| L3 (Low) | |
-| I1 | |
-| I2 | |
-| I3 | |
-| I4 | |
-| I5 | |
+| L1 (Low) | **Fixed in PR #454, merged as main `d73fb76`** — the order flusher marks an order the engine stored as a sale with no payment date (`_smly_rec_sent_as_sale`, through the order API), and a cancelled order with that mark is sent as `cancelled`. Orders sent as sales before #454 carry no mark and stay purchases in the engine when cancelled later — accepted (DECISIONS "CON-329" addendum). |
+| L2 (Low) | **Fixed in PR #452, merged as main `200fce6`** — a free lock is one `INSERT IGNORE` of the row, never `add_option()`; the key's cache and `notoptions` are cleared after the insert (DECISIONS "CON-70" addendum). |
+| L3 (Low) | **Fixed in PR #453, merged as main `19127d9`** — Erkki's decision: the sync-back runs in the "Subscribers only" mode when contact sync OR the welcome is on (DECISIONS "CON-511" addendum). |
+| I1 | Accepted, no change for 3.29.0; a static block-build check in `bin/verify-release-zip.sh` (IIFE, no React internals, `react-jsx-runtime` in every `*.asset.php`) is a STATUS follow-up. The 3.29.0 gate checked the asset files by hand. |
+| I2 | Accepted, no change for 3.29.0; bounding the storefront carry write is a STATUS follow-up. |
+| I3 | Accepted, no change for 3.29.0 (the transient expires by itself in 5 minutes). |
+| I4 | Accepted — documented (DECISIONS "CON-329"), no change. |
+| I5 | Accepted — in the 3.29.0 release notes (`readme.txt` changelog: the tick welcome whatever contact sync says, the subscriber write and the resubscribe, the welcome and code limits, the 15-minute unsubscribe sync, the never-paid cancelled order, the storefront consent read and its pause, the console link, the faster admin pages, the block tools on WordPress 6.6). |

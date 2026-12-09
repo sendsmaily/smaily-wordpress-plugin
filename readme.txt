@@ -6,7 +6,7 @@ Requires at least: 6.6
 Tested up to: 7.2
 WC requires at least: 6.9
 WC tested up to: 10.7
-Stable tag: 3.28.0
+Stable tag: 3.29.0
 License: GPLv3 or later
 
 Connect WordPress and WooCommerce to Smaily to collect subscribers, automate emails and add optional personalized product recommendations.
@@ -197,6 +197,18 @@ Use the [Smaily Connect documentation](https://smaily.com/connect-woo/) for setu
 
 The latest releases are listed here. Earlier releases are listed at https://github.com/sendsmaily/smaily-wordpress-plugin/releases
 
+= 3.29.0 =
+* Changed: with the welcome email on, every newsletter tick in the store (at checkout, on registration and in My Account) starts the welcome email, whatever "Sync contacts to Smaily" says. When contact sync does not send that shopper to Smaily, the tick adds them to Smaily as a subscriber, and a shopper who unsubscribed earlier is subscribed again.
+* Changed: one address gets at most one welcome email a day, and one connection address gets at most three welcome discount codes a day — the newsletter forms and the ticks in the store counted together. A later welcome from that address goes out without a code.
+* Changed: unsubscribes made in Smaily reach the store every 15 minutes (before, once a day), while contact sync or the welcome email is on.
+* Changed: a cancelled order that was never paid is no longer sent to Campaign Intelligence. A cancelled order that was paid, or that was already sent as a sale, is still sent.
+* Changed: the storefront waits at most 3 seconds for Smaily's consent answer, and during a Smaily outage it stops asking for 2 minutes. Logged-in shoppers see no recommendations meanwhile.
+* Changed: the "Open Campaign Intelligence" button opens only Campaign Intelligence links.
+* Changed: the blocks are built with the current WordPress block tools. They need WordPress 6.6, which the plugin already requires.
+* Improved: the plugin's admin pages load faster; the store totals they show are kept for 5 minutes.
+* Fixed: the import panel stays correct when an import is started right after the page opens.
+* Docs: the merchant guide lists the recommendation, replenishment and back-in-stock email fields.
+
 = 3.28.0 =
 * Changed: the Smaily order confirmation goes out once the order is paid (Processing or Completed) or put on hold for a bank transfer or cheque, never when the shopper presses "Place order". An unpaid or failed order gets none, and a paid On hold order gets no second one.
 * Changed: while the Smaily order confirmation is on, it also replaces WooCommerce's own "Order on hold" email, so a bank-transfer shopper gets one confirmation. This applies to orders placed at the store's checkout; an order made in wp-admin or through the REST API keeps WooCommerce's own emails.
@@ -308,6 +320,9 @@ The latest releases are listed here. Earlier releases are listed at https://gith
 * Updated to the Smaily Campaign Intelligence API contract v1.29.0.
 
 == Upgrade Notice ==
+
+= 3.29.0 =
+With the welcome email on, every newsletter tick in the store now starts it and subscribes the shopper in Smaily, whatever contact sync says. Unsubscribes made in Smaily reach the store every 15 minutes.
 
 = 3.28.0 =
 The order confirmation now goes out once the order is paid or put on hold, not at "Place order". Amounts in Smaily emails now read like "24.90 EUR". The newsletter forms lose their own workflow and start the store's welcome email instead.
