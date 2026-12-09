@@ -352,13 +352,13 @@ class CatalogPayloadBuilder {
 	private function public_prices( \WC_Product $product ): array {
 		$disabled = $this->applying_member_discounts();
 		if ( $disabled ) {
-			do_action( 'wc_memberships_discounts_disable_price_adjustments' );
+			do_action( 'wc_memberships_discounts_disable_price_adjustments' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WooCommerce Memberships' own action; its name must stay as that plugin defines it.
 		}
 		try {
 			return array( (float) $product->get_price(), $this->compare_price( $product ) );
 		} finally {
 			if ( $disabled ) {
-				do_action( 'wc_memberships_discounts_enable_price_adjustments' );
+				do_action( 'wc_memberships_discounts_enable_price_adjustments' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WooCommerce Memberships' own action; its name must stay as that plugin defines it.
 			}
 		}
 	}
