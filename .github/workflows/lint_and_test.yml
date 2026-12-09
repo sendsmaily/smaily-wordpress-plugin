@@ -100,6 +100,7 @@ jobs:
           test -f dist/public/js/sc-runtime.js
           test -f dist/public/js/sc-landing.js
           test -f dist/public/js/sc-recs.js
+          test -f dist/public/js/sc-stock-alert.js
 
       - name: Bundle size budget (admin.js must stay under 75KB gzipped)
         run: |

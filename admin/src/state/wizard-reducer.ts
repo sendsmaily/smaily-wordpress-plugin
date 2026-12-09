@@ -90,6 +90,7 @@ export const wizardInitialState: WizardState = {
 
   recEngineFeatures: {
     trackBrowsing: false,
+    stockAlerts: false,
   },
 
   engineAutomations: idleEngineAutomations,

@@ -31,6 +31,7 @@ use Smaily\Connect\Smaily\ContactSyncMode;
 use Smaily\Connect\Smaily\RecEngine\Backfill\CustomerBackfillJob;
 use Smaily\Connect\Smaily\RecEngine\Backfill\OrderBackfillJob;
 use Smaily\Connect\Smaily\RecEngine\CustomerScope;
+use Smaily\Connect\Smaily\RecEngine\StockAlerts;
 use Smaily\Connect\Smaily\SubscriberPayloadBuilder;
 use Smaily\Connect\Smaily\TransactionalGate;
 use Smaily\Connect\Smaily\TransactionalOrderFields;
@@ -752,6 +753,8 @@ class EnvDetector {
 			// seeds recEngineFeatures.trackBrowsing from this (the only Step-4
 			// toggle left after 3.9 — sync is now unconditional while connected).
 			'trackBrowsing' => (bool) get_option( 'smly_plus_rec_track_browsing', false ),
+			// The "Notify me when it's back" switch (CON-360), kept the same way.
+			'stockAlerts'   => (bool) get_option( StockAlerts::OPTION_ENABLED, false ),
 		);
 	}
 

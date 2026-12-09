@@ -111,6 +111,7 @@ class Client {
 	public const PATH_INGEST_CUSTOMERS        = '/api/v1/ingest/customers';
 	public const PATH_INGEST_ORDERS           = '/api/v1/ingest/orders';
 	public const PATH_INGEST_BROWSE           = '/api/v1/ingest/browse';
+	public const PATH_INGEST_STOCK_ALERTS     = '/api/v1/ingest/stock-alerts';
 	public const PATH_IDENTITY_MERGE          = '/api/v1/identity/merge';
 	// GDPR customer endpoints carry the email in the URL PATH. The engine's
 	// endpoints-map advertises these with a literal `{email}` placeholder (see
@@ -399,6 +400,26 @@ class Client {
 	public function ingest_orders( array $orders ): array {
 		$url = $this->resolve_url( 'ingest_orders', self::PATH_INGEST_ORDERS );
 		return $this->request_url( 'POST', $url, array( 'orders' => $orders ) );
+	}
+
+	/**
+	 * Send shoppers' back-in-stock requests and cancels to POST
+	 * /api/v1/ingest/stock-alerts (§6c, CON-360). Wrapper `requests`, 1..100
+	 * items, each with its own `event_id`. The 2xx body is D6 plus
+	 * `skipped` / `skipped_items[]` ({index, reason}) for items the engine
+	 * accepted and did not store; StockAlertFlusher reads it. A connection
+	 * set up before the endpoint map carried `ingest_stock_alerts` uses the
+	 * fallback path.
+	 *
+	 * @param array<int, array<string, mixed>> $requests 1..100 request or cancel items.
+	 *
+	 * @return array<string, mixed> The decoded engine response.
+	 *
+	 * @throws ApiException On 4xx (non-429) or unrecoverable network failure.
+	 */
+	public function ingest_stock_alerts( array $requests ): array {
+		$url = $this->resolve_url( 'ingest_stock_alerts', self::PATH_INGEST_STOCK_ALERTS );
+		return $this->request_url( 'POST', $url, array( 'requests' => $requests ) );
 	}
 
 	/**

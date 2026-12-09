@@ -1164,6 +1164,7 @@ msgid "Hover"
 msgstr ""
 
 #: integrations/elementor/newsletter-widget.class.php:1006
+#: includes/Integrations/WooCommerce/StockAlertButton.php:189
 msgid "Button"
 msgstr ""
 
@@ -3934,6 +3935,7 @@ msgstr ""
 #: blocks/landingpage/src/block.json
 #: blocks/newsletter-signup/src/block.json
 #: blocks/recommendations/src/block.json
+#: blocks/stock-alert/src/block.json
 msgctxt "block keyword"
 msgid "smaily"
 msgstr ""
@@ -4033,4 +4035,130 @@ msgstr ""
 #: admin/src/components/steps/TransactionalOrderFieldsCard.tsx:157
 #, js-format
 msgid "Copy %s"
+msgstr ""
+
+#: includes/Integrations/WooCommerce/StockAlertButton.php:127
+#: includes/Integrations/WooCommerce/StockAlertAccount.php:107
+msgid "Cancel the alert"
+msgstr ""
+
+#: includes/Integrations/WooCommerce/StockAlertButton.php:139
+msgid "Leave this field empty"
+msgstr ""
+
+#: includes/Integrations/WooCommerce/StockAlertButton.php:190
+msgid "After a logged-in shopper asks"
+msgstr ""
+
+#: includes/Integrations/WooCommerce/StockAlertButton.php:191
+msgid "Email field label (guests)"
+msgstr ""
+
+#: includes/Integrations/WooCommerce/StockAlertButton.php:192
+msgid "After a guest asks"
+msgstr ""
+
+#: includes/Integrations/WooCommerce/StockAlertButton.php:193
+msgid "Newsletter link text"
+msgstr ""
+
+#: includes/Integrations/WooCommerce/StockAlertButton.php:194
+msgid "Newsletter signup page address"
+msgstr ""
+
+#: includes/Integrations/WooCommerce/StockAlertButton.php:198
+msgid "\"Notify me when it's back\" (Smaily)"
+msgstr ""
+
+#: includes/Integrations/WooCommerce/StockAlertButton.php:200
+msgid "The texts of the button Smaily Connect shows on an out-of-stock product. Leave a field empty for the default text in the shop's language. Switch the button on in Smaily Connect → Settings → Campaign Intelligence."
+msgstr ""
+
+#: includes/Integrations/WooCommerce/StockAlertButton.php:228
+msgid "Notify me when it's back"
+msgstr ""
+
+#: includes/Integrations/WooCommerce/StockAlertButton.php:229
+msgid "We'll email you once when it's back in stock."
+msgstr ""
+
+#: includes/Integrations/WooCommerce/StockAlertButton.php:230
+msgid "Your email address"
+msgstr ""
+
+#: includes/Integrations/WooCommerce/StockAlertButton.php:231
+msgid "If this address is on our email list, we'll email you once when it's back in stock. Not on our list yet?"
+msgstr ""
+
+#: includes/Integrations/WooCommerce/StockAlertButton.php:232
+msgid "Subscribe to our newsletter."
+msgstr ""
+
+#: includes/Integrations/WooCommerce/StockAlertAccount.php:75
+msgid "Stock alerts"
+msgstr ""
+
+#: includes/Integrations/WooCommerce/StockAlertAccount.php:90
+msgid "You have no stock alerts."
+msgstr ""
+
+#: includes/Integrations/WooCommerce/StockAlertAccount.php:94
+msgid "We'll email you once when one of these products is back in stock."
+msgstr ""
+
+#: includes/Integrations/WooCommerce/StockAlertAccount.php:100
+msgid "A product no longer in the shop"
+msgstr ""
+
+#: includes/Integrations/WooCommerce/StockAlertAccount.php:124
+msgid "The stock alert is cancelled."
+msgstr ""
+
+#: admin/src/components/steps/Step4Recommendations.tsx:492
+msgid "\"Notify me when it's back\" button"
+msgstr ""
+
+#: admin/src/components/steps/Step4Recommendations.tsx:493
+msgid "A shopper asks on the page of an out-of-stock product to be told when it is back. Campaign Intelligence sends one email with your back-in-stock automation when the product is back in stock."
+msgstr ""
+
+#: admin/src/components/steps/Step4Recommendations.tsx:502
+msgid "Show the button on out-of-stock products"
+msgstr ""
+
+#: admin/src/components/steps/Step4Recommendations.tsx:503
+msgid "Shoppers see it only while your back-in-stock email is live in Campaign Intelligence. Edit its texts in WooCommerce → Settings → Products → Inventory."
+msgstr ""
+
+#: blocks/stock-alert/src/edit.js:14
+msgid "Smaily Notify Me When It's Back"
+msgstr ""
+
+#: blocks/stock-alert/src/edit.js:18
+msgid "On the page of an out-of-stock product, the button that lets a shopper ask to be told when it is back shows here instead of under the stock line. It shows while the button is switched on and your back-in-stock email is live in Campaign Intelligence."
+msgstr ""
+
+#: blocks/stock-alert/src/block.json
+msgctxt "block title"
+msgid "Smaily Notify Me When It's Back"
+msgstr ""
+
+#: blocks/stock-alert/src/block.json
+msgctxt "block description"
+msgid "Places the \"Notify me when it's back\" button of an out-of-stock product."
+msgstr ""
+
+#: blocks/stock-alert/src/block.json
+msgctxt "block keyword"
+msgid "stock"
+msgstr ""
+
+#: blocks/stock-alert/src/block.json
+msgctxt "block keyword"
+msgid "notify"
+msgstr ""
+
+#: blocks/stock-alert/src/block.json
+msgctxt "block keyword"
+msgid "back in stock"
 msgstr ""

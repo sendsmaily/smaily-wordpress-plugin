@@ -13983,3 +13983,99 @@ D6 flusher's `on_stored()` (CON-329 addendum). Pinned by
 `tests/Unit/Integrations/WooCommerce/MembershipsHookHandlerTest.php` and
 `tests/Integration/RecEngineMemberPriceGroupsTest.php` (real membership
 posts and the member query, the mock validating both fields).
+
+### CON-360 — "Notify me when it's back" for a store connected to Campaign Intelligence (Erkki, 2026-11-20 / 2026-12-09)
+
+**Context:** a store asked for a "Notify me when it's back in stock" button.
+Contract v1.35.0 §6c (`POST /api/v1/ingest/stock-alerts`) takes a shopper's
+explicit request, and the engine sends the store's back-in-stock email once
+when the product is back. Erkki decided the connector rules on 2026-11-20
+(§6c "What each connector builds", rules 1–12) and on 2026-12-09 cut the
+first version to stores with an engine connection: the plugin's own alert
+without the engine (rule 10) is a separate story (CON-515).
+**Decision:**
+- **The page stays cacheable.** The page carries an empty container that is
+  the same for every visitor — on WooCommerce's stock line
+  (`woocommerce_get_stock_html`, so the classic single-product template, the
+  block theme's add-to-cart form and a variation's stock line in its
+  variation data all get it), or where the merchant puts the
+  `smaily/stock-alert` block / `[smaily_stock_alert]` shortcode, which moves
+  the button there. After `load`, `sc-stock-alert.js` (its own IIFE pass)
+  asks `GET /stock-alert?product=<id>` and posts the forms to
+  `POST /stock-alert`; both answer `{html}`, built and escaped on the server
+  (StockAlertButton). The script is consent-ungated: a cookie-banner choice
+  is not marketing email consent (rule 3), and the route sends nothing to
+  the engine by itself.
+- **Rule 1, the §12 gate:** `StockAlerts::live()` reads §12 on the server
+  (one attempt, 5 s), caches `live`/`off` for 15 minutes and a failed read
+  for 2 minutes; a §6c 404 sets `smly_rec_stock_alerts_unavailable` for 15
+  minutes. `StockAlerts::product()`: a published simple product or variation
+  that is out of stock — `is_in_stock()` is true for a product on backorder,
+  which can be ordered.
+- **Rule 2/3, who may ask:** a logged-in shopper with `user_newsletter` = 1 —
+  the consent record the registration, My Account and checkout opt-ins
+  write, never inferred from the contact sync mode — whom `CustomerScope`
+  puts in §4. Identity from the `logged_in` auth cookie only. A guest gets
+  one email field; the typed address, trimmed, with `requester: "guest"` and
+  no `external_id`/`marketing_consent`.
+- **Rule 4, the route:** 404 while the switch is off or sending is not
+  allowed; a guest gets ONE answer (200, the same body and text) for every
+  outcome, given after the queue write; limits by `RequestThrottle`: guests
+  10/hour per `REMOTE_ADDR`, 3/hour per typed address (the counter is named
+  by `md5( wp_hash( address ) )`, never the address), 20/hour per login
+  session, reads 120/minute per address; a hidden honeypot; posts only from
+  the store's own pages (`Sec-Fetch-Site`, else `Origin`), reads from
+  another site answer ''. The engine's `skipped_items[].reason` is counted in
+  the debug log (counts only) and never reaches the browser.
+- **Rule 5/6, the queue:** three event types on the shared ingest queue —
+  `stock_alert.request`, `stock_alert.cancel`, `stock_alert.guest_request` —
+  drained together, in order, by `StockAlertFlusher` (AS
+  `smly_rec_flush_stock_alerts`, group `smaily-rec-stock-alerts`). While any
+  of them waits for a retry, nothing newer is sent, so a cancel never
+  overtakes its request. A row carries the product id; the `sku` is built at
+  send time (`SkuResolver::resolve_id()`, current prefix). A logged-in row
+  carries the user id; the email and `external_id` come from the user at
+  send time, and the batch's requesters go to §4 first (the engine refuses
+  an unknown logged-in customer).
+- **Rule 8, the own copy:** table `smly_rec_stock_alert` (migration 014), one
+  row per (user, product), state open/cancelled/expired; the janitor expires
+  an open row after 90 days and deletes a closed one 30 days after it closed;
+  the WP Privacy exporter and eraser cover it. A logged-in request the engine
+  skipped or refused loses its row, so "You will be notified" is never
+  untrue. A guest's queue row (the only place the address is) is deleted
+  after every flush once the engine answered, whatever the answer; the Event
+  Log Details never show its payload or sent copy; the row's entity id is
+  the address's keyed hash, so the eraser finds a waiting one.
+- **Rule 7, cancel:** a logged-in shopper on the product page ("You will be
+  notified" + cancel) and in My Account → Stock alerts (endpoint
+  `stock-alerts`, a nonce form; the update flushes the rewrite rules once).
+- **Rule 9, text:** defaults in EN and ET (the .po); the store edits them in
+  WooCommerce → Settings → Products → Inventory (option
+  `smly_plus_stock_alert_texts`), one text for every language, plus the
+  newsletter signup address the guest answer links to.
+- **The switch** `smly_plus_rec_stock_alerts`, default off, beside browse
+  tracking in Settings → Campaign Intelligence.
+**Where the contract and the brief differ:** none in substance. The contract
+adds `not_offered` and `no_email` to the skip reasons (treated like any
+other: no "You will be notified", no copy), and says "the connector may show
+the store's newsletter signup" to a logged-in shopper without consent — this
+version shows nothing there.
+**Not in this version:** the no-engine fallback (CON-515), version C (a
+guest address not on the list), a guest cancel, a cancel link in the
+email, "any variant" requests, using requests for recommendations, per-
+language store texts on a multilingual store, and closing the own copy when
+the engine sent the alert (the engine lists no requests; the copy closes by
+cancel or after 90 days).
+**Security:** a new public route — a security re-audit is due before the
+release that ships it (CLAUDE.md "Audits").
+**Relationships:** PRO-3835 (the cacheable container + background route
+pattern), PRO-3620 / F3-41 (public route abuse model, neutral names),
+PRO-2391 (one IIFE pass per bundle), CON-431 (a privacy row's payload hidden
+in the Event Log), PRO-1224 / CON-323 (the key). Pinned by
+`tests/Unit/Smaily/RecEngine/StockAlertsTest.php`,
+`StockAlertFlusherTest.php`, `tests/Unit/REST/StockAlertEndpointTest.php`,
+`tests/Unit/Integrations/WooCommerce/StockAlertButtonTest.php`,
+`tests/Unit/Privacy/GdprHandlerTest.php`,
+`public/js/stock-alert-core.test.ts` and
+`tests/Integration/RecEngineStockAlertsTest.php` (the mock plays §6c:
+item validation, `not_subscribed`, a forced skip reason, 404).

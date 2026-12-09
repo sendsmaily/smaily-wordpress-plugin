@@ -17,6 +17,7 @@ class Blocks {
 		add_action( 'init', array( $this, 'register_newsletter_signup_block' ) );
 		add_action( 'init', array( $this, 'register_landingpage_block' ) );
 		add_action( 'init', array( $this, 'register_recommendations_block' ) );
+		add_action( 'init', array( $this, 'register_stock_alert_block' ) );
 
 		if ( Helper::is_woocommerce_active() ) {
 			add_action( 'init', array( $this, 'register_checkout_optin_block' ) );
@@ -148,6 +149,32 @@ class Blocks {
 		add_shortcode(
 			'smaily_recommendations',
 			array( 'Smaily_Connect\\Blocks\\Recommendations\\Integration', 'render_shortcode' )
+		);
+	}
+
+	/**
+	 * Register the "Notify me when it's back" block and its shortcode
+	 * (CON-360). The button shows under the stock line by itself; the block
+	 * or [smaily_stock_alert] moves it where the merchant puts them.
+	 *
+	 * @return void
+	 */
+	public function register_stock_alert_block() {
+		register_block_type(
+			SMAILY_CONNECT_PLUGIN_PATH . '/blocks/stock-alert/build',
+			array(
+				'render_callback' => array( 'Smaily_Connect\Blocks\Stock_Alert\Integration', 'render' ),
+			)
+		);
+		wp_set_script_translations(
+			'smaily-stock-alert-editor-script',
+			'smaily-connect',
+			SMAILY_CONNECT_PLUGIN_PATH . 'languages'
+		);
+
+		add_shortcode(
+			'smaily_stock_alert',
+			array( 'Smaily_Connect\\Blocks\\Stock_Alert\\Integration', 'render_shortcode' )
 		);
 	}
 }

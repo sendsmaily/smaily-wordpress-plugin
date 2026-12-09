@@ -3,13 +3,14 @@ import react from '@vitejs/plugin-react';
 import { resolve } from 'node:path';
 
 /**
- * Single Vite config, FOUR build passes — one entry per pass, every bundle an
+ * Single Vite config, FIVE build passes — one entry per pass, every bundle an
  * IIFE:
  *
  *   (default / --mode admin)  admin/admin          → dist/admin/admin.js + admin.css
  *   --mode runtime            public/js/sc-runtime → dist/public/js/sc-runtime.js
  *   --mode landing            public/js/sc-landing → dist/public/js/sc-landing.js
  *   --mode recs               public/js/sc-recs    → dist/public/js/sc-recs.js
+ *   --mode stockalert         public/js/sc-stock-alert → dist/public/js/sc-stock-alert.js
  *
  * Erkki ratified the single-config approach for sub-PR 2.A. We split into
  * separate `vite.*.config.ts` files only if the build-time options start
@@ -59,6 +60,10 @@ import { resolve } from 'node:path';
  * The storefront recommendations bundle (public/js/recs.ts →
  * dist/public/js/sc-recs.js, PRO-3835) fills the recommendations block's
  * empty container after the page has loaded.
+ *
+ * The "Notify me when it's back" bundle (public/js/stock-alert.ts →
+ * dist/public/js/sc-stock-alert.js, CON-360) fills the product page's
+ * back-in-stock container after the page has loaded.
  */
 /** The admin pass's externals → the WordPress core global each one reads. */
 const ADMIN_REACT_GLOBALS: Record<string, string> = {
@@ -69,7 +74,13 @@ const ADMIN_REACT_GLOBALS: Record<string, string> = {
 };
 
 export default defineConfig(({ mode }) => {
-  const input: Record<string, string> = mode === 'recs'
+  const input: Record<string, string> = mode === 'stockalert'
+    ? {
+      // "Notify me when it's back" — fills the product page's container after
+      // load. Neutral shipped name, same rule as sc-runtime.js (F3-41).
+      'public/js/sc-stock-alert': resolve(__dirname, 'public/js/stock-alert.ts'),
+    }
+    : mode === 'recs'
     ? {
       // Storefront recommendations — fills the block's container after load.
       // Neutral shipped name, same rule as sc-runtime.js (F3-41).
@@ -113,7 +124,7 @@ export default defineConfig(({ mode }) => {
     outDir: 'dist',
     // The admin pass runs first and empties dist/; the storefront passes
     // append to it.
-    emptyOutDir: mode !== 'landing' && mode !== 'runtime' && mode !== 'recs',
+    emptyOutDir: mode !== 'landing' && mode !== 'runtime' && mode !== 'recs' && mode !== 'stockalert',
     sourcemap: true,
     // With a non-ES output format Vite would otherwise INJECT the CSS from JS
     // (a runtime <style> tag) instead of emitting dist/admin/admin.css — which
@@ -130,7 +141,7 @@ export default defineConfig(({ mode }) => {
       input,
       // The admin pass reads React from WordPress core (see the header
       // comment, CON-314); the storefront passes import no React at all.
-      external: mode === 'landing' || mode === 'runtime' || mode === 'recs'
+      external: mode === 'landing' || mode === 'runtime' || mode === 'recs' || mode === 'stockalert'
         ? []
         : Object.keys(ADMIN_REACT_GLOBALS),
       output: {

@@ -23,6 +23,7 @@ use Smaily\Connect\Settings\SetupState;
 use Smaily\Connect\Settings\Subdomain;
 use Smaily\Connect\Smaily\CartAbandonmentSweeper;
 use Smaily\Connect\Smaily\ContactSyncMode;
+use Smaily\Connect\Smaily\RecEngine\StockAlerts;
 use Smaily\Connect\Smaily\TransactionalGate;
 use Smaily\Connect\Smaily\TransactionalOrderFields;
 use Smaily\Connect\Smaily\TransactionalPayloadBuilder;
@@ -880,6 +881,8 @@ class SettingsEndpoint {
 		// legal-consent gate, opt-in default-off) is persisted here. The four
 		// removed option keys are cleaned up in Activation::cleanup_retired_options().
 		update_option( 'smly_plus_rec_track_browsing', ! empty( $features['trackBrowsing'] ) );
+		// The "Notify me when it's back" switch (CON-360), default off.
+		update_option( StockAlerts::OPTION_ENABLED, ! empty( $features['stockAlerts'] ) );
 
 		return $this->success_response();
 	}

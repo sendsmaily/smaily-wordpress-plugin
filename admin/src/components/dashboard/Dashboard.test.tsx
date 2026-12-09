@@ -73,7 +73,7 @@ function connectedState(overrides: Partial<WizardState> = {}): WizardState {
       docsUrl: DOCS_URL,
     }),
     recEngineConnection: { kind: 'success', message: 'Demo shop' },
-    recEngineFeatures: { trackBrowsing: true },
+    recEngineFeatures: { trackBrowsing: true, stockAlerts: false },
     ...overrides,
   };
 }

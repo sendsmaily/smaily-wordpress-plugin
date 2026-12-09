@@ -546,6 +546,8 @@ export interface WizardState {
    */
   recEngineFeatures: {
     trackBrowsing: boolean;
+    /** The "Notify me when it's back" button on out-of-stock products (CON-360). Default off. */
+    stockAlerts: boolean;
   };
 
   /**
@@ -713,7 +715,7 @@ export type WizardAction =
   | { type: 'SET_TRANSACTIONAL_STATUS'; payload: Partial<Record<TransactionalTrigger, TransactionalSendStatus>> }
 
   // Step 4: Recommendations -------------------------------------------------
-  | { type: 'SET_REC_ENGINE_FEATURE'; payload: { feature: 'trackBrowsing'; enabled: boolean } }
+  | { type: 'SET_REC_ENGINE_FEATURE'; payload: { feature: 'trackBrowsing' | 'stockAlerts'; enabled: boolean } }
 
   // Engine-triggered automations (contract §11–§13) ---------------------------
   //

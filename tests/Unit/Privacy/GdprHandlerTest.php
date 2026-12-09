@@ -26,6 +26,9 @@ use Smaily\Connect\Smaily\PaymentReminderCheck;
 use Smaily\Connect\Smaily\RecEngine\Client;
 use Smaily\Connect\Smaily\RecEngine\IngestQueue;
 use Smaily\Connect\Smaily\RecEngine\LoginMerge;
+use Smaily\Connect\Smaily\RecEngine\PrivacyRequests;
+use Smaily\Connect\Smaily\RecEngine\StockAlertFlusher;
+use Smaily\Connect\Smaily\RecEngine\StockAlertRequests;
 
 final class GdprHandlerTest extends TestCase {
 
@@ -37,6 +40,7 @@ final class GdprHandlerTest extends TestCase {
 		Functions\when( 'get_option' )->justReturn( false );
 		Functions\when( 'as_unschedule_action' )->justReturn( null ); // No payment reminder waits (audit L2).
 		Functions\when( '__' )->returnArg( 1 );
+		Functions\when( 'wp_hash' )->alias( 'md5' ); // A guest's stock alert row is named by it (CON-360).
 		Functions\when( '_n' )->alias(
 			static fn ( string $single, string $plural, int $number ): string => 1 === $number ? $single : $plural
 		);
@@ -340,6 +344,84 @@ final class GdprHandlerTest extends TestCase {
 		self::assertSame( array(), $ingest->unsent_calls );
 	}
 
+	public function test_export_lists_the_users_back_in_stock_requests_without_the_row_id(): void {
+		// CON-360: the store's own copy of a logged-in shopper's requests is
+		// personal data (§6c rule 8).
+		$this->user_with_address( 7, 'shopper@example.test' );
+		$alerts = $this->fake_stock_alerts(
+			array(
+				array(
+					'id'                => '3',
+					'product_id'        => '42',
+					'sku'               => 'woo-42',
+					'requested_at'      => '2026-12-01 10:00:00',
+					'marketing_consent' => '1',
+					'state'             => 'open',
+					'closed_at'         => null,
+				),
+			)
+		);
+
+		$export = $this->handler( $this->fake_store( array() ), null, array(), null, $alerts )->export( 'shopper@example.test' );
+		$item   = $this->find_group_item( $export, 'Back-in-stock request' );
+
+		self::assertNotNull( $item );
+		self::assertSame( array( 7 ), $alerts->read_calls );
+		self::assertSame( 'woo-42', $this->field( $item, 'sku' ) );
+		self::assertSame( 'open', $this->field( $item, 'state' ) );
+		self::assertNotContains( 'id', array_column( $item['data'], 'name' ) );
+		self::assertNotContains( 'closed_at', array_column( $item['data'], 'name' ), 'An empty field is left out.' );
+	}
+
+	public function test_erase_deletes_the_users_back_in_stock_requests_and_their_waiting_rows(): void {
+		$this->user_with_address( 7, 'shopper@example.test' );
+		Functions\when( 'as_get_scheduled_actions' )->justReturn( array() ); // No login job waits.
+		$ingest = $this->fake_ingest_queue( 0, 0, 1 );
+		$alerts = $this->fake_stock_alerts( array(), 2 );
+
+		$result = $this->handler( $this->fake_store( array() ), null, array(), $ingest, $alerts )->erase( 'shopper@example.test' );
+
+		self::assertTrue( $result['items_removed'] );
+		self::assertSame( array( 7 ), $alerts->delete_calls );
+		self::assertSame(
+			array(
+				array( StockAlertFlusher::EVENT_REQUEST, array( 7 ) ),
+				array( StockAlertFlusher::EVENT_CANCEL, array( 7 ) ),
+				array( StockAlertFlusher::EVENT_GUEST_REQUEST, array( PrivacyRequests::anonymous_id( 'shopper@example.test' ) ) ),
+			),
+			$ingest->stock_calls
+		);
+	}
+
+	public function test_erase_drops_a_guests_waiting_back_in_stock_request_by_the_address_hash(): void {
+		// No account: the guest's row is found by the keyed hash it is named by.
+		$ingest = $this->fake_ingest_queue( 0, 0, 1 );
+		$alerts = $this->fake_stock_alerts( array(), 0 );
+
+		$result = $this->handler( $this->fake_store( array() ), null, array(), $ingest, $alerts )->erase( 'Guest@Example.test' );
+
+		self::assertTrue( $result['items_removed'] );
+		self::assertSame( array(), $alerts->delete_calls, 'No user, no own copy to delete.' );
+		self::assertSame(
+			array( array( StockAlertFlusher::EVENT_GUEST_REQUEST, array( PrivacyRequests::anonymous_id( 'guest@example.test' ) ) ) ),
+			$ingest->stock_calls
+		);
+	}
+
+	private function user_with_address( int $id, string $email ): void {
+		Functions\when( 'get_user_by' )->alias(
+			static function ( string $field, string $value ) use ( $id, $email ) {
+				if ( strtolower( $value ) !== $email ) {
+					return false;
+				}
+				$user             = new \WP_User();
+				$user->ID         = $id;
+				$user->user_email = $email;
+				return $user;
+			}
+		);
+	}
+
 	public function test_export_states_the_newsletter_consent_kept_on_each_marked_order(): void {
 		// PRO-3426: the block checkout keeps the tick as order meta (PRO-3406).
 		$marked  = $this->fake_order( 101, '1001', array( HookHandler::ORDER_META_NEWSLETTER_OPTIN => '1' ) );
@@ -537,7 +619,7 @@ final class GdprHandlerTest extends TestCase {
 	 * @param \WC_Order[] $orders What the order lookup returns — the unit suite
 	 *                            cannot define `wc_get_orders` (it would leak).
 	 */
-	private function handler( CartSessionStore $store, ?EventQueue $queue = null, array $orders = array(), ?IngestQueue $ingest = null ): GdprHandler {
+	private function handler( CartSessionStore $store, ?EventQueue $queue = null, array $orders = array(), ?IngestQueue $ingest = null, ?StockAlertRequests $alerts = null ): GdprHandler {
 		$settings = $this->createMock( RecEngineSettings::class );
 		$settings->method( 'is_connected' )->willReturn( false );
 		$settings->method( 'sending_allowed' )->willReturn( false );
@@ -550,7 +632,8 @@ final class GdprHandlerTest extends TestCase {
 			$store,
 			$queue ?? $this->fake_queue(),
 			$ingest ?? $this->fake_ingest_queue( 0 ),
-			$orders
+			$orders,
+			$alerts ?? $this->fake_stock_alerts( array() )
 		) extends GdprHandler {
 			/** @var array<int, \WC_Order> */
 			private array $orders = array();
@@ -564,8 +647,8 @@ final class GdprHandlerTest extends TestCase {
 			/**
 			 * @param \WC_Order[] $orders
 			 */
-			public function __construct( RecEngineSettings $settings, callable $client_factory, CartSessionStore $cart_store, EventQueue $event_queue, IngestQueue $ingest_queue, array $orders ) {
-				parent::__construct( $settings, $client_factory, $cart_store, $event_queue, $ingest_queue );
+			public function __construct( RecEngineSettings $settings, callable $client_factory, CartSessionStore $cart_store, EventQueue $event_queue, IngestQueue $ingest_queue, array $orders, StockAlertRequests $alerts ) {
+				parent::__construct( $settings, $client_factory, $cart_store, $event_queue, $ingest_queue, null, $alerts );
 				foreach ( $orders as $order ) {
 					$this->orders[ (int) $order->get_id() ] = $order;
 				}
@@ -623,10 +706,15 @@ final class GdprHandlerTest extends TestCase {
 		};
 	}
 
-	private function fake_ingest_queue( int $deleted, int $unsent = 0 ): IngestQueue {
-		return new class( $deleted, $unsent ) extends IngestQueue {
+	/**
+	 * The back-in-stock rows (CON-360) are recorded apart, in stock_calls,
+	 * and answer $stock_unsent.
+	 */
+	private function fake_ingest_queue( int $deleted, int $unsent = 0, int $stock_unsent = 0 ): IngestQueue {
+		return new class( $deleted, $unsent, $stock_unsent ) extends IngestQueue {
 			private int $deleted;
 			private int $unsent;
+			private int $stock_unsent;
 
 			/** @var array<int, string> */
 			public array $erase_calls = array();
@@ -634,9 +722,13 @@ final class GdprHandlerTest extends TestCase {
 			/** @var array<int, array{0: string, 1: array<int, int|string>}> */
 			public array $unsent_calls = array();
 
-			public function __construct( int $deleted, int $unsent ) {
-				$this->deleted = $deleted;
-				$this->unsent  = $unsent;
+			/** @var array<int, array{0: string, 1: array<int, int|string>}> */
+			public array $stock_calls = array();
+
+			public function __construct( int $deleted, int $unsent, int $stock_unsent ) {
+				$this->deleted      = $deleted;
+				$this->unsent       = $unsent;
+				$this->stock_unsent = $stock_unsent;
 			}
 
 			public function delete_for_privacy_request( string $email ): int {
@@ -645,8 +737,47 @@ final class GdprHandlerTest extends TestCase {
 			}
 
 			public function delete_unsent( string $event_type, array $entity_ids ): int {
+				if ( in_array( $event_type, StockAlertFlusher::EVENT_TYPES, true ) ) {
+					$this->stock_calls[] = array( $event_type, $entity_ids );
+					return $this->stock_unsent;
+				}
 				$this->unsent_calls[] = array( $event_type, $entity_ids );
 				return $this->unsent;
+			}
+		};
+	}
+
+	/**
+	 * @param array<int, array<string, string>> $rows The user's rows.
+	 */
+	private function fake_stock_alerts( array $rows, int $deleted = 0 ): StockAlertRequests {
+		return new class( $rows, $deleted ) extends StockAlertRequests {
+			/** @var array<int, array<string, string>> */
+			private array $rows;
+			private int $deleted;
+
+			/** @var array<int, int> */
+			public array $read_calls = array();
+
+			/** @var array<int, int> */
+			public array $delete_calls = array();
+
+			/**
+			 * @param array<int, array<string, string>> $rows
+			 */
+			public function __construct( array $rows, int $deleted ) {
+				$this->rows    = $rows;
+				$this->deleted = $deleted;
+			}
+
+			public function all_for_user( int $user_id ): array {
+				$this->read_calls[] = $user_id;
+				return $this->rows;
+			}
+
+			public function delete_for_user( int $user_id ): int {
+				$this->delete_calls[] = $user_id;
+				return $this->deleted;
 			}
 		};
 	}

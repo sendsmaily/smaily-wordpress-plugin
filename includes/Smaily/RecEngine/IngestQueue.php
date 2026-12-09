@@ -255,6 +255,33 @@ class IngestQueue {
 	}
 
 	/**
+	 * Whether a row of these event types is parked for a later retry — a
+	 * flusher that must keep its rows in order (StockAlertFlusher, CON-360)
+	 * sends nothing newer while one is.
+	 *
+	 * @param array<int, string> $event_types
+	 */
+	public function has_parked( array $event_types ): bool {
+		global $wpdb;
+
+		$table        = $this->table_name();
+		$placeholders = implode( ', ', array_fill( 0, count( $event_types ), '%s' ) );
+
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
+		$found = $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT id FROM {$table} WHERE status = %s AND next_retry_at > %s AND event_type IN ( {$placeholders} ) LIMIT 1",
+				self::STATUS_PENDING,
+				current_time( 'mysql', true ),
+				...array_values( $event_types )
+			)
+		);
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
+
+		return $found !== null;
+	}
+
+	/**
 	 * Is a row of this event type for this entity still pending (due or
 	 * retry-parked)? Lets a caller skip queuing a duplicate that the waiting
 	 * row will cover — the flusher builds both from current state at send.
@@ -559,6 +586,35 @@ class IngestQueue {
 		}
 
 		return $deleted;
+	}
+
+	/**
+	 * Delete the finished (`sent` or `failed`) rows of these event types.
+	 * Returns the number of rows deleted. A guest's back-in-stock request
+	 * keeps the typed address only until the engine has answered (§6c rule
+	 * 8, CON-360): StockAlertFlusher deletes its rows after every flush,
+	 * whatever the answer.
+	 *
+	 * @param array<int, string> $event_types
+	 */
+	public function delete_finished( array $event_types ): int {
+		global $wpdb;
+
+		if ( $event_types === array() ) {
+			return 0;
+		}
+
+		$table        = $this->table_name();
+		$placeholders = implode( ', ', array_fill( 0, count( $event_types ), '%s' ) );
+
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
+		return (int) $wpdb->query(
+			$wpdb->prepare(
+				"DELETE FROM {$table} WHERE status IN ( %s, %s ) AND event_type IN ( {$placeholders} )",
+				array_merge( array( self::STATUS_SENT, self::STATUS_FAILED ), array_values( $event_types ) )
+			)
+		);
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
 	}
 
 	/**
