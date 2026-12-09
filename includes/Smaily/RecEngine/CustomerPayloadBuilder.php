@@ -65,12 +65,19 @@ class CustomerPayloadBuilder {
 
 	private ?ContactLanguageResolver $language_resolver = null;
 
-	/** WooCommerce Memberships price groups (CON-382). */
-	private MemberPriceGroups $price_groups;
+	/** WooCommerce Memberships price groups (CON-382); lazily the default one when not injected. */
+	private ?MemberPriceGroups $price_groups = null;
 
 	public function __construct( ?ContactLanguageResolver $language_resolver = null, ?MemberPriceGroups $price_groups = null ) {
 		$this->language_resolver = $language_resolver;
-		$this->price_groups      = $price_groups ?? new MemberPriceGroups();
+		$this->price_groups      = $price_groups;
+	}
+
+	private function price_groups(): MemberPriceGroups {
+		if ( $this->price_groups === null ) {
+			$this->price_groups = new MemberPriceGroups();
+		}
+		return $this->price_groups;
 	}
 
 	/**
@@ -120,7 +127,7 @@ class CustomerPayloadBuilder {
 		// Contract §4 v1.36.0 (CON-382): the key of the customer's set of
 		// WooCommerce Memberships discount plans on every row; `null` while
 		// the engine still holds a group the customer left; else absent.
-		$price_group = $this->price_groups->customer_group( (int) $user->ID );
+		$price_group = $this->price_groups()->customer_group( (int) $user->ID );
 		if ( $price_group !== '' ) {
 			$payload['price_group'] = $price_group;
 		} elseif ( (string) get_user_meta( (int) $user->ID, self::META_PRICE_GROUP, true ) !== '' ) {

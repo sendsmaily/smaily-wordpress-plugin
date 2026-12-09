@@ -47,6 +47,12 @@ class PlayedMemberships extends MemberPriceGroups {
 	/** @var array<int, int> The users asked for a member price, in order. */
 	public array $asked = array();
 
+	public bool $cart_items = false;
+
+	protected function request_has_cart_items(): bool {
+		return $this->cart_items;
+	}
+
 	protected function available(): bool {
 		return $this->plugin_active;
 	}

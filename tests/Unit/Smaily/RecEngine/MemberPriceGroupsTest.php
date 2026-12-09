@@ -175,6 +175,14 @@ final class MemberPriceGroupsTest extends TestCase {
 		self::assertSame( '', $groups->customer_group( 60 ) );
 	}
 
+	public function test_a_request_with_cart_items_asks_no_member_price(): void {
+		$groups             = $this->store();
+		$groups->cart_items = true;
+
+		self::assertSame( array(), $groups->product_prices( $this->product( 101 ), 18.0 ) );
+		self::assertSame( array(), $groups->asked );
+	}
+
 	public function test_a_failing_memberships_read_sends_no_group_prices(): void {
 		$groups = new class() extends PlayedMemberships {
 			protected function discounted_price( float $price, \WC_Product $unit, int $user_id ): ?float {

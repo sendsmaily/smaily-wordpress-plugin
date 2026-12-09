@@ -13865,3 +13865,121 @@ read with the adjustments off, back on after, back on when a read throws, no
 action without the plugin) and
 `tests/Integration/RecEngineCatalogMemberPriceTest.php` (a real product and a
 priority-999 price filter played the way Memberships adds and removes it).
+
+### CON-382 — Member prices for WooCommerce Memberships stores as price groups (2026-12-09)
+
+**Context:** contract v1.36.0 (INT-307) lets a connector send a customer's
+price group (§4 `price_group`) and each product's final price per group
+(§3 `group_prices`); the engine then shows a group's customer that price
+wherever it shows one. The pilot (Prike) gives member prices with
+WooCommerce Memberships 1.29.2 (three plans with purchasing discounts, one
+manual plan without) and also runs YITH Dynamic Pricing and Discounts
+4.32.0. Erkki decided the shape on 2026-12-09.
+**Decision:** `Smaily\RecEngine\MemberPriceGroups` is the one place that
+reads Memberships for the engine.
+- **A group is a SET of plans.** A member's plan discounts stack by
+  default (filter `wc_memberships_allow_cumulative_member_discounts`,
+  default true), so a customer's group is the set of published plans with
+  an active purchasing discount rule that
+  `wc_memberships_is_user_active_member()` confirms for them, keyed by the
+  plan post ids ascending: `<prefix>wcm-<id>.<id>` (contract §3 names:
+  1–72 characters, `.` and `-` allowed; a longer key is not sent). Ids,
+  never plan names.
+- **Ask the platform, for one real member.** The member query reads the
+  `wc_user_membership` posts (author = user, parent = plan) in the statuses
+  `get_active_access_membership_statuses()` lists; per set the
+  representative is the lowest user id whose active plans Memberships
+  confirms are exactly that set. Each unit's group price is
+  `get_discounted_price( price, unit, representative )` after the two
+  checks Memberships' own price filter makes first:
+  `is_product_excluded_from_member_discounts( unit )` and
+  `user_has_member_discount( unit, representative )`. The base is the row's
+  public `price` (CON-513), so the tax basis is the same. Variations are
+  asked per variation row (Memberships applies the parent's and the
+  category's rules to a variation). The representative's id never leaves
+  the store and is never logged; the debug line carries counts.
+- **Only real differences:** a group is sent when its price, rounded to
+  cents, is at least 0.01 and below the public price; at most 50 per
+  product, the sets with the most members first (ties in key order). No
+  group → the field is left out, which clears the product's group prices
+  in the engine (§3 "send the whole row").
+- **YITH-targeted products carry none.** YITH prices only for the current
+  request's user, so the member price there cannot be asked. A product
+  that a YITH price rule (modes bulk, discount_whole, category_discount,
+  special_offer, bogo, gift_products, read with `ywdpd_get_price_rules()`)
+  targets by its id, its parent's id, or a category (ancestors included)
+  or tag of the parent carries no group prices. A rule for all products, a
+  rule whose target cannot be read, unreadable rules, YITH active without
+  that function, or terms that cannot be read: no product carries group
+  prices. Validity (`is_valid()`) is not read — it answers for the current
+  user — so a scheduled or user-limited rule excludes too (the safe
+  direction: the customer sees the public price).
+- **`price_group` on every §4 row** of a customer with a set. `null` is
+  sent while the user meta `_smly_rec_price_group` (the group the engine
+  last stored, written when a row with the field is stored —
+  `CustomerFlusher::on_stored()` and the login merge) is set; a stored
+  `null` deletes it, so `null` goes once and survives a failed send. A
+  customer who never had a group gets no field. Uninstall deletes the meta.
+- **Background only.** The catalogue and customer rows are built in Action
+  Scheduler runs (the flushers and the imports), never in a shopper's
+  request: for a plan the representative does not hold, Memberships reads
+  the current cart when "apply discounts when purchasing a membership" is
+  on. A request whose WooCommerce cart has items gets no group prices (a
+  removal captured in such a request is built there). A failure reading
+  Memberships or YITH sends no group prices / no
+  group (class + where in the debug log) — the public price is never a
+  wrong promise.
+- **Resend.** `MembershipsHookHandler`: a membership created, saved, moved
+  to another status, transferred (both owners) or deleted queues the
+  customer again. A change of the purchasing discount part of the option
+  `wc_memberships_rules`, a discount plan published, unpublished or
+  deleted, or the "exclude on-sale products" setting restarts the products
+  import as Import now does (`Bootstrap::restart_rec_import()`), once per
+  request; when the set of plans with a discount changes, every customer's
+  key changes, so the customers import restarts too. A scheduled sale
+  start or end already resends the product (its save). Memberships
+  discount rules have no schedules.
+**Left out, and why:**
+- A set that appears for the first time (a new combination of plans) gets
+  product prices with the next products import, not at once — its
+  customer sees public prices until then. A set whose last member leaves
+  keeps its entries until the product is next sent; nobody holds it.
+  Noticing a new set needs stored state the brief asked to avoid; a
+  follow-up.
+- A restart in the 3 minutes after a connect replaces the products
+  import's hold-back wait (PRO-3743) with an immediate batch.
+- YITH Membership and other discount plugins are not read; only
+  WooCommerce Memberships is (Erkki, 2026-12-09).
+**Sources:** WooCommerce Memberships 1.24.0, public copy
+github.com/Jimmi08/ganjaking @ d33ff4cf5de7,
+`wp-content/plugins/woocommerce-memberships/src/`:
+`class-wc-memberships-member-discounts.php` — cumulative filter (line
+212), `user_has_member_discount()` (403),
+`get_user_product_purchasing_discount_rules()` with its cart branch (498),
+`is_product_excluded_from_member_discounts()` (762),
+`get_discounted_price()` (1544);
+`class-wc-memberships-user-memberships.php` — `get_user_memberships()`
+(287, posts by author), `get_active_access_membership_statuses()` (886),
+the created / status_changed / saved / deleted actions (266, 1139, 1574,
+1637); `class-wc-memberships-user-membership.php` — the plan id from
+`post_parent` (121), the transferred action (2035);
+`class-wc-memberships-rules.php` — `get_rules()` (140, the option
+`wc_memberships_rules`); `class-wc-memberships-membership-plan-rule.php` —
+`get_membership_plan_id()` (258), `is_active()` (923, `'yes'`). The pilot
+runs 1.29.2. YITH: no public copy of the plugin; the rule API as the
+public plugin github.com/Peter74/merineo-product-badges @ 51a443968169
+uses it (`inc/Frontend/Renderer.php` lines 1323–1420,
+`inc/Common/Yith_Dynamic_Pricing_Helper.php`); the `YITH_YWDPD_VERSION`
+constant as YITH's own Membership plugin checks it.
+**Not covered:** both plugins are paid and absent from wp-env. A real
+Memberships store where the engine shows a member the price the shop
+charges them is human acceptance. The engine side is switched off until
+the engine announces it (§3 Status) and accepts and ignores both fields
+until then.
+**Relationships:** CON-513 (the public price), CON-323 (the prefix), the
+D6 flusher's `on_stored()` (CON-329 addendum). Pinned by
+`tests/Unit/Smaily/RecEngine/MemberPriceGroupsTest.php`,
+`CustomerPayloadBuilderTest`, `CustomerFlusherTest`,
+`tests/Unit/Integrations/WooCommerce/MembershipsHookHandlerTest.php` and
+`tests/Integration/RecEngineMemberPriceGroupsTest.php` (real membership
+posts and the member query, the mock validating both fields).

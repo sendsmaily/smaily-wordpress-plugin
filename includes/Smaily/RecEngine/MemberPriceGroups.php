@@ -39,7 +39,8 @@ use Smaily\Connect\Support\DebugLog;
  * Called only where the catalogue and customer rows are built — Action
  * Scheduler runs, never a shopper's request: Memberships reads the current
  * cart for a plan the member does not hold when "apply discounts when
- * purchasing a membership" is on. Without Memberships every answer is
+ * purchasing a membership" is on, so a request with cart items gets no
+ * group prices. Without Memberships every answer is
  * empty, so the rows are unchanged. The plugin is paid and not in wp-env:
  * every read of it is a protected method a test can answer.
  */
@@ -93,7 +94,9 @@ class MemberPriceGroups {
 			return array();
 		}
 		try {
-			return $this->prices_for( $unit, $price );
+			// A cart with items is a shopper's request: Memberships would read
+			// it for the plans the representative does not hold.
+			return $this->request_has_cart_items() ? array() : $this->prices_for( $unit, $price );
 		} catch ( \Throwable $e ) {
 			DebugLog::write( '[smaily-connect price-groups] group prices not read: ' . DebugLog::where( $e ) );
 			return array();
@@ -325,6 +328,15 @@ class MemberPriceGroups {
 			&& method_exists( $memberships, 'get_rules_instance' )
 			&& method_exists( $memberships, 'get_member_discounts_instance' )
 			&& method_exists( $memberships, 'get_user_memberships_instance' );
+	}
+
+	/** Whether this request carries a WooCommerce cart with items. */
+	protected function request_has_cart_items(): bool {
+		if ( ! function_exists( 'WC' ) ) {
+			return false;
+		}
+		$cart = \WC()->cart;
+		return is_object( $cart ) && ! $cart->is_empty();
 	}
 
 	/**
