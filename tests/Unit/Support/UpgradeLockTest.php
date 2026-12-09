@@ -15,7 +15,7 @@ use PHPUnit\Framework\TestCase;
 use Smaily\Connect\Support\UpgradeLock;
 
 /**
- * The lock rides on add_option()'s INSERT IGNORE atomicity. These tests
+ * The lock rides on one INSERT IGNORE of the option row (CQ-L2). These tests
  * drive it against an in-memory options table: a second acquire while the
  * first holder is alive fails; an abandoned holder (older than TTL) is taken
  * over by a conditional UPDATE on the value read (CON-70); release clears the
@@ -31,15 +31,6 @@ final class UpgradeLockTest extends TestCase {
 		Monkey\setUp();
 
 		$options =& $this->options;
-		Functions\when( 'add_option' )->alias(
-			static function ( string $key, $value ) use ( &$options ): bool {
-				if ( array_key_exists( $key, $options ) ) {
-					return false;
-				}
-				$options[ $key ] = (string) $value;
-				return true;
-			}
-		);
 		Functions\when( 'get_option' )->alias(
 			static function ( string $key, $default = false ) use ( &$options ) {
 				return $options[ $key ] ?? $default;
@@ -53,7 +44,8 @@ final class UpgradeLockTest extends TestCase {
 		);
 		Functions\when( 'wp_cache_delete' )->justReturn( true );
 
-		// The takeover's conditional UPDATE (CON-70), applied to the same table.
+		// The free lock's INSERT IGNORE (CQ-L2) and the takeover's conditional
+		// UPDATE (CON-70), applied to the same table.
 		$GLOBALS['wpdb'] = new class( $options ) {
 			public string $options = 'wp_options';
 
@@ -75,6 +67,15 @@ final class UpgradeLockTest extends TestCase {
 			}
 
 			public function query( string $sql ): int {
+				if ( 0 === strpos( $sql, 'INSERT IGNORE' ) ) {
+					list( $key, $value ) = $this->args;
+					if ( array_key_exists( $key, $this->table ) ) {
+						return 0;
+					}
+					$this->table[ $key ] = $value;
+					return 1;
+				}
+
 				list( $value, $key, $seen ) = $this->args;
 				if ( ( $this->table[ $key ] ?? null ) !== $seen ) {
 					return 0;

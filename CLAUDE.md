@@ -922,8 +922,9 @@ slow"):
   that cancels actions must call it again in tearDown (`DeactivationTest`).
 - **`Bootstrap::maybe_run_upgrade` takes `Support\UpgradeLock` first** —
   `admin_init` also fires for every admin-ajax request, so an unlocked long
-  migration (011's `ALTER TABLE`) is started N times in parallel. The lock
-  is `add_option()`-atomic, 15-min stale takeover — one conditional UPDATE
+  migration (011's `ALTER TABLE`) is started N times in parallel. A free
+  lock is one `INSERT IGNORE` of the row, never `add_option()` (a check,
+  then an upsert — CQ-L2); 15-min stale takeover — one conditional UPDATE
   on the value read, never delete-then-add (CON-70) — released in `finally`;
   the version stamp stays LAST. A test that pre-seeds the lock must delete
   it in `finally` or every later upgrade-detect test silently no-ops.
