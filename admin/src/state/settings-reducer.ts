@@ -143,6 +143,7 @@ export function buildSettingsInitialState(env: ServerEnv = {}): WizardState {
 
     recEngineFeatures: {
       trackBrowsing: false,
+      stockAlerts: false,
     },
 
     engineAutomations: idleEngineAutomations,

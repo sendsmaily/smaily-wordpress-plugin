@@ -62,6 +62,10 @@ final class Activation {
 		// This site's entry in the network index (CON-467), so a site
 		// configured before the index existed appears in it after the update.
 		NetworkAccounts::refresh();
+		// The next request's `init` flushes the rewrite rules, so an account
+		// endpoint a release adds (My Account → Stock alerts, CON-360) has
+		// its rule (the RSS feed's existing flush, rss.class.php).
+		update_option( 'smaily_connect_flush_rewrite_rules', true );
 		self::stamp_plugin_version();
 	}
 

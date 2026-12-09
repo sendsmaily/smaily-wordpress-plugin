@@ -16,6 +16,7 @@ use Smaily\Connect\Smaily\EventQueue;
 use Smaily\Connect\Smaily\RecEngine\Backfill\AbstractBackfillJob;
 use Smaily\Connect\Smaily\RecEngine\Backfill\ImportRows;
 use Smaily\Connect\Smaily\RecEngine\IngestQueue;
+use Smaily\Connect\Smaily\RecEngine\StockAlertRequests;
 use Smaily\Connect\Support\DebugLog;
 
 /**
@@ -129,6 +130,11 @@ class QueueJanitor {
 		$this->prune_queues();
 		$this->prune_history();
 		( new AutomationDiscount() )->delete_expired_unused();
+		// The back-in-stock copy follows the engine's retention (CON-360) —
+		// once migration 014 has made its table.
+		if ( Migrator::schema_ready() ) {
+			( new StockAlertRequests() )->prune( time() );
+		}
 
 		if ( $this->rows_left ) {
 			$this->schedule_follow_up();

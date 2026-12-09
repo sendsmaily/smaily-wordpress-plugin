@@ -486,6 +486,26 @@ function ConnectedView({
           </Banner>
         )}
       </Card>
+
+      {/* "Notify me when it's back" (CON-360) — off until the merchant switches it on. */}
+      <Card
+        title={__("\"Notify me when it's back\" button", 'smaily-connect')}
+        description={__(
+          'A shopper asks on the page of an out-of-stock product to be told when it is back. Campaign Intelligence sends one email with your back-in-stock automation when the product is back in stock.',
+          'smaily-connect',
+        )}
+      >
+        <Toggle
+          name="rec-stock-alerts"
+          checked={state.recEngineFeatures.stockAlerts}
+          onChange={toggle('stockAlerts')}
+          label={__('Show the button on out-of-stock products', 'smaily-connect')}
+          description={__(
+            'Shoppers see it only while your back-in-stock email is live in Campaign Intelligence. Edit its texts in WooCommerce → Settings → Products → Inventory.',
+            'smaily-connect',
+          )}
+        />
+      </Card>
     </>
   );
 }

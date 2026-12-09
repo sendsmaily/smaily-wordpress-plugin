@@ -86,6 +86,7 @@ final class EnvScrub {
 			'smly_plus_automation_mapping',
 			'smly_plus_cart_session',
 			'smly_rec_event_queue',
+			'smly_rec_stock_alert',
 		);
 		foreach ( $tables as $suffix ) {
 			$table = $wpdb->prefix . $suffix;

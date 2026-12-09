@@ -25,6 +25,7 @@ use Smaily\Connect\Smaily\RecEngine\CustomerFlusher;
 use Smaily\Connect\Smaily\RecEngine\IngestQueue;
 use Smaily\Connect\Smaily\RecEngine\OrderFlusher;
 use Smaily\Connect\Smaily\RecEngine\PrivacyRequests;
+use Smaily\Connect\Smaily\RecEngine\StockAlertFlusher;
 use Smaily\Connect\Smaily\StaleSubscription;
 use Smaily\Connect\Smaily\TransactionalFlusher;
 use Smaily\Connect\Smaily\TransactionalResend;
@@ -224,13 +225,14 @@ class EventsEndpoint {
 				// behind it (the retry refusal it DOES render still costs one).
 				'event'         => $this->shape_rows( array( $row ), false )[0],
 				// A waiting privacy request's payload holds the address; the
-				// row shows only its kind and anonymous id (CON-431).
-				'payload'       => isset( $row['payload'] ) && ! in_array( (string) ( $row['event_type'] ?? '' ), PrivacyRequests::EVENT_TYPES, true ) ? (string) $row['payload'] : '',
+				// row shows only its kind and anonymous id (CON-431). So does a
+				// guest's back-in-stock request, sent copy included (CON-360).
+				'payload'       => isset( $row['payload'] ) && ! in_array( (string) ( $row['event_type'] ?? '' ), array_merge( PrivacyRequests::EVENT_TYPES, array( StockAlertFlusher::EVENT_GUEST_REQUEST ) ), true ) ? (string) $row['payload'] : '',
 				// The send-time exchange (F3-44): exactly what was POSTed + the
 				// engine reply. Empty for rows enqueued before this shipped, or
 				// not-yet-flushed rows. sent_payload is null/empty when nothing
 				// was POSTed (a terminal skip) — see last_response.outcome.
-				'sent_payload'  => isset( $row['sent_payload'] ) ? (string) $row['sent_payload'] : '',
+				'sent_payload'  => isset( $row['sent_payload'] ) && (string) ( $row['event_type'] ?? '' ) !== StockAlertFlusher::EVENT_GUEST_REQUEST ? (string) $row['sent_payload'] : '',
 				'last_response' => isset( $row['last_response'] ) ? (string) $row['last_response'] : '',
 			),
 			200
@@ -505,8 +507,8 @@ class EventsEndpoint {
 	}
 
 	/**
-	 * The rec queue is drained by four flushers, each on its own hook/group;
-	 * cover all four so a reset row of any event type is picked up by its own
+	 * The rec queue is drained by these flushers, each on its own hook/group;
+	 * cover them all so a reset row of any event type is picked up by its own
 	 * flusher's next scheduled pass.
 	 *
 	 * @return array<int, array{0: string, 1: string}>
@@ -517,6 +519,7 @@ class EventsEndpoint {
 			array( CatalogRemoveFlusher::FLUSH_HOOK, CatalogRemoveFlusher::AS_GROUP ),
 			array( CustomerFlusher::FLUSH_HOOK, CustomerFlusher::AS_GROUP ),
 			array( OrderFlusher::FLUSH_HOOK, OrderFlusher::AS_GROUP ),
+			array( StockAlertFlusher::FLUSH_HOOK, StockAlertFlusher::AS_GROUP ),
 		);
 	}
 

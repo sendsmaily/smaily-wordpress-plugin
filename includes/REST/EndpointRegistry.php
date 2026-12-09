@@ -217,6 +217,8 @@ final class EndpointRegistry {
 				new RecEngineSettings(),
 				new LandingCapture( new RecEngineSettings() )
 			),
+			// The public "Notify me when it's back" route (CON-360).
+			new StockAlertEndpoint( $bootstrap->stock_alerts(), $bootstrap->stock_alert_button() ),
 			// The public newsletter signup the store's forms post to (CON-478).
 			new SignupEndpoint(
 				static function () use ( $bootstrap ): bool {
@@ -366,6 +368,16 @@ final class EndpointRegistry {
 			array(
 				'method' => 'POST',
 				'path'   => '/signup',
+			),
+			// The public "Notify me when it's back" route (CON-360): the
+			// shopper's state, and a request or a cancel. Gated in the handler.
+			array(
+				'method' => 'GET',
+				'path'   => '/stock-alert',
+			),
+			array(
+				'method' => 'POST',
+				'path'   => '/stock-alert',
 			),
 			// Closing the Campaign Intelligence banner on top of Settings (CON-350).
 			array(

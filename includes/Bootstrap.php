@@ -23,6 +23,8 @@ use Smaily\Connect\Integrations\WooCommerce\HookHandler as WooHookHandler;
 use Smaily\Connect\Integrations\WooCommerce\IdentityHookHandler;
 use Smaily\Connect\Integrations\WooCommerce\LandingCapture;
 use Smaily\Connect\Integrations\WooCommerce\OrderHookHandler;
+use Smaily\Connect\Integrations\WooCommerce\StockAlertAccount;
+use Smaily\Connect\Integrations\WooCommerce\StockAlertButton;
 use Smaily\Connect\Integrations\WooCommerce\StorefrontBeacon;
 use Smaily\Connect\Integrations\WooCommerce\StorefrontRecommendations;
 use Smaily\Connect\Integrations\WooCommerce\TransactionalEmailHookHandler;
@@ -83,6 +85,9 @@ use Smaily\Connect\Smaily\RecEngine\LoginMerge;
 use Smaily\Connect\Smaily\RecEngine\OrderFlusher;
 use Smaily\Connect\Smaily\RecEngine\OrderPayloadBuilder;
 use Smaily\Connect\Smaily\RecEngine\PrivacyRequests;
+use Smaily\Connect\Smaily\RecEngine\StockAlertFlusher;
+use Smaily\Connect\Smaily\RecEngine\StockAlertRequests;
+use Smaily\Connect\Smaily\RecEngine\StockAlerts;
 use Smaily\Connect\Smaily\TransactionalFlusher;
 use Smaily\Connect\Smaily\TransactionalGate;
 use Smaily\Connect\Smaily\TransactionalPayloadBuilder;
@@ -235,6 +240,8 @@ final class Bootstrap {
 		// The engine's privacy requests (§9 deletion, §10 opt-out), paced to
 		// its limit of 10 a minute (CON-431).
 		add_action( PrivacyRequests::FLUSH_HOOK, array( $this, 'on_flush_privacy_requests' ) );
+		// Shoppers' back-in-stock requests and cancels (§6c, CON-360).
+		add_action( StockAlertFlusher::FLUSH_HOOK, array( $this, 'on_flush_stock_alert_queue' ) );
 
 		// smly_plus_contact_sync is the surviving legacy-bridge tick name
 		// (the callback no longer bridges to legacy hooks — F3-48.3).
@@ -305,6 +312,12 @@ final class Bootstrap {
 		// beacon's browse-toggle/consent/ad-block path, so attribution works even
 		// when the JS beacon never runs. Self-gates on the engine connection.
 		( new LandingCapture( new RecEngineSettings() ) )->register();
+
+		// "Notify me when it's back" (§6c, CON-360): the product page's
+		// container and the texts' settings, and the My Account list. Both
+		// self-gate on the merchant's switch per request.
+		$this->stock_alert_button()->register();
+		( new StockAlertAccount( $this->stock_alerts(), new StockAlertRequests() ) )->register();
 
 		// GDPR rights for rec-engine personal data (3.8) — registers a WP
 		// Privacy API exporter (Art 15) + eraser (Art 17) so WordPress's own
@@ -1101,6 +1114,12 @@ final class Bootstrap {
 			as_schedule_recurring_action( time(), 60, PrivacyRequests::FLUSH_HOOK, array(), PrivacyRequests::AS_GROUP );
 		}
 
+		// Back-in-stock requests (§6c, CON-360) — every minute, so a parked
+		// retry drains and a guest's row is deleted after the answer.
+		if ( ! as_has_scheduled_action( StockAlertFlusher::FLUSH_HOOK, array(), StockAlertFlusher::AS_GROUP ) ) {
+			as_schedule_recurring_action( time(), 60, StockAlertFlusher::FLUSH_HOOK, array(), StockAlertFlusher::AS_GROUP );
+		}
+
 		// Nightly catalog manifest (§3c, PRO-3859) — daily, first run at the
 		// next 03:00 store time. A fixed 24 h interval: after a daylight-saving
 		// change it runs an hour off 03:00 until the action is re-created.
@@ -1227,6 +1246,13 @@ final class Bootstrap {
 	 */
 	public function on_flush_order_queue(): void {
 		$this->order_flusher()->flush();
+	}
+
+	/**
+	 * Action Scheduler callback for smly_rec_flush_stock_alerts (CON-360).
+	 */
+	public function on_flush_stock_alert_queue(): void {
+		$this->stock_alert_flusher()->flush();
 	}
 
 	/**
@@ -1478,6 +1504,42 @@ final class Bootstrap {
 			$this->profiling_consent(),
 			static function () use ( $bootstrap ): RecEngineClient {
 				return $bootstrap->rec_client( 1, StorefrontRecommendations::TIMEOUT_SECONDS );
+			}
+		);
+	}
+
+	/**
+	 * "Notify me when it's back" (§6c, CON-360). Its §12 read runs in a
+	 * shopper's background request: one attempt, StockAlerts::TIMEOUT_SECONDS.
+	 */
+	public function stock_alerts(): StockAlerts {
+		$bootstrap = $this;
+
+		return new StockAlerts(
+			$this->rec_engine_settings(),
+			$this->ingest_queue(),
+			new StockAlertRequests(),
+			$this->customer_scope(),
+			static function () use ( $bootstrap ): RecEngineClient {
+				return $bootstrap->rec_client( 1, StockAlerts::TIMEOUT_SECONDS );
+			}
+		);
+	}
+
+	public function stock_alert_button(): StockAlertButton {
+		return new StockAlertButton( $this->stock_alerts() );
+	}
+
+	public function stock_alert_flusher(): StockAlertFlusher {
+		$bootstrap = $this;
+
+		return new StockAlertFlusher(
+			$this->ingest_queue(),
+			$this->customer_payload_builder(),
+			new StockAlertRequests(),
+			$this->rec_engine_settings(),
+			static function () use ( $bootstrap ): RecEngineClient {
+				return $bootstrap->rec_client();
 			}
 		);
 	}
