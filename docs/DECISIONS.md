@@ -13401,6 +13401,36 @@ skips), CON-248 (the import's count). Pinned by
 `tests/Integration/RecEngineOrdersTest.php` and
 `tests/Integration/RecEngineOrderBackfillTest.php`.
 
+**Addendum — the pre-3.29.0 audit's CQ-L1 (Erkki, 2026-12-09): a
+cancellation of an order sent as a sale is sent.** "No payment date" is not
+"never sent as a sale": a custom fulfilment status reached from pending or on
+hold, or a virtual-only order a staff member moves to Processing by hand, is
+sent as `processing` with no payment date, and without its cancellation the
+engine keeps it as a purchase. So the order meta
+`OrderPayloadBuilder::META_SENT_AS_SALE` (`_smly_rec_sent_as_sale`, `'1'`) is
+written when the engine STORED the order as a sale — the D6 answer, not the
+enqueue: `AbstractD6Flusher` calls `on_stored()` for each row it marks sent
+that is neither in `errors[]` nor in `skipped_orders[]`, and `OrderFlusher`
+passes the sent wire status to `OrderPayloadBuilder::remember_sent_as_sale()`.
+That writes the mark through the order API (`update_meta_data()` +
+`save_meta_data()`, HPOS-safe) only for a `processing`/`completed` send of an
+order with no payment date (a paid one is sent when cancelled anyway), once.
+`engine_status()` then answers `cancelled` for a cancelled order that has the
+mark; a never-paid order the engine never stored as a sale stays unsent, as
+above. The enqueue was not the moment: a queued row can still be refused, fail
+or be skipped as older than the horizon, and the engine would then have no
+sale to cancel. **Orders sent before this change carry no mark:** a
+custom-status (or hand-moved virtual) order sent as a sale by 3.28.x or
+earlier and cancelled after the update stays a purchase in the engine
+(accepted). The only evidence is the queue's `sent` rows, which the janitor
+keeps 30 days (import rows 7) and which have no `entity_id` index — a check
+there would scan the sent rows for every never-paid cancelled order, the
+import meets each one in the store's history, and it would still miss
+anything older than a month. Pinned by the sent-as-sale cases of
+`OrderPayloadBuilderTest`, `OrderFlusherTest` and `RecEngineOrdersTest`
+(a `label-printed` order from pending → sent as `processing` → cancelled →
+sent as `cancelled`).
+
 ### CON-56 — The blocks move to `@wordpress/scripts` 37 (2026-12-09)
 
 **Context:** Dependabot #320 (`glob` 7 in `blocks/package-lock.json`) could

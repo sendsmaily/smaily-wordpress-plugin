@@ -108,6 +108,86 @@ final class OrderPayloadBuilderTest extends TestCase {
 		self::assertSame( 'cancelled', $this->builder_with_payment( true )->engine_status( $order ) );
 	}
 
+	public function test_a_cancelled_order_once_sent_as_a_sale_without_a_payment_date_is_sent_as_cancelled(): void {
+		// The audit's CQ-L1 (CON-329 addendum): a custom status reached from
+		// pending, or a virtual order moved to Processing by hand, was sent as
+		// a sale with no payment date — its cancellation must reach the engine.
+		$order = $this->mock_order(
+			array(
+				'status' => 'cancelled',
+				'meta'   => array( OrderPayloadBuilder::META_SENT_AS_SALE => '1' ),
+			)
+		);
+
+		self::assertSame( 'cancelled', $this->builder_with_payment( false )->engine_status( $order ) );
+	}
+
+	/**
+	 * @dataProvider sale_statuses
+	 */
+	public function test_an_unpaid_order_sent_as_a_sale_is_remembered( string $sent_status ): void {
+		$builder = $this->builder_with_payment( false );
+
+		$builder->remember_sent_as_sale( $this->mock_order( array( 'status' => 'label-printed' ) ), $sent_status );
+
+		self::assertSame( 1, $builder->marked );
+	}
+
+	/**
+	 * @return array<string, array{0: string}>
+	 */
+	public static function sale_statuses(): array {
+		return array(
+			'processing' => array( 'processing' ),
+			'completed'  => array( 'completed' ),
+		);
+	}
+
+	/**
+	 * @dataProvider not_a_sale_send
+	 */
+	public function test_a_send_that_is_not_a_sale_is_not_remembered( string $sent_status ): void {
+		$builder = $this->builder_with_payment( false );
+
+		$builder->remember_sent_as_sale( $this->mock_order( array( 'status' => $sent_status ) ), $sent_status );
+
+		self::assertSame( 0, $builder->marked );
+	}
+
+	/**
+	 * @return array<string, array{0: string}>
+	 */
+	public static function not_a_sale_send(): array {
+		return array(
+			'cancelled' => array( 'cancelled' ),
+			'refunded'  => array( 'refunded' ),
+			'nothing'   => array( '' ),
+		);
+	}
+
+	public function test_a_paid_order_needs_no_mark(): void {
+		// The payment date already lets its cancellation through.
+		$builder = $this->builder_with_payment( true );
+
+		$builder->remember_sent_as_sale( $this->mock_order( array( 'status' => 'processing' ) ), 'processing' );
+
+		self::assertSame( 0, $builder->marked );
+	}
+
+	public function test_an_order_already_marked_is_not_written_again(): void {
+		$builder = $this->builder_with_payment( false );
+		$order   = $this->mock_order(
+			array(
+				'status' => 'label-printed',
+				'meta'   => array( OrderPayloadBuilder::META_SENT_AS_SALE => '1' ),
+			)
+		);
+
+		$builder->remember_sent_as_sale( $order, 'processing' );
+
+		self::assertSame( 0, $builder->marked );
+	}
+
 	/**
 	 * @dataProvider other_statuses_without_payment
 	 */
@@ -690,15 +770,22 @@ final class OrderPayloadBuilderTest extends TestCase {
 	/**
 	 * @param array<string, mixed> $p
 	 */
-	/** A builder whose orders were paid or never paid (the WC payment-date read stubbed). */
+	/**
+	 * A builder whose orders were paid or never paid (the WC payment-date read
+	 * stubbed), counting the sent-as-sale marks it would write (`marked`).
+	 */
 	private function builder_with_payment( bool $paid ): OrderPayloadBuilder {
 		return new class( $paid ) extends OrderPayloadBuilder {
 			private bool $paid;
+			public int $marked = 0;
 			public function __construct( bool $paid ) {
 				$this->paid = $paid;
 			}
 			protected function was_paid( \WC_Order $order ): bool {
 				return $this->paid;
+			}
+			protected function mark_sent_as_sale( \WC_Order $order ): void {
+				++$this->marked;
 			}
 		};
 	}

@@ -149,6 +149,15 @@ class OrderPayloadBuilder {
 	private const META_SESSION_ID    = '_smaily_anon_session_id';
 
 	/**
+	 * Order meta: the engine stored this order as a sale while it had no
+	 * payment date (CON-329 addendum) — its cancellation is then sent.
+	 */
+	public const META_SENT_AS_SALE = '_smly_rec_sent_as_sale';
+
+	/** Engine statuses that send the order as a sale. */
+	private const SALE_ENGINE_STATUSES = array( 'processing', 'completed' );
+
+	/**
 	 * Build the order wire object for one WC_Order + its queue event_uuid.
 	 *
 	 * @return array<string, mixed>
@@ -239,15 +248,40 @@ class OrderPayloadBuilder {
 	 * was never paid (CON-329) — WooCommerce cancels an unpaid order (an
 	 * online payment left unfinished, a bank transfer that never arrived), and
 	 * the engine counts it nowhere. A paid order that is later cancelled is
-	 * sent as before. The live hook, the flusher (its retries and the order
+	 * sent as before, and so is one the engine stored as a sale without a
+	 * payment date (META_SENT_AS_SALE — a custom status reached from pending,
+	 * a virtual order moved to Processing by hand): the engine would keep it
+	 * as a purchase. The live hook, the flusher (its retries and the order
 	 * import's rows) all ask this one rule.
 	 */
 	public function engine_status( \WC_Order $order ): string {
 		$status = $this->map_status( (string) $order->get_status() );
-		if ( $status === 'cancelled' && ! $this->was_paid( $order ) ) {
+		if ( $status === 'cancelled' && ! $this->was_paid( $order ) && ! $this->sent_as_sale( $order ) ) {
 			return '';
 		}
 		return $status;
+	}
+
+	/**
+	 * Remember that the engine stored this order as a sale (the flusher calls
+	 * it for each order the D6 answer stored). Written only for an order with
+	 * no payment date — a paid one is sent when cancelled anyway — and once.
+	 */
+	public function remember_sent_as_sale( \WC_Order $order, string $sent_status ): void {
+		if ( ! in_array( $sent_status, self::SALE_ENGINE_STATUSES, true ) || $this->was_paid( $order ) || $this->sent_as_sale( $order ) ) {
+			return;
+		}
+		$this->mark_sent_as_sale( $order );
+	}
+
+	private function sent_as_sale( \WC_Order $order ): bool {
+		return $this->meta( $order, self::META_SENT_AS_SALE ) !== '';
+	}
+
+	/** Write the mark through the order API (HPOS-safe). Protected so tests can stub the WC write. */
+	protected function mark_sent_as_sale( \WC_Order $order ): void {
+		$order->update_meta_data( self::META_SENT_AS_SALE, '1' );
+		$order->save_meta_data();
 	}
 
 	/**
