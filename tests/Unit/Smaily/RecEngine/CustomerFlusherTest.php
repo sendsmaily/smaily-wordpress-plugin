@@ -108,6 +108,38 @@ final class CustomerFlusherTest extends TestCase {
 		self::assertSame( 1, $stats['failed'] );
 	}
 
+	/**
+	 * CON-382: the price group a stored row carried is remembered for its
+	 * user — a refused row's is not, so its `null` or group is sent again.
+	 */
+	public function test_the_price_group_of_a_stored_row_is_remembered(): void {
+		$queue   = $this->fake_queue( array( $this->upsert_row( 1, 100, 'u1' ), $this->upsert_row( 2, 101, 'u2' ) ) );
+		$client  = $this->d6_client(
+			array(
+				'ok'           => true,
+				'processed'    => 1,
+				'deduplicated' => 0,
+				'errors'       => array( array( 'index' => 1, 'field' => 'price_group', 'message' => 'Invalid' ) ),
+			)
+		);
+		$builder = new class() extends CustomerPayloadBuilder {
+			/** @var array<int, array{0: int, 1: mixed}> */
+			public array $remembered = array();
+
+			public function build( \WP_User $user, string $event_uuid ): array {
+				return array( 'email' => 'stub@example.test', 'event_id' => $event_uuid, 'price_group' => 'wcm-' . $event_uuid );
+			}
+
+			public function remember_sent_price_group( int $user_id, array $sent ): void {
+				$this->remembered[] = array( $user_id, $sent['price_group'] ?? null );
+			}
+		};
+
+		$this->fake_flusher( $queue, $client, true, array( 100 => true, 101 => true ), $builder )->flush();
+
+		self::assertSame( array( array( 100, 'wcm-u1' ) ), $builder->remembered );
+	}
+
 	public function test_all_valid_rows_marked_sent(): void {
 		$queue  = $this->fake_queue( array( $this->upsert_row( 1, 100, 'u1' ), $this->upsert_row( 2, 101, 'u2' ) ) );
 		$client = $this->d6_client( array( 'ok' => true, 'processed' => 2, 'deduplicated' => 0, 'errors' => array() ) );
@@ -341,10 +373,10 @@ final class CustomerFlusherTest extends TestCase {
 	/**
 	 * @param array<int, true> $users_by_id Entity ids that resolve to a (stub) WP_User.
 	 */
-	private function fake_flusher( IngestQueue $queue, Client $client, bool $connected, array $users_by_id = array() ): CustomerFlusher {
+	private function fake_flusher( IngestQueue $queue, Client $client, bool $connected, array $users_by_id = array(), ?CustomerPayloadBuilder $builder = null ): CustomerFlusher {
 		$settings = new FakeRecEngineSettings( $connected );
 
-		$builder = new class() extends CustomerPayloadBuilder {
+		$builder = $builder ?? new class() extends CustomerPayloadBuilder {
 			public function build( \WP_User $user, string $event_uuid ): array {
 				if ( $event_uuid === 'boom' ) {
 					throw new \RuntimeException( 'cannot read the data of jane.doe@example.com' );

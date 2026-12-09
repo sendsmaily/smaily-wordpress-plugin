@@ -94,6 +94,52 @@ function connection_mismatch_message( array $scope, string $field ): string {
 		: sprintf( "connection_prefix_mismatch: %s starts with another connection's prefix", $field );
 }
 
+/**
+ * Contract v1.36.0 §3/§4 (CON-382): a price group name is 1–72 characters
+ * of letters, digits and `_ . : -`, starting with a letter or digit, and
+ * in a prefixed connection starts with the connection's prefix. Null when
+ * the name is valid, else the error message.
+ *
+ * @param mixed $name
+ */
+function price_group_name_error( $name, array $scope, string $field ): ?string {
+	if ( ! is_string( $name ) || strlen( $name ) > 72 || ! preg_match( '/^[A-Za-z0-9][A-Za-z0-9_.:-]*$/', $name ) ) {
+		return 'Invalid price group name';
+	}
+	return in_connection_scope( $name, $scope ) ? null : connection_mismatch_message( $scope, $field );
+}
+
+/**
+ * Contract v1.36.0 §3 `group_prices`: absent, null or {} = none; else at
+ * most 50 groups, each a valid name with a number of at least 0.01. Null
+ * when valid, else `[field, message]` of the per-item error.
+ *
+ * @return array{0: string, 1: string}|null
+ */
+function group_prices_error( array $product, array $scope ): ?array {
+	if ( ! array_key_exists( 'group_prices', $product ) || $product['group_prices'] === null ) {
+		return null;
+	}
+	$prices = $product['group_prices'];
+	if ( ! is_array( $prices ) ) {
+		return array( 'group_prices', 'Expected object, received ' . gettype( $prices ) );
+	}
+	if ( count( $prices ) > 50 ) {
+		return array( 'group_prices', 'At most 50 price groups per product' );
+	}
+	foreach ( $prices as $group => $price ) {
+		$field   = 'group_prices.' . $group;
+		$message = price_group_name_error( (string) $group, $scope, $field );
+		if ( $message !== null ) {
+			return array( $field, $message );
+		}
+		if ( ! ( is_int( $price ) || is_float( $price ) ) || $price < 0.01 ) {
+			return array( $field, 'Number must be greater than or equal to 0.01' );
+		}
+	}
+	return null;
+}
+
 // Every request that actually reaches the engine is counted, so a test can
 // assert the OPPOSITE: after a `403 tenant_inactive`, the plugin must stop
 // sending, and "zero further requests" is only provable from the receiving
@@ -681,6 +727,18 @@ if ( $method === 'POST' && $path === '/api/v1/ingest/catalog' ) {
 			continue;
 		}
 
+		// v1.36.0 (CON-382): an invalid group_prices refuses the product.
+		$group_prices_error = group_prices_error( $product, $scope );
+		if ( $group_prices_error !== null ) {
+			$errors[] = array(
+				'index'   => $index,
+				'sku'     => $sku,
+				'field'   => $group_prices_error[0],
+				'message' => $group_prices_error[1],
+			);
+			continue;
+		}
+
 		if ( $event_id !== '' && in_array( $event_id, $seen, true ) ) {
 			++$deduplicated;
 			continue;
@@ -729,6 +787,16 @@ if ( $method === 'POST' && $path === '/api/v1/ingest/catalog' ) {
 		}
 	}
 	$state['last_catalog_tags'] = $tags_by_sku;
+	// Record group_prices per sku as sent (absent → not listed), so a test
+	// can assert a member price reached the wire (CON-382).
+	$group_prices_by_sku = array();
+	foreach ( $products as $product ) {
+		$sku = isset( $product['sku'] ) ? (string) $product['sku'] : '';
+		if ( $sku !== '' && array_key_exists( 'group_prices', $product ) ) {
+			$group_prices_by_sku[ $sku ] = $product['group_prices'];
+		}
+	}
+	$state['last_catalog_group_prices'] = $group_prices_by_sku;
 	// Accumulate sku → tags.product_id across requests so the §3b
 	// catalog/remove route can compute removed vs not_found against what was
 	// actually ingested (the live engine matches removal on the exact string
@@ -1070,6 +1138,21 @@ if ( $method === 'POST' && $path === '/api/v1/ingest/customers' ) {
 				'message' => 'Invalid email (mock per-item trigger)',
 			);
 			continue;
+		}
+
+		// v1.36.0 (CON-382): price_group is absent, null, or a valid name of
+		// this connection.
+		if ( array_key_exists( 'price_group', $customer ) && $customer['price_group'] !== null ) {
+			$price_group_error = price_group_name_error( $customer['price_group'], connection_scope( $state ), 'price_group' );
+			if ( $price_group_error !== null ) {
+				$errors[] = array(
+					'index'   => $index,
+					'email'   => $email,
+					'field'   => 'price_group',
+					'message' => $price_group_error,
+				);
+				continue;
+			}
 		}
 
 		// The customers the engine has (by email, lowercased), so the §7 merge
