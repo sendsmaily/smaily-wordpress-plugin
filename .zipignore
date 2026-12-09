@@ -16,6 +16,9 @@
 # vendor/ inside the archive (WP plugin install can't run composer on
 # the target host) — we now ship the prod-only autoload bundle here
 # instead. See chore(release) commit for context.
+# `composer install --no-dev` sometimes leaves an empty vendor/bin/ behind
+# (the 3.29.0 release run); nothing in it is a runtime file.
+/vendor/bin
 
 # BETA-fork additions — Phase 2 sub-PR 2.H drove a 49MB ZIP because
 # the upstream .zipignore predates these directories. Each line below
