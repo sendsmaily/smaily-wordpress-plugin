@@ -13751,3 +13751,64 @@ there, `not_allowed`).
 SUB-253 (the contract). Pinned by `tests/Unit/Report/ReportBuilderTest.php`
 (ticked, none, an unsendable or repeated id, no order read, the 50-name
 limit, no key outside the contract).
+
+### CON-422 — Every order is sent in the store's default currency (Erkki, 2026-12-09)
+
+**Context:** contract v1.36.1 §5 "One currency per store": every amount of an
+order — `total_amount`, `discount_amount` and each line's `unit_price`,
+`line_total` and `discount_amount` — is in the store's default currency, an
+order placed in another currency converted with that order's own rate at the
+time of the order; the engine adds amounts up as the store's currency and
+converts nothing. The plugin sent each order in its own currency, as charged,
+so a multi-currency store's revenue in Campaign Intelligence mixed units.
+WooCommerce core stores no rate on an order — only the multi-currency plugin
+that took the order can. Erkki (2026-12-09): research which plugins to
+support, support the ones that store the order's rate on the order; an order
+whose rate cannot be found is sent unchanged, with a debug line.
+**Decision:** `OrderPayloadBuilder` (the one chokepoint: the live hook, the
+flusher's retries and the order import all build through it at send time)
+asks `store_currency_rate()` for a factor and converts the already-GROSS
+figures (PRO-1241) with `in_store_currency()`: total, order discount, each
+line's gross subtotal and gross total — the line's `unit_price` and
+`discount_amount` follow from those two as before. Converted figures round to
+the store's price decimals; `currency` becomes the store currency. No
+setting, no filter.
+- **The store currency is the stored `woocommerce_currency` option**, never
+  `get_woocommerce_currency()`: currency switchers filter `woocommerce_currency`
+  to the shopper's currency (CURCY at priority 99 outside wp-admin,
+  WooPayments on the storefront), and the order is built in Action Scheduler
+  too, where what a filter answers depends on the request. WooPayments itself
+  reads `get_option( 'woocommerce_currency' )` for its store currency
+  (`includes/class-wc-payment-gateway-wcpay.php:3256`). The price decimals
+  are likewise the stored `woocommerce_price_num_decimals` option.
+- **An order in the store currency, or a store with no currency set, is
+  untouched** — byte-identical payload, whatever meta it carries. So a store
+  with no multi-currency plugin sees no change.
+- **No usable rate → sent as charged, in its own currency**, and
+  `DebugLog` writes `order <id>: placed in <CUR>, the store currency is <CUR>
+  and no exchange rate is stored on the order — sent in the order's currency`
+  (codes only). "Usable" = a positive number whose factor is finite, taken
+  against the store currency where the plugin records which one.
+**The plugins and their order meta** (read 2026-12-09 from public source; each
+rate is read the way its own plugin reads it for its reports):
+| Plugin | Order meta | Meaning | Store amount | Confidence |
+| -- | -- | -- | -- | -- |
+| WooPayments multi-currency (`woocommerce-payments`) | `_wcpay_multi_currency_order_exchange_rate` + `_wcpay_multi_currency_order_default_currency` | 1 unit of the default currency in the order currency (`get_price( 1, 'exchange_rate' )`), and that default currency | amount ÷ rate, only when the stored default is the store currency | High — written in `includes/multi-currency/FrontendPrices.php:673-676`; inverted the same way in `includes/multi-currency/Analytics.php:206-215` and `Compatibility.php:303-312` (Automattic/woocommerce-payments `develop` @ 2469f2577b76) |
+| CURCY — Multi Currency for WooCommerce (`woo-multi-currency`, VillaTheme) | `wmc_order_info` (array: currency code ⇒ `rate`, `decimals`, …; the main currency marked `is_main` 1) | each currency's rate against the main currency (main = 1; a price in that currency = main price × rate) | amount ÷ `rate` of the order currency, only when the store currency is the one marked `is_main` | High for the shape — written in `frontend/symbol.php:200-208` from `includes/data.php:713-736`; read as `total / rate` in `admin/order.php:149-154` and `admin/analytics.php:246-260` (plugins.svn.wordpress.org/woo-multi-currency/trunk, r3855463). The free plugin forces checkout into the default currency; its paid edition (the one that takes orders in another currency) is not public, and is assumed to write the same meta, which the shared admin code reads |
+| Aelia Currency Switcher (premium) | `_base_currency_exchange_rate` | 1 unit of the order currency in the base currency | amount × rate | Medium-high — source not public; two independent public readers agree: Funnel Builder's Aelia compat (`modules/bundles/includes/compat/currency/aelia.php:59, 517-520`, citing Aelia's `definitions.php:111`, WordPressBugBounty/plugins-funnel-builder @ 2d77ae95da33) and Independent Analytics (`IAWP/Ecommerce/WooCommerce_Order.php:83-90`, WordpressPluginDirectory/independent-analytics @ 41ea2d6e089e). Aelia records no base currency beside it; its base currency is the WooCommerce currency |
+| WPML WooCommerce Multilingual & Multicurrency (`woocommerce-multilingual`) | none | — | **not supported** | High — it stores the order's currency only (`classes/Orders/Helper.php`, `_order_currency`); its Analytics filter reports per currency and convert nothing (`classes/Multicurrency/Analytics/Hooks.php`); Independent Analytics falls back to WCML's CURRENT rates (`_wcml_settings`), which is not the order's rate |
+An order carries one plugin's meta; the read order is WooPayments, CURCY,
+Aelia. A plugin not in the table is not guessed: its orders take the no-rate
+path.
+**What it does not cover:** orders the engine already stored in another
+currency stay as they are until a re-sync (re-ingest replaces the order).
+Shipping is not a wire field — it lives inside `total_amount` — so the §5
+sender invariant holds within the per-figure rounding. A real
+multi-currency store's order reaching the engine in its default currency is
+human acceptance.
+**Relationships:** PRO-1241 (gross money), F3-44 (the send-time exchange on the
+queue row shows what went out). Pinned by
+`tests/Unit/Smaily/RecEngine/OrderPayloadBuilderTest.php` (each plugin's
+meta, the unusable rates, the store-currency order, the rounding and the
+invariant, the debug line) and `tests/Integration/RecEngineOrdersTest.php`
+(a real USD order on a EUR store per plugin, legacy and HPOS).

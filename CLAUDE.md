@@ -332,6 +332,14 @@ shipping ≈ total_amount` (engine monitors, doesn't reject — so the mock does
 reject either; the pinning lives in unit + integration payload asserts). If you
 add a new order money field, put it on the gross basis and extend the invariant
 tests.
+**And in the store's default currency (CON-422, contract v1.36.1 §5):** an order
+in another currency is converted with the rate its multi-currency plugin
+stored on it (WooPayments, CURCY, Aelia — `store_currency_rate()`), else sent
+as charged with a debug line. A new money field goes through
+`in_store_currency()`. The store currency is the stored `woocommerce_currency`
+option — never `get_woocommerce_currency()`, which currency switchers filter
+to the shopper's currency. A unit test that calls `build()` stubs `get_option`
+(`OrderPayloadBuilderTest::setUp()`).
 
 ### The order confirmation goes out on the paid status change, never at checkout (CON-500)
 `TransactionalEmailHookHandler::on_order_status_changed()` sends it on the
