@@ -16,6 +16,7 @@ declare(strict_types=1);
 namespace Smaily\Connect\Tests\Unit\Smaily\RecEngine;
 
 use Brain\Monkey;
+use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
 use Smaily\Connect\Smaily\RecEngine\OrderPayloadBuilder;
 use Smaily\Connect\Tests\Unit\Support\StubsConnectionPrefix;
@@ -24,10 +25,21 @@ final class OrderPayloadBuilderTest extends TestCase {
 
 	use StubsConnectionPrefix;
 
+	/** @var array<string, mixed> The WooCommerce settings get_option() answers. */
+	private array $options = array(
+		'woocommerce_currency'           => 'EUR',
+		'woocommerce_price_num_decimals' => '2',
+	);
+
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
 		$this->stub_connection_prefix( '' );
+		Functions\when( 'get_option' )->alias(
+			function ( $key, $fallback = false ) {
+				return $this->options[ $key ] ?? $fallback;
+			}
+		);
 	}
 
 	protected function tearDown(): void {
@@ -216,6 +228,253 @@ final class OrderPayloadBuilderTest extends TestCase {
 		$order = $this->mock_order( array( 'currency' => '', 'status' => 'processing' ) );
 
 		self::assertSame( 'EUR', ( new OrderPayloadBuilder() )->build( $order, 'u' )['currency'] );
+	}
+
+	/**
+	 * CON-422 (contract v1.36.1 §5 "One currency per store"): an order placed
+	 * in USD on a EUR store goes out in EUR at the rate its plugin stored on
+	 * it — here 1 EUR = 1.25 USD, read in each supported plugin's own shape.
+	 *
+	 * @dataProvider order_rate_meta
+	 * @param array<string, mixed> $meta
+	 */
+	public function test_an_order_in_another_currency_is_sent_in_the_store_currency_at_its_own_rate( array $meta ): void {
+		$payload = ( new OrderPayloadBuilder() )->build( $this->usd_order( $meta ), 'u' );
+
+		self::assertSame( 'EUR', $payload['currency'] );
+		self::assertSame( 40.0, $payload['total_amount'] );
+		self::assertSame( 5.0, $payload['discount_amount'] );
+		self::assertSame( 20.0, $payload['items'][0]['line_total'] );
+		self::assertSame( 10.0, $payload['items'][0]['unit_price'] );
+		self::assertSame( 5.0, $payload['items'][0]['discount_amount'] );
+	}
+
+	/**
+	 * @return array<string, array{0: array<string, mixed>}>
+	 */
+	public static function order_rate_meta(): array {
+		return array(
+			'WooPayments' => array(
+				array(
+					'_wcpay_multi_currency_order_exchange_rate'    => '1.25',
+					'_wcpay_multi_currency_order_default_currency' => 'EUR',
+				),
+			),
+			'CURCY'       => array(
+				array(
+					'wmc_order_info' => array(
+						'EUR' => array(
+							'rate'    => '1',
+							'is_main' => 1,
+						),
+						'USD' => array( 'rate' => '1.25' ),
+					),
+				),
+			),
+			'Aelia'       => array( array( '_base_currency_exchange_rate' => '0.8' ) ),
+		);
+	}
+
+	/**
+	 * An order in another currency with no usable rate is sent as charged, in
+	 * its own currency (Erkki, CON-422) — never with a rate taken against
+	 * another currency, or a rate that is no positive number.
+	 *
+	 * @dataProvider no_usable_rate
+	 * @param array<string, mixed> $meta
+	 */
+	public function test_an_order_in_another_currency_without_a_usable_rate_is_sent_as_charged( array $meta ): void {
+		$payload = ( new OrderPayloadBuilder() )->build( $this->usd_order( $meta ), 'u' );
+
+		self::assertSame( 'USD', $payload['currency'] );
+		self::assertSame( 50.0, $payload['total_amount'] );
+		self::assertSame( 6.25, $payload['discount_amount'] );
+		self::assertSame( 25.0, $payload['items'][0]['line_total'] );
+	}
+
+	/**
+	 * @return array<string, array{0: array<string, mixed>}>
+	 */
+	public static function no_usable_rate(): array {
+		return array(
+			'no rate on the order'                 => array( array() ),
+			'WooPayments rate against another one' => array(
+				array(
+					'_wcpay_multi_currency_order_exchange_rate'    => '1.25',
+					'_wcpay_multi_currency_order_default_currency' => 'GBP',
+				),
+			),
+			'CURCY main currency is another one'   => array(
+				array(
+					'wmc_order_info' => array(
+						'GBP' => array(
+							'rate'    => '1',
+							'is_main' => 1,
+						),
+						'USD' => array( 'rate' => '1.25' ),
+					),
+				),
+			),
+			'CURCY without the order currency'     => array(
+				array(
+					'wmc_order_info' => array(
+						'EUR' => array(
+							'rate'    => '1',
+							'is_main' => 1,
+						),
+					),
+				),
+			),
+			'zero rate'                            => array( array( '_base_currency_exchange_rate' => '0' ) ),
+			'negative rate'                        => array( array( '_base_currency_exchange_rate' => '-0.8' ) ),
+			'not a number'                         => array( array( '_base_currency_exchange_rate' => 'abc' ) ),
+			'a rate whose inverse is not finite'   => array(
+				array(
+					'_wcpay_multi_currency_order_exchange_rate'    => '1e-320',
+					'_wcpay_multi_currency_order_default_currency' => 'EUR',
+				),
+			),
+		);
+	}
+
+	public function test_an_order_in_the_store_currency_is_sent_as_charged_whatever_rate_it_carries(): void {
+		$order = $this->mock_order(
+			array(
+				'currency'             => 'EUR',
+				'total'                => '50.00',
+				'total_discount_gross' => '6.25',
+				'meta'                 => array( '_base_currency_exchange_rate' => '0.8' ),
+				'items'                => array(
+					$this->mock_item(
+						'C1',
+						2,
+						'25.00',
+						'20.00',
+						array(
+							'product_id'   => 3,
+							'subtotal_tax' => '6.25',
+							'total_tax'    => '5.00',
+						)
+					),
+				),
+			)
+		);
+
+		$payload = ( new OrderPayloadBuilder() )->build( $order, 'u' );
+
+		self::assertSame( 'EUR', $payload['currency'] );
+		self::assertSame( 50.0, $payload['total_amount'] );
+		self::assertSame( 6.25, $payload['discount_amount'] );
+		self::assertSame( 25.0, $payload['items'][0]['line_total'] );
+	}
+
+	public function test_converted_amounts_round_to_the_store_decimals_and_keep_the_sender_invariant(): void {
+		// 1 EUR = 1.37 USD. Lines 10.01 + 33.33 + 7.77 USD, shipping 4.89 USD,
+		// total 56.00 USD: each converted figure rounds to 2 decimals, so
+		// Σ line_total + shipping lands within rounding of total_amount.
+		$order = $this->mock_order(
+			array(
+				'currency' => 'USD',
+				'total'    => '56.00',
+				'meta'     => array( '_base_currency_exchange_rate' => (string) ( 1 / 1.37 ) ),
+				'items'    => array(
+					$this->mock_item( 'R1', 1, '10.01', '10.01', array( 'product_id' => 11 ) ),
+					$this->mock_item( 'R2', 3, '33.33', '33.33', array( 'product_id' => 12 ) ),
+					$this->mock_item( 'R3', 1, '7.77', '7.77', array( 'product_id' => 13 ) ),
+				),
+			)
+		);
+
+		$payload = ( new OrderPayloadBuilder() )->build( $order, 'u' );
+
+		self::assertSame( 40.88, $payload['total_amount'], '56.00 / 1.37 = 40.875… → 40.88' );
+		self::assertSame( array( 7.31, 24.33, 5.67 ), array_column( $payload['items'], 'line_total' ) );
+		self::assertSame( 8.11, $payload['items'][1]['unit_price'], 'The converted line ÷ qty.' );
+		$shipping = round( 4.89 / 1.37, 2 );
+		self::assertEqualsWithDelta(
+			$payload['total_amount'],
+			array_sum( array_column( $payload['items'], 'line_total' ) ) + $shipping,
+			0.02,
+			'Sender invariant (§5) after conversion: Σ line_total + shipping ≈ total_amount.'
+		);
+	}
+
+	public function test_a_store_with_no_price_decimals_rounds_converted_amounts_to_whole_units(): void {
+		$this->options['woocommerce_currency']           = 'JPY';
+		$this->options['woocommerce_price_num_decimals'] = '0';
+
+		$payload = ( new OrderPayloadBuilder() )->build( $this->usd_order( array( '_base_currency_exchange_rate' => '151.237' ) ), 'u' );
+
+		self::assertSame( 'JPY', $payload['currency'] );
+		self::assertSame( 7562.0, $payload['total_amount'], '50.00 × 151.237 = 7561.85 → 7562' );
+	}
+
+	/**
+	 * The fallback leaves a debug line with the order id and the two currency
+	 * codes only. Its own process: DebugLog writes only under WP_DEBUG, a
+	 * constant that would stay on for the rest of the suite.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_an_order_without_a_usable_rate_leaves_a_debug_line(): void {
+		define( 'WP_DEBUG', true );
+		if ( ! class_exists( \WC_Order::class ) ) {
+			// The suite's WC_Order shims live in other test files, which this
+			// process does not load; it dies with the process.
+			// phpcs:ignore Squiz.PHP.Eval.Discouraged -- test shim.
+			eval( 'class WC_Order { public function get_id() { return 0; } public function get_billing_email() { return ""; } public function get_status() { return ""; } public function get_currency() { return ""; } public function get_total() { return "0"; } public function get_total_discount( $ex_tax = true ) { return "0"; } public function get_items() { return array(); } public function get_date_created() { return null; } public function get_meta( $key = "", $single = true ) { return ""; } }' );
+		}
+
+		$log      = (string) tempnam( sys_get_temp_dir(), 'smly-log' );
+		$previous = (string) ini_set( 'error_log', $log );
+		$order    = $this->mock_order(
+			array(
+				'id'       => 42,
+				'currency' => 'USD',
+			)
+		);
+		try {
+			( new OrderPayloadBuilder() )->build( $order, 'u' );
+			$written = (string) file_get_contents( $log );
+		} finally {
+			ini_set( 'error_log', $previous );
+			unlink( $log );
+		}
+
+		self::assertStringContainsString( "order 42: placed in USD, the store currency is EUR and no exchange rate is stored on the order — sent in the order's currency", $written );
+		self::assertStringNotContainsString( 'example.test', $written );
+	}
+
+	/**
+	 * A USD order on the EUR store: total 50.00 USD, gross discount 6.25 USD,
+	 * one line of 2 — gross subtotal 31.25, gross total 25.00 USD.
+	 *
+	 * @param array<string, mixed> $meta
+	 */
+	private function usd_order( array $meta ): \WC_Order {
+		return $this->mock_order(
+			array(
+				'id'                   => 42,
+				'currency'             => 'USD',
+				'total'                => '50.00',
+				'total_discount_gross' => '6.25',
+				'meta'                 => $meta,
+				'items'                => array(
+					$this->mock_item(
+						'FX',
+						2,
+						'25.00',
+						'20.00',
+						array(
+							'product_id'   => 3,
+							'subtotal_tax' => '6.25',
+							'total_tax'    => '5.00',
+						)
+					),
+				),
+			)
+		);
 	}
 
 	public function test_items_carry_gross_unit_price_line_total_and_per_line_discount(): void {
