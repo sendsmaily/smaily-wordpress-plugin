@@ -255,8 +255,15 @@ final class WelcomeTriggerAudienceTest extends TestCase {
 		$this->classic_checkout( $user_id );
 		$this->assert_welcomed_once( $this->flush(), $this->email_of( $user_id ) );
 
-		// A later order, ticked again: this mode keeps no consent record, so the
-		// store cannot tell it from a first opt-in.
+		// A later order the same day, ticked again: one welcome per address a
+		// day (CON-510 audit, the form path's limit).
+		HookHandler::reset_seen();
+		$this->classic_checkout( $user_id );
+		self::assertSame( array(), $this->welcome_addresses( $this->flush() ) );
+
+		// A day later: this mode keeps no consent record, so the store cannot
+		// tell it from a first opt-in.
+		$this->a_day_passes( $this->email_of( $user_id ) );
 		HookHandler::reset_seen();
 		$this->classic_checkout( $user_id );
 		$this->assert_welcomed_once( $this->flush(), $this->email_of( $user_id ) );
@@ -434,6 +441,7 @@ final class WelcomeTriggerAudienceTest extends TestCase {
 		);
 
 		// A later checkout: the box is offered again, and they tick it.
+		$this->a_day_passes( $this->email_of( $user_id ) );
 		HookHandler::reset_seen();
 		$this->classic_checkout( $user_id );
 
@@ -488,6 +496,11 @@ final class WelcomeTriggerAudienceTest extends TestCase {
 				}
 			}
 		}
+	}
+
+	/** The address's one-welcome-a-day window ends (CON-510 audit). */
+	private function a_day_passes( string $email ): void {
+		delete_transient( HookHandler::FORM_WELCOME_COOLDOWN_PREFIX . wp_hash( strtolower( $email ) ) );
 	}
 
 	/** A logged-in buyer's classic checkout with the box ticked. */

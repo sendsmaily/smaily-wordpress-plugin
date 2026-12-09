@@ -724,6 +724,14 @@ consent), and where contact sync does not send the contact with the tick
 it first queues the contact itself, `is_unsubscribed` 0 + language, routed by
 `ContactAccount` (entity `<user>:consent` or `order:<id>`), so the workflow
 can branch on the language. A new storefront tick path goes through it too.
+Its welcome has the form path's limits — one shared rule,
+`HookHandler::enqueue_limited_welcome()` (CON-510 audit): one welcome per
+address per 24 h, a form signup and a tick counted together, and at most
+`FORM_WELCOME_CODES_PER_ADDRESS` codes per posting address (`REMOTE_ADDR`; a
+missing one shares one count), past which the welcome carries
+`discount_code_withheld`. The contact write is never held. **Integration-test
+trap:** a test that ticks one address twice must end the window in between
+(`WelcomeTriggerAudienceTest::a_day_passes()`).
 **The newsletter forms do the same (CON-478):** the block, the shortcode, the
 classic widget and the Elementor widget post to the public `POST /signup`
 route (`REST\SignupEndpoint`), which queues a subscribe (`is_unsubscribed` 0)
@@ -891,8 +899,10 @@ final filter `smaily_connect_contact_language`.
 recurring action every 15 minutes armed by `register_action_scheduler_jobs()`
 — as Magento, PrestaShop and Shopify read Smaily. `Bootstrap::
 on_contact_reconcile()` reads nothing before setup is finished, while contact
-sync is switched off (`ContactSyncMode::sync_enabled()` — new with CON-511;
-the daily tick read regardless), outside "Subscribers only", or while a
+sync AND the welcome are both switched off (`ContactSyncMode::sync_enabled()`
+/ `HookHandler::automation_enabled( 'welcome' )` — with the welcome on, a
+tick still subscribes in Smaily (CON-510), so the store's record must follow
+an unsubscribe there; CON-511 addendum), outside "Subscribers only", or while a
 second copy of the action is `in-progress` (two runs from one cursor could
 apply an older opt-in after a newer opt-out). The daily
 `smly_plus_contact_sync` tick only starts the contact refresh now — never
