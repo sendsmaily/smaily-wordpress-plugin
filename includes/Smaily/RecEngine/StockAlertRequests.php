@@ -32,6 +32,7 @@ class StockAlertRequests {
 	public const STATE_OPEN      = 'open';
 	public const STATE_CANCELLED = 'cancelled';
 	public const STATE_EXPIRED   = 'expired';
+	public const STATE_RESTOCKED = 'restocked';
 
 	/** Contract §6c Retention: an open request closes 90 days after requested_at. */
 	public const OPEN_DAYS = 90;
@@ -104,6 +105,32 @@ class StockAlertRequests {
 			array( '%s', '%s' ),
 			array( '%d', '%d', '%s' )
 		) > 0;
+	}
+
+	/**
+	 * Close every open request for the product as restocked (CON-516): it
+	 * can be ordered again, so the engine has sent or will send its one
+	 * email and the request is no longer open. Nothing is sent. Returns the
+	 * rows closed.
+	 *
+	 * @param string $closed_at UTC 'Y-m-d H:i:s'.
+	 */
+	public function close_restocked( int $product_id, string $closed_at ): int {
+		global $wpdb;
+
+		return (int) $wpdb->update(
+			$this->table(),
+			array(
+				'state'     => self::STATE_RESTOCKED,
+				'closed_at' => $closed_at,
+			),
+			array(
+				'product_id' => $product_id,
+				'state'      => self::STATE_OPEN,
+			),
+			array( '%s', '%s' ),
+			array( '%d', '%s' )
+		);
 	}
 
 	/**

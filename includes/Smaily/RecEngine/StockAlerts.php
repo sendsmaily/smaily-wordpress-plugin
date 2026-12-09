@@ -11,6 +11,7 @@ namespace Smaily\Connect\Smaily\RecEngine;
 
 defined( 'ABSPATH' ) || exit;
 
+use Smaily\Connect\DB\Migrator;
 use Smaily\Connect\Settings\RecEngineSettings;
 use Smaily\Connect\Smaily\ContactAudience;
 use Smaily\Connect\Smaily\RecEngine\Support\IsoDate;
@@ -39,6 +40,9 @@ use Smaily\Connect\Support\DebugLog;
  *   - request() / cancel() / request_guest(): the queue items (rule 5), each
  *     with a new event_id (IngestQueue). A logged-in request is also kept in
  *     the store's own copy (StockAlertRequests, rule 8); a guest's is not.
+ *   - on_stock_change(): a product or variation that can be ordered again
+ *     closes its open requests in that copy (CON-516) — the engine tells
+ *     the store nothing when it sends the email. Nothing is sent.
  *
  * Not final: unit tests double the clock and the product lookup.
  */
@@ -243,6 +247,27 @@ class StockAlerts {
 				'source'       => $source,
 			)
 		);
+	}
+
+	/**
+	 * woocommerce_product_set_stock_status / woocommerce_variation_set_stock_status
+	 * ($product_id, $stock_status, $product), CON-516: once the product can be
+	 * ordered again (in stock or on backorder, as product() reads it), its
+	 * open requests in the store's copy are closed, so My Account stops
+	 * listing them; the closed rows go with the janitor's retention. Nothing
+	 * is queued: the engine sends its email from its own stock signal. Waits
+	 * for migration 014's table (Migrator::schema_ready()), as the janitor
+	 * does.
+	 *
+	 * @param int|string $product_id
+	 * @param string     $stock_status
+	 * @param mixed      $product
+	 */
+	public function on_stock_change( $product_id, $stock_status = '', $product = null ): void {
+		if ( ! $product instanceof \WC_Product || ! $product->is_in_stock() || ! Migrator::schema_ready() ) {
+			return;
+		}
+		$this->requests->close_restocked( (int) $product->get_id(), gmdate( 'Y-m-d H:i:s', $this->now() ) );
 	}
 
 	/**

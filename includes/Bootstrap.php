@@ -876,6 +876,11 @@ final class Bootstrap {
 		// in_stock and the engine keeps recommending it (found 2026-06-12).
 		// Same ($id, $status, $product) signature; the handler covers both.
 		add_action( 'woocommerce_variation_set_stock_status', array( $catalog, 'on_stock_change' ), 10, 3 );
+		// A product that can be ordered again closes its open back-in-stock
+		// requests in the store's copy, so My Account stops listing them
+		// (CON-516). Nothing is sent.
+		add_action( 'woocommerce_product_set_stock_status', array( $this->stock_alerts(), 'on_stock_change' ), 10, 3 );
+		add_action( 'woocommerce_variation_set_stock_status', array( $this->stock_alerts(), 'on_stock_change' ), 10, 3 );
 		// before_delete_post (not delete_post): the product is still loadable,
 		// so the handler can capture its removal key before it's gone. A HARD
 		// delete of a parent product goes to the engine as a §3b catalog.remove

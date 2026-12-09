@@ -2,8 +2,9 @@
 /**
  * Integration (CON-360): "Notify me when it's back" against the mock engine —
  * the public route, the queue and the §6c flush, the store's own copy, the
- * §12 gate, a 404 from §6c, the privacy export and erasure and the
- * retention prune. A real product page in a theme is human acceptance.
+ * §12 gate, a 404 from §6c, the privacy export and erasure, the
+ * retention prune and a restock closing the open requests (CON-516). A real
+ * product page in a theme is human acceptance.
  *
  * @package Smaily\Connect\Tests\Integration
  */
@@ -240,6 +241,59 @@ final class RecEngineStockAlertsTest extends TestCase {
 			'Open 90 days, closed kept 30 days.'
 		);
 		$requests->delete_for_user( 9001 );
+	}
+
+	public function test_a_product_or_variation_back_in_stock_closes_its_open_requests_and_sends_nothing(): void {
+		$parent = new \WC_Product_Variable();
+		$parent->set_name( 'CON-516 variable' );
+		$parent->set_status( 'publish' );
+		$parent_id = (int) $parent->save();
+		$variation = new \WC_Product_Variation();
+		$variation->set_parent_id( $parent_id );
+		$variation->set_status( 'publish' );
+		$variation->set_stock_status( 'outofstock' );
+		$variation_id = (int) $variation->save();
+		$other        = new \WC_Product_Simple();
+		$other->set_name( 'CON-516 still sold out' );
+		$other->set_status( 'publish' );
+		$other->set_stock_status( 'outofstock' );
+		$other_id = (int) $other->save();
+
+		$requests = new StockAlertRequests();
+		$at       = gmdate( 'Y-m-d H:i:s', time() - DAY_IN_SECONDS );
+		try {
+			$requests->open( 9002, $this->product_id, 'woo-' . $this->product_id, true, $at );
+			$requests->open( 9003, $this->product_id, 'woo-' . $this->product_id, true, $at );
+			$requests->open( 9002, $variation_id, 'woo-' . $variation_id, true, $at );
+			$requests->open( 9002, $other_id, 'woo-' . $other_id, true, $at );
+
+			$simple = wc_get_product( $this->product_id );
+			$simple->set_name( 'CON-516 renamed, still sold out' );
+			$simple->save();
+			self::assertSame( array( $this->product_id ), $requests->open_for_user( 9003 ), 'A save that keeps it out of stock leaves the request open.' );
+
+			$simple->set_stock_status( 'instock' );
+			$simple->save();
+			$variation = wc_get_product( $variation_id );
+			$variation->set_stock_status( 'onbackorder' );
+			$variation->save();
+
+			self::assertSame( array( $other_id ), $requests->open_for_user( 9002 ), 'Only the product that stays out of stock is still open.' );
+			self::assertSame( array(), $requests->open_for_user( 9003 ) );
+			$states = array_column( $requests->all_for_user( 9002 ), 'state', 'product_id' );
+			self::assertSame( StockAlertRequests::STATE_RESTOCKED, $states[ $this->product_id ] );
+			self::assertSame( StockAlertRequests::STATE_RESTOCKED, $states[ $variation_id ] );
+
+			self::assertSame( 0, $this->rows_of( StockAlertFlusher::EVENT_CANCEL ), 'No §6c cancel is queued.' );
+			self::assertSame( 0, $this->rows_of( StockAlertFlusher::EVENT_REQUEST ) );
+			$this->flush();
+			self::assertSame( array(), self::$engine->stock_alert_items(), 'Nothing reaches §6c.' );
+		} finally {
+			$requests->delete_for_user( 9002 );
+			$requests->delete_for_user( 9003 );
+			wc_get_product( $other_id )->delete( true );
+			wc_get_product( $parent_id )->delete( true );
+		}
 	}
 
 	// --- helpers -----------------------------------------------------------

@@ -8,7 +8,8 @@
 -- here (its typed address stays only in the queue row until the engine has
 -- answered).
 --
--- state: open | cancelled | expired. The daily janitor (QueueJanitor) follows
+-- state: open | cancelled | expired | restocked (the product can be ordered
+-- again, CON-516). The daily janitor (QueueJanitor) follows
 -- the engine's retention: an open row expires 90 days after requested_at, a
 -- closed row is deleted 30 days after closed_at. The WP Privacy exporter and
 -- eraser read and delete a user's rows (GdprHandler).
