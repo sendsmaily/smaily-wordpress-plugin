@@ -248,6 +248,8 @@ export function EventLog({ initialStatus = '' }: { initialStatus?: string }): Re
   // Rows failed outside the 24h window (e.g. months ago, no fresh failures)
   // never trip the banner below, so this is the only bulk-retry path for them.
   const hasFailedRows = rows.some((row) => row.status === 'failed');
+  const intro = __('Sync activity across the Smaily and recommendation-engine queues. Read-only.', 'smaily-connect');
+  const retentionText = retentionSentence(retention);
 
   return (
     <div className="space-y-4">
@@ -293,12 +295,7 @@ export function EventLog({ initialStatus = '' }: { initialStatus?: string }): Re
 
       <Card
         title={__('Event log', 'smaily-connect')}
-        description={[
-          __('Sync activity across the Smaily and recommendation-engine queues. Read-only.', 'smaily-connect'),
-          retentionSentence(retention),
-        ]
-          .filter((part) => part !== '')
-          .join(' ')}
+        description={retentionText === '' ? intro : `${intro} ${retentionText}`}
       >
         <div className="flex flex-wrap items-end gap-3">
           <Select
