@@ -89,6 +89,9 @@ may proceed once Erkki has dispositioned L1–L3** (fix, or accept in
 DECISIONS CON-520), and its release gate (Plugin Check on the built ZIP)
 is green.
 
+Erkki dispositioned every Low on 2026-12-11 (see "Disposition"): L1 and L3
+are fixed on this branch (PR #478), L2 is accepted and documented.
+
 ## Findings
 
 | # | Severity | Where | Summary | Before release? |
@@ -285,3 +288,12 @@ route keeps its guards and its per-user write. The opt-out memory meets the
 do is outlive the events that silently void it — a salt rotation (L2), a
 user deletion or an email change (L3) — and its user meta is left behind by
 uninstall (L1). Erkki decides whether to close them before 3.31.0.
+
+## Disposition (2026-12-11, Erkki)
+
+| # | Disposition |
+|---|---|
+| L1 (Low) | **Fixed in `49e6af6`** (PR #478) — `uninstall.php` deletes `_smaily_opted_out_at` beside `smly_dismissed_banners`; `UninstallCleanupTest::test_deletes_the_opt_out_and_dismissed_banner_user_meta` pins both keys from their class constants (fails without the line). |
+| L2 (Low) | **Accepted and documented in `a87da91`** — a salt rotation is rare, and an unkeyed hash (or one under a key stored beside the hashes) would be weaker pseudonymisation. DECISIONS "CON-520" addendum; one sentence in the docs site's "Unsubscribes and deletes in Smaily" paragraph (EN + ET), for Erkki's proofread. No code change. |
+| L3 (Low) | **Fixed in `48068ee`** — `OptOutMemory::on_user_deleted()` (`delete_user`, `wpmu_delete_user`) copies a deleted user's record, with its date, to the hashed option under its address; `on_profile_update()` (`profile_update`) adds the OLD address there when the email changes, the meta staying on the user. The same new consent clears either; the exporter and the eraser find them by address; an erasure keeps its suppression behaviour. Unit `OptOutMemoryTest` (4 tests) and integration `SmailyOptOutMemoryTest::test_a_deleted_customer_stays_held_back_under_the_address` / `…::test_an_email_change_keeps_the_old_address_held_back` (both fail with the hooks unbound). DECISIONS "CON-520" addendum; CLAUDE.md CON-520 note. |
+| I1–I5 | Accepted as written (Info). I3's probe stays STATUS handoff (1). |

@@ -48,6 +48,10 @@ later change of the shop's tax display leaves the engine's prices on the
 old basis (L2). **RESULT: 3.31.0 may proceed once Erkki has dispositioned
 L1–L2**, and its release gate (Plugin Check on the built ZIP) is green.
 
+Erkki dispositioned both Lows on 2026-12-11 (see "Disposition"): L2 is
+fixed on this branch (PR #478); L1 becomes a separate Story after the
+release.
+
 ## Findings
 
 | # | Severity | Where | Summary | Before release? |
@@ -194,6 +198,11 @@ the tax display, press Import now on the Products card.
   errors; the two suppressions added carry correct reasons (security
   report). The union types `string|array` need PHP 8.0, the plugin's floor.
 
-## Disposition
+## Disposition (2026-12-11, Erkki)
 
-Pending — Erkki decides L1 and L2 (and the security report's L1–L3).
+| # | Disposition |
+|---|---|
+| L1 (Low) | **No change in this release** — a separate Story after 3.31.0 (the orchestrator files it in Linear); the option's growth and storage are decided there. |
+| L2 (Low) | **Fixed in `4cd91e7`** (PR #478) — `Integrations\WooCommerce\TaxSettingsHookHandler` on `update_option_` of `woocommerce_calc_taxes`, `woocommerce_prices_include_tax` and `woocommerce_tax_display_shop` restarts the products import through `Bootstrap::restart_rec_import( 'products' )` when the change moves `ShopPriceBasis::conversion()`, while connected, for a user who can `manage_woocommerce` or WP-CLI (never a shopper), once per request. Unit `TaxSettingsHookHandlerTest` (7 tests) and integration `RecEngineCatalogPriceBasisTest::test_a_tax_display_change_restarts_the_products_import` (fails with the hook unbound) / `…_by_a_shopper_or_while_disconnected_restarts_nothing`. DECISIONS "CON-518" addendum; CLAUDE.md CON-518 note; one sentence on the docs site's "Product prices" paragraph (EN + ET). |
+| I4 | Closed with security L1 (`49e6af6`). |
+| I1–I3, I5–I7 | Accepted as written (Info); I7 goes into the 3.31.0 release notes. |
