@@ -36,7 +36,7 @@ use Smaily\Connect\Settings\Credentials;
  * (re/docs/smaily-api/reference/action-log.md).
  *
  * Runs in every contact sync mode (CON-520). An `optin` is mirrored into
- * the flag only in consent mode (`ContactSyncMode::reconciles()`): in the
+ * the flag only in consent mode (`ContactSyncMode::mirrors_optins()`): in the
  * other modes the store's own sync creates contacts subscribed, so an
  * `optin` there is no sign of the shopper's consent.
  *
@@ -158,7 +158,7 @@ final class ContactReconciler {
 	 * @return int Number of WP users whose opt-in flag changed.
 	 */
 	public function rebaseline(): int {
-		if ( ! $this->mode->reconciles() ) {
+		if ( ! $this->mode->mirrors_optins() ) {
 			return 0;
 		}
 
@@ -196,7 +196,7 @@ final class ContactReconciler {
 	 * correct, no write for a non-WP / engine-only contact).
 	 */
 	private function apply( string $email, string $action ): int {
-		if ( ! function_exists( 'get_user_by' ) || ( $action === 'optin' && ! $this->mode->reconciles() ) ) {
+		if ( ! function_exists( 'get_user_by' ) || ( $action === 'optin' && ! $this->mode->mirrors_optins() ) ) {
 			return 0;
 		}
 

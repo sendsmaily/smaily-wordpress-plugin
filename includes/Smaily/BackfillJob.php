@@ -521,7 +521,7 @@ class BackfillJob implements BackfillJobInterface {
 			// An unsubscribe or delete in Smaily the store remembers
 			// (CON-520): this send carries no status, so Smaily would create
 			// the contact subscribed. Not synced, nor counted as synced.
-			if ( OptOutMemory::holds_back( array( 'email' => (string) $user->user_email ) ) ) {
+			if ( OptOutMemory::remembers( (string) $user->user_email ) ) {
 				++$opt_out_skips;
 				continue;
 			}
