@@ -23,6 +23,7 @@ use Smaily\Connect\Smaily\CartFlusher;
 use Smaily\Connect\Smaily\ContactReconciler;
 use Smaily\Connect\Smaily\ContactSyncMode;
 use Smaily\Connect\Smaily\EventQueue;
+use Smaily\Connect\Smaily\OptOutMemory;
 use Smaily\Connect\Smaily\SubscriberPayloadBuilder;
 use Smaily\Connect\Tests\Unit\Support\FakeRecEngineSettings;
 use Smaily_Connect\Includes\Options;
@@ -125,6 +126,8 @@ final class HookHandlerTest extends TestCase {
 		Functions\when( 'get_transient' )->justReturn( false );
 		Functions\when( 'set_transient' )->justReturn( true );
 		Functions\when( 'wp_hash' )->alias( 'md5' );
+		// No address is remembered as opted out in Smaily (CON-520).
+		Functions\when( 'get_user_by' )->justReturn( false );
 
 		// Default Settings: subscriber sync on, welcome / first_order off.
 		Functions\when( 'get_option' )->alias(
@@ -1516,6 +1519,48 @@ final class HookHandlerTest extends TestCase {
 		);
 	}
 
+	/**
+	 * CON-520: the shopper's own tick in the store forgets an unsubscribe the
+	 * store remembers from Smaily, and — where contact sync sends the
+	 * contact without a status — subscribes them again, welcome or not.
+	 */
+	public function test_a_my_account_tick_forgets_a_smaily_unsubscribe_and_subscribes_again(): void {
+		$this->welcome_store( ContactSyncMode::MODE_LEGITIMATE_INTEREST, array( 'smly_plus_welcome_enabled' => false ) );
+		$handler = new HookHandler( $this->queue );
+		$this->wire_user_meta( $handler );
+		$this->remembered( $this->fake_user( 47, 'shopper@example.test', '', '' ) );
+
+		$this->drive_my_account( 47, '1' );
+
+		self::assertArrayNotHasKey( OptOutMemory::USER_META, $this->user_meta[47] );
+		$this->assert_subscribed_once( '47:consent', 'shopper@example.test' );
+	}
+
+	public function test_a_registration_tick_forgets_a_smaily_unsubscribe_and_subscribes_again(): void {
+		$this->welcome_store( ContactSyncMode::MODE_LEGITIMATE_INTEREST, array( 'smly_plus_welcome_enabled' => false ) );
+		$handler = new HookHandler( $this->queue );
+		$this->wire_user_meta( $handler );
+		$this->remembered( $this->fake_user( 44, 'registrant@example.test', '', '' ) );
+
+		$this->drive_registration( $handler, 44 );
+
+		self::assertArrayNotHasKey( OptOutMemory::USER_META, $this->user_meta[44] );
+		$this->assert_subscribed_once( '44:consent', 'registrant@example.test' );
+	}
+
+	public function test_a_staff_edit_of_the_newsletter_field_keeps_a_smaily_unsubscribe(): void {
+		$this->welcome_store( ContactSyncMode::MODE_CONSENT );
+		$handler = new HookHandler( $this->queue );
+		$this->wire_user_meta( $handler );
+		$this->remembered( $this->fake_user( 47, 'shopper@example.test', '', '' ) );
+
+		// Outside run_as_storefront_optin(): wp-admin's user screen, or an import.
+		update_user_meta( 47, 'user_newsletter', '1' );
+
+		self::assertSame( 1700000000, $this->user_meta[47][ OptOutMemory::USER_META ] );
+		self::assertSame( array(), $this->welcomes() );
+	}
+
 	public function test_checkout_only_mode_welcomes_every_tick_and_subscribes_an_account_tick_itself(): void {
 		$this->welcome_store( ContactSyncMode::MODE_CHECKOUT_OPTIN );
 		$handler = new HookHandler( $this->queue );
@@ -1808,6 +1853,26 @@ final class HookHandlerTest extends TestCase {
 			array_search( HookHandler::EVENT_AUTOMATION_WELCOME, array_column( $this->enqueued, 'type' ), true ),
 			array_search( $consent_entity_id, $order, true )
 		);
+	}
+
+	/**
+	 * The store remembers this user as unsubscribed in Smaily (CON-520):
+	 * get_userdata() and get_user_by() answer for them, and the user meta
+	 * wire_user_meta() keeps can be deleted.
+	 */
+	private function remembered( \WP_User $user ): void {
+		$this->known_users( $user );
+		Functions\when( 'get_user_by' )->alias(
+			static fn ( string $field, string $email ) => $email === $user->user_email ? $user : false
+		);
+		$meta = &$this->user_meta;
+		Functions\when( 'delete_user_meta' )->alias(
+			static function ( int $user_id, string $key ) use ( &$meta ): bool {
+				unset( $meta[ $user_id ][ $key ] );
+				return true;
+			}
+		);
+		$this->user_meta[ (int) $user->ID ][ OptOutMemory::USER_META ] = 1700000000;
 	}
 
 	/** get_userdata() answers for exactly these users. */

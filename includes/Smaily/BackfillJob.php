@@ -464,6 +464,7 @@ class BackfillJob implements BackfillJobInterface {
 
 		$fresh_skips    = 0;
 		$audience_skips = 0;
+		$opt_out_skips  = 0;
 		$refused        = array();
 		$not_built      = array();
 		$last_refusal   = '';
@@ -475,6 +476,14 @@ class BackfillJob implements BackfillJobInterface {
 			// not POSTed, like a fresh-skip — the cursor still advances.
 			if ( ! $this->audience()->should_sync_user( $user ) ) {
 				++$audience_skips;
+				continue;
+			}
+
+			// An unsubscribe or delete in Smaily the store remembers
+			// (CON-520): this send carries no status, so Smaily would create
+			// the contact subscribed. Not synced, nor counted as synced.
+			if ( OptOutMemory::holds_back( array( 'email' => (string) $user->user_email ) ) ) {
+				++$opt_out_skips;
 				continue;
 			}
 
@@ -583,10 +592,11 @@ class BackfillJob implements BackfillJobInterface {
 
 		\Smaily\Connect\Support\DebugLog::write(
 			sprintf(
-				'[smaily-connect backfill.batch] synced=%d fresh_skipped=%d audience_skipped=%d',
+				'[smaily-connect backfill.batch] synced=%d fresh_skipped=%d audience_skipped=%d opted_out_in_smaily=%d',
 				$synced,
 				$fresh_skips,
-				$audience_skips
+				$audience_skips,
+				$opt_out_skips
 			)
 		);
 

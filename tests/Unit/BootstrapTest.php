@@ -133,10 +133,10 @@ final class BootstrapTest extends TestCase {
 
 	/**
 	 * CON-511: the unsubscribe sync-back runs on its own action, every 15
-	 * minutes — only once setup is finished, contact sync or the welcome is
-	 * on (CQ-L3 addendum: a tick subscribes with contact sync off, CON-510)
-	 * and the mode is "Subscribers only". Reading Smaily needs a client, so a
-	 * credentials read tells a run from a skip.
+	 * minutes — only once setup is finished and contact sync or the welcome
+	 * is on (CQ-L3 addendum: a tick subscribes with contact sync off,
+	 * CON-510), in every contact sync mode (CON-520). Reading Smaily needs a
+	 * client, so a credentials read tells a run from a skip.
 	 *
 	 * @dataProvider contact_reconcile_gates
 	 *
@@ -183,15 +183,16 @@ final class BootstrapTest extends TestCase {
 				) + $open,
 				true,
 			),
-			'all customers mode, the welcome on' => array(
+			'all customers mode, contact sync off, the welcome on' => array(
 				array(
-					'smly_plus_contact_sync_mode' => 'legitimate_interest',
-					'smly_plus_welcome_enabled'   => '1',
+					'smly_plus_contact_sync_mode'            => 'legitimate_interest',
+					'smaily_connect_subscriber_sync_enabled' => '',
+					'smly_plus_welcome_enabled'              => '1',
 				) + $open,
-				false,
+				true,
 			),
-			'all customers mode'        => array( array( 'smly_plus_contact_sync_mode' => 'legitimate_interest' ) + $open, false ),
-			'checkout opt-in mode'      => array( array( 'smly_plus_contact_sync_mode' => 'checkout_optin' ) + $open, false ),
+			'all customers mode'        => array( array( 'smly_plus_contact_sync_mode' => 'legitimate_interest' ) + $open, true ),
+			'checkout opt-in mode'      => array( array( 'smly_plus_contact_sync_mode' => 'checkout_optin' ) + $open, true ),
 		);
 	}
 

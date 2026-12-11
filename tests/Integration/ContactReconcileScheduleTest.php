@@ -19,6 +19,7 @@ use Smaily\Connect\Smaily\ContactAudience;
 use Smaily\Connect\Smaily\ContactReconciler;
 use Smaily\Connect\Smaily\ContactSyncMode;
 use Smaily\Connect\Smaily\EventQueue;
+use Smaily\Connect\Smaily\OptOutMemory;
 use Smaily\Connect\Tests\Integration\Support\EnvScrub;
 use Smaily\Connect\Tests\Integration\Support\PipelineFixture;
 use Smaily_Connect\Integrations\WooCommerce\Profile_Settings;
@@ -165,11 +166,20 @@ final class ContactReconcileScheduleTest extends TestCase {
 		self::assertFalse( Profile_Settings::current_user_subscribed(), 'The checkout shows the box again.' );
 	}
 
-	public function test_nothing_is_read_outside_the_subscribers_only_mode(): void {
-		foreach ( array( ContactSyncMode::MODE_LEGITIMATE_INTEREST, ContactSyncMode::MODE_CHECKOUT_OPTIN ) as $mode ) {
+	/**
+	 * CON-520: every contact sync mode reads Smaily, so an unsubscribe there
+	 * reaches the store and is remembered (OptOutMemory) in each one.
+	 */
+	public function test_every_mode_reads_unsubscribes(): void {
+		foreach ( array( ContactSyncMode::MODE_LEGITIMATE_INTEREST, ContactSyncMode::MODE_CHECKOUT_OPTIN ) as $seq => $mode ) {
 			update_option( ContactSyncMode::OPTION_MODE, $mode );
+			$user = $this->make_subscriber();
 
-			self::assertSame( array(), $this->run_action( array() ), $mode . ' reads nothing.' );
+			$requests = $this->run_action( $this->optout( 20 + $seq, $user ) );
+
+			self::assertNotSame( array(), $this->history_reads( $requests ), $mode . ' reads Smaily.' );
+			self::assertSame( 0, (int) get_user_meta( $user, ContactAudience::OPTIN_META, true ), $mode );
+			self::assertGreaterThan( 0, OptOutMemory::remembered_at( (string) get_userdata( $user )->user_email ), $mode );
 		}
 	}
 

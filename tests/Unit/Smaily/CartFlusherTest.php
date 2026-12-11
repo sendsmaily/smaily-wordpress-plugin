@@ -31,6 +31,9 @@ final class CartFlusherTest extends TestCase {
 		// Default: legacy status option with no autoresponder id; individual
 		// tests override.
 		$this->stub_status_option( 0 );
+		// OptOutMemory (CON-520): no contact is remembered unless a test says so.
+		Functions\when( 'wp_hash' )->returnArg();
+		Functions\when( 'get_user_by' )->justReturn( false );
 	}
 
 	protected function tearDown(): void {

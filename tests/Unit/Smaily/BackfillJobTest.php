@@ -21,6 +21,7 @@ use Smaily\Connect\Smaily\BackfillJobInterface;
 use Smaily\Connect\Smaily\Client;
 use Smaily\Connect\Smaily\ContactSyncMode;
 use Smaily\Connect\Smaily\EventQueue;
+use Smaily\Connect\Smaily\OptOutMemory;
 use Smaily\Connect\Smaily\RecEngine\Backfill\AbstractBackfillJob;
 
 final class BackfillJobTest extends TestCase {
@@ -66,6 +67,9 @@ final class BackfillJobTest extends TestCase {
 		Functions\when( 'delete_option' )->justReturn( true );
 		Functions\when( 'get_site_url' )->justReturn( 'http://example.test' );
 		Functions\when( 'get_bloginfo' )->justReturn( 'Example Shop' );
+		// OptOutMemory (CON-520): no contact is remembered unless a test says so.
+		Functions\when( 'wp_hash' )->returnArg();
+		Functions\when( 'get_user_by' )->justReturn( false );
 	}
 
 	protected function tearDown(): void {
@@ -243,6 +247,57 @@ final class BackfillJobTest extends TestCase {
 		$result = ( new BackfillJob( $client ) )->process_batch();
 
 		self::assertSame( 0, $result['processed'], 'No API calls because all users were already fresh.' );
+	}
+
+	/**
+	 * CON-520: the refresh sends a contact without a status, so Smaily would
+	 * create a contact deleted there as subscribed — a contact the store
+	 * remembers as unsubscribed or deleted in Smaily is not sent.
+	 */
+	public function test_process_batch_skips_a_contact_remembered_as_opted_out_in_smaily(): void {
+		$wpdb            = $this->fake_wpdb_for_process_batch(
+			array(
+				'id'              => 77,
+				'cursor_value'    => '0',
+				'processed_count' => '0',
+				'total_count'     => '2',
+			),
+			array( 1, 2 )
+		);
+		$GLOBALS['wpdb'] = $wpdb;
+
+		Functions\when( 'get_users' )->justReturn(
+			array(
+				$this->fake_user( 1, 'gone@x.test' ),
+				$this->fake_user( 2, 'b@x.test' ),
+			)
+		);
+		Functions\when( 'get_user_by' )->alias(
+			fn ( string $field, string $email ) => $email === 'gone@x.test' ? $this->fake_user( 1, $email ) : false
+		);
+		Functions\when( 'get_user_meta' )->alias(
+			static function ( int $user_id, string $key ) {
+				if ( $key === 'user_newsletter' ) {
+					return '1';
+				}
+				return $key === OptOutMemory::USER_META && $user_id === 1 ? '1700000000' : '';
+			}
+		);
+
+		$sent   = array();
+		$client = $this->createMock( Client::class );
+		$client->method( 'upsert_subscribers' )->willReturnCallback(
+			static function ( array $rows ) use ( &$sent ): array {
+				$sent[] = $rows[0]['email'];
+				return array( 'code' => 101 );
+			}
+		);
+
+		$result = ( new BackfillJob( $client ) )->process_batch( 10 );
+
+		self::assertSame( array( 'b@x.test' ), $sent );
+		self::assertSame( 1, $result['processed'] );
+		self::assertSame( 1, $wpdb->updates[0]['data']['synced_count'], 'Not counted as synced.' );
 	}
 
 	public function test_process_batch_returns_completed_when_no_state_row_exists(): void {

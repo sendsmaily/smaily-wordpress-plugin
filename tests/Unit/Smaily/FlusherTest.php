@@ -21,6 +21,7 @@ use Smaily\Connect\Smaily\Client;
 use Smaily\Connect\Smaily\ContactSyncMode;
 use Smaily\Connect\Smaily\EventQueue;
 use Smaily\Connect\Smaily\Flusher;
+use Smaily\Connect\Smaily\OptOutMemory;
 use Smaily\Connect\Smaily\StaleSubscription;
 use Smaily\Connect\Smaily\WorkflowMatch;
 use Smaily\Connect\Smaily\WorkflowResolverInterface;
@@ -30,6 +31,10 @@ final class FlusherTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
+		// OptOutMemory (CON-520): no contact is remembered unless a test says so.
+		Monkey\Functions\when( 'wp_hash' )->returnArg();
+		Monkey\Functions\when( 'get_user_by' )->justReturn( false );
+		Monkey\Functions\when( 'get_option' )->alias( static fn ( string $key, $fallback = false ) => $fallback );
 	}
 
 	protected function tearDown(): void {
@@ -798,6 +803,29 @@ final class FlusherTest extends TestCase {
 		return $client;
 	}
 
+	/**
+	 * CON-520: a buyer the store remembers as deleted in Smaily reads there
+	 * as not found, and the email would create them subscribed — skipped in
+	 * every mode, without a read, like a Smaily unsubscribe.
+	 */
+	public function test_a_first_order_email_to_a_buyer_remembered_as_opted_out_in_smaily_is_skipped(): void {
+		Monkey\Functions\when( 'get_option' )->alias(
+			static fn ( string $key, $fallback = false ) => array(
+				ContactSyncMode::OPTION_MODE => ContactSyncMode::MODE_LEGITIMATE_INTEREST,
+				OptOutMemory::OPTION         => array( md5( 'buyer@example.test' ) => 1700000000 ),
+			)[ $key ] ?? $fallback
+		);
+		$queue  = $this->fake_queue( array( $this->first_order_event( 33 ) ) );
+		$router = $this->router_running_before_send();
+		$client = $this->createMock( Client::class );
+		$client->expects( self::never() )->method( 'get_contact_consent' );
+
+		( new Flusher( $queue, $router, static fn () => $client, $this->no_discounts() ) )->flush();
+
+		self::assertSame( array(), $router->posted );
+		self::assertSame( AutomationConsent::REASON_UNSUBSCRIBED, EventQueue::skip_reason( (string) $queue->exchanges[33]['response'] ) );
+	}
+
 	public function test_consent_mode_skips_a_first_order_email_to_a_buyer_with_no_consent_anywhere(): void {
 		$this->stub_mode( ContactSyncMode::MODE_CONSENT );
 		Monkey\Functions\when( 'get_user_meta' )->justReturn( '' );
@@ -1153,6 +1181,42 @@ final class FlusherTest extends TestCase {
 		( new Flusher( $queue, $this->automation_router_returning_true(), static fn () => $client, $this->no_discounts() ) )->flush();
 
 		self::assertSame( array( 3 ), $queue->marked_sent );
+	}
+
+	/**
+	 * CON-520: a contact the store remembers as unsubscribed or deleted in
+	 * Smaily is neither created nor subscribed again — only an unsubscribe
+	 * of it goes. The row closes as skipped with its reason.
+	 */
+	public function test_a_contact_remembered_as_opted_out_in_smaily_is_sent_only_to_unsubscribe(): void {
+		Monkey\Functions\when( 'get_option' )->alias(
+			static fn ( string $key, $fallback = false ) => $key === OptOutMemory::OPTION ? array( md5( 'a@b.c' ) => 1700000000 ) : $fallback
+		);
+		$data_sync = array(
+			'id'         => 2,
+			'event_type' => HookHandler::EVENT_CONTACT_SYNC,
+			'payload'    => json_encode( array( 'email' => 'a@b.c', 'fields' => array() ) ),
+		);
+		$queue     = $this->fake_queue( array( $data_sync, $this->consent_event( 3, 0 ), $this->consent_event( 4, 1 ) ) );
+
+		$sent   = array();
+		$client = $this->createMock( Client::class );
+		$client->method( 'upsert_subscribers' )->willReturnCallback(
+			static function ( array $rows ) use ( &$sent ): array {
+				$sent[] = $rows[0];
+				return array( 'code' => 101 );
+			}
+		);
+
+		( new Flusher( $queue, $this->automation_router_returning_true(), static fn () => $client, $this->no_discounts() ) )->flush();
+
+		self::assertSame( array( 2, 3, 4 ), $queue->marked_sent );
+		self::assertCount( 1, $sent, 'Only the unsubscribe reached Smaily.' );
+		self::assertSame( 1, $sent[0]['is_unsubscribed'] );
+		foreach ( array( 2, 3 ) as $id ) {
+			self::assertNull( $queue->exchanges[ $id ]['sent'] );
+			self::assertSame( OptOutMemory::REASON, EventQueue::skip_reason( (string) $queue->exchanges[ $id ]['response'] ) );
+		}
 	}
 
 	/**

@@ -18,11 +18,13 @@ defined( 'ABSPATH' ) || exit;
  * the reconciler, and AutomationRouter. See docs/CONTACT_SYNC_MODES.md.
  *
  * Presets:
- *   - legitimate_interest — all registered customers; no opt-in filter; no
- *     reconcile.
- *   - consent (DEFAULT)   — only opted-in (user_newsletter=1); bidirectional
- *     Smaily<->WP reconcile.
+ *   - legitimate_interest — all registered customers; no opt-in filter.
+ *   - consent (DEFAULT)   — only opted-in (user_newsletter=1); a Smaily
+ *     opt-in is mirrored back into WP too.
  *   - checkout_optin      — no account sync; checkout checkbox only (guests).
+ *
+ * In every preset an unsubscribe, delete or complaint in Smaily reaches WP
+ * and is remembered (ContactReconciler, OptOutMemory — CON-520).
  *
  * Automation triggers behave the same under every preset: they never
  * re-subscribe a contact who unsubscribed in Smaily (PRO-1716).
@@ -120,7 +122,10 @@ final class ContactSyncMode {
 		return $this->mode() === self::MODE_LEGITIMATE_INTEREST && $this->bool_option( self::OPTION_INCLUDE_GUESTS );
 	}
 
-	/** The store mirrors Smaily's unsubscribes/returns back into WP (consent only). */
+	/**
+	 * The store mirrors a return (an opt-in) in Smaily back into WP — consent
+	 * only. An unsubscribe is mirrored in every mode (CON-520).
+	 */
 	public function reconciles(): bool {
 		return $this->mode() === self::MODE_CONSENT;
 	}
