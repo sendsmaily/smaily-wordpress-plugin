@@ -77,7 +77,7 @@ export function Dashboard({ state }: DashboardProps): React.JSX.Element {
     dismissNotice('ci_invitation').catch(() => undefined);
   }, []);
   // The AI assistant invitation (CON-389) closes for this user for good.
-  const [mcpBannerClosed, setMcpBannerClosed] = useState(banners.mcpBannerDismissed !== false);
+  const [mcpBannerClosed, setMcpBannerClosed] = useState(banners.mcpBannerDismissed);
   const handleCloseMcpBanner = useCallback((): void => {
     setMcpBannerClosed(true);
     // A failed request only means the banner returns on the next load.

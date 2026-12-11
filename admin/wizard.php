@@ -96,7 +96,7 @@ function smaily_connect_register_admin_pages(): void {
 	// The Smaily MCP (CON-389): while a Smaily marketing account is
 	// connected, "AI assistant" opens its introduction page in a new tab.
 	// The link is all there is — no credentials, no request, no store data.
-	if ( current_user_can( $capability ) && ( new \Smaily\Connect\Report\ReportBuilder() )->main_credentials() !== null ) {
+	if ( current_user_can( $capability ) && \Smaily\Connect\Notifications\NotificationManager::smaily_account_connected() ) {
 		add_submenu_page(
 			'smaily-connect-dashboard',
 			__( 'AI assistant', 'smaily-connect' ),

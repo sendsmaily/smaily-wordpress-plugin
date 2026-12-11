@@ -65,11 +65,7 @@ class NoticesEndpoint {
 			return new WP_REST_Response( array( 'error' => 'unknown_key' ), 400 );
 		}
 
-		if ( $key === NotificationManager::MCP_BANNER_KEY ) {
-			NotificationManager::record_user_dismissal( $key );
-		} else {
-			NotificationManager::record_dismissal( $key );
-		}
+		NotificationManager::dismiss_banner( $key );
 
 		return new WP_REST_Response( array( 'dismissed' => true ), 200 );
 	}

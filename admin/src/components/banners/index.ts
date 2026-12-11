@@ -16,7 +16,8 @@ let boot: BannerBoot | null = null;
  * The boot payload's `banners` (CON-350, CON-351), read once per page load:
  * the payload does not change while the page is open. Without one — a boot
  * blob written before it, or a test — no Smaily invitation shows (the
- * account reads as connected), no AI assistant invitation shows, and the
+ * account reads as connected), no AI assistant invitation shows (a blob
+ * written before CON-389 has no `mcpBannerDismissed`), and the
  * Campaign Intelligence banner follows the screen's own state alone.
  */
 export function bannerBoot(): BannerBoot {

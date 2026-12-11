@@ -26,9 +26,12 @@ final class NotificationManagerTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
+		// Each test is its own request: the Smaily account answer is kept per request.
+		NotificationManager::forget_smaily_account();
 	}
 
 	protected function tearDown(): void {
+		NotificationManager::forget_smaily_account();
 		Monkey\tearDown();
 		parent::tearDown();
 	}
