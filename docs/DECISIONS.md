@@ -14310,6 +14310,16 @@ unchanged), CON-395 (`StaleSubscription`, asked before this rule), PRO-3609
 `tests/Integration/SmailyOptOutMemoryTest.php` (criteria 1–6 through the real
 action, hooks, Flusher, import and privacy tools) and
 `tests/Integration/ContactReconcileScheduleTest.php` (every mode reads).
+**Addendum — salt rotation (pre-3.31.0 audit security L2, Erkki,
+2026-12-11): accepted.** The option entries and the suppression list are
+keyed `md5( wp_hash( address ) )`, and `wp_hash()` uses the site's
+`AUTH_KEY` / `AUTH_SALT`; changing them makes every address-only record and
+every suppression entry unfindable (registered customers' user meta is not
+affected). Kept as it is: a salt rotation is rare, and an unkeyed hash (or
+one under a key the plugin stores beside the hashes) would be weaker
+pseudonymisation — anyone holding the options could test addresses against
+it. The docs site says it in the "Unsubscribes and deletes in Smaily"
+paragraph (EN + ET).
 
 ### CON-389 — A merchant connects the Smaily MCP from the plugin: a link, nothing more (Erkki, 2026-11-21 / 2026-11-24 / 2026-12-11)
 
