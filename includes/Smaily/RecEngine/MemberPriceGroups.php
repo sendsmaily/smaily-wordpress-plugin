@@ -88,18 +88,22 @@ class MemberPriceGroups {
 	/**
 	 * A catalogue unit's group prices for its public price; empty when it
 	 * has none, without Memberships, or when they cannot be read (the row
-	 * then shows every customer the public price).
+	 * then shows every customer the public price). The price is the one
+	 * entered, which Memberships discounts; `$shown` turns an entered price
+	 * into the one the row sends (CON-518), for the public price and each
+	 * group price alike.
 	 *
+	 * @param callable(float): float|null $shown
 	 * @return array<string, float> Group key => price.
 	 */
-	public function product_prices( \WC_Product $unit, float $price ): array {
+	public function product_prices( \WC_Product $unit, float $price, ?callable $shown = null ): array {
 		if ( ! $this->available() ) {
 			return array();
 		}
 		try {
 			// A cart with items is a shopper's request: Memberships would read
 			// it for the plans the representative does not hold.
-			return $this->request_has_cart_items() ? array() : $this->prices_for( $unit, $price );
+			return $this->request_has_cart_items() ? array() : $this->prices_for( $unit, $price, $shown ?? static fn ( float $amount ): float => $amount );
 		} catch ( \Throwable $e ) {
 			DebugLog::write( '[smaily-connect price-groups] group prices not read: ' . DebugLog::where( $e ) );
 			return array();
@@ -107,10 +111,11 @@ class MemberPriceGroups {
 	}
 
 	/**
+	 * @param callable(float): float $shown
 	 * @return array<string, float>
 	 */
-	private function prices_for( \WC_Product $unit, float $price ): array {
-		$public = round( $price, 2 );
+	private function prices_for( \WC_Product $unit, float $price, callable $shown ): array {
+		$public = round( $shown( $price ), 2 );
 		if ( $public < 0.01 ) {
 			return array();
 		}
@@ -134,7 +139,7 @@ class MemberPriceGroups {
 			if ( $group === null ) {
 				continue;
 			}
-			$group = round( $group, 2 );
+			$group = round( $shown( $group ), 2 );
 			if ( $group >= 0.01 && $group < $public ) {
 				$prices[ $set['key'] ] = $group;
 			}

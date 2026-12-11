@@ -80,9 +80,13 @@ class CatalogPayloadBuilder {
 	/** WooCommerce Memberships price groups (CON-382); the default one when not injected. */
 	private MemberPriceGroups $price_groups;
 
-	public function __construct( ?DetectorInterface $detector = null, ?MemberPriceGroups $price_groups = null ) {
+	/** The tax basis the shop shows prices on (CON-518); the default one when not injected. */
+	private ShopPriceBasis $price_basis;
+
+	public function __construct( ?DetectorInterface $detector = null, ?MemberPriceGroups $price_groups = null, ?ShopPriceBasis $price_basis = null ) {
 		$this->detector     = $detector;
 		$this->price_groups = $price_groups ?? new MemberPriceGroups();
+		$this->price_basis  = $price_basis ?? new ShopPriceBasis();
 	}
 
 	private function detector(): DetectorInterface {
@@ -133,7 +137,11 @@ class CatalogPayloadBuilder {
 		$category_defaulted = false;
 		$category_path      = $this->primary_category_path( $product, $category_defaulted );
 
+		// Read as entered, sent as the shop shows them to a guest (CON-518).
 		list( $price, $compare_price ) = $this->public_prices( $product );
+		$shown                         = function ( float $amount ) use ( $product ): float {
+			return $this->price_basis->shown( $product, $amount );
+		};
 
 		$payload = array(
 			// queue.event_uuid → wire body.event_id. The one rename that
@@ -142,7 +150,7 @@ class CatalogPayloadBuilder {
 			'sku'           => SkuResolver::resolve( $product, $this->detector() ),
 			'name'          => $this->localized( $translations['name'], (string) $product->get_name() ),
 			'category_path' => $category_path,
-			'price'         => $price,
+			'price'         => $shown( $price ),
 			'in_stock'      => (bool) $product->is_in_stock(),
 			'product_url'   => $this->localized( $translations['product_url'], $this->product_url( $product ) ),
 			'external_id'   => (string) $product->get_id(),
@@ -158,7 +166,7 @@ class CatalogPayloadBuilder {
 		);
 
 		if ( $compare_price !== null ) {
-			$payload['compare_price'] = $compare_price;
+			$payload['compare_price'] = $shown( $compare_price );
 		}
 
 		$on_sale_until = $this->on_sale_until( $product );
@@ -189,8 +197,10 @@ class CatalogPayloadBuilder {
 		// Contract §3 v1.36.0: a member's price per set of WooCommerce
 		// Memberships discount plans (CON-382). Left out when there is none —
 		// a send without it clears the product's group prices, and a store
-		// without Memberships sends the row as before.
-		$group_prices = $this->price_groups->product_prices( $product, $price );
+		// without Memberships sends the row as before. Memberships discounts
+		// the price as entered; each group price is then shown on the same
+		// basis as `price` (CON-518).
+		$group_prices = $this->price_groups->product_prices( $product, $price, $shown );
 		if ( $group_prices !== array() ) {
 			$payload['group_prices'] = $group_prices;
 		}
@@ -338,7 +348,8 @@ class CatalogPayloadBuilder {
 	}
 
 	/**
-	 * The price and compare_price a guest sees (CON-513). WooCommerce
+	 * The price and compare_price a guest sees, as entered — build() shows
+	 * them on the shop's tax basis (CON-518). CON-513: WooCommerce
 	 * Memberships filters the price getters at priority 999 for a member
 	 * who has a discount, in that member's own storefront, AJAX and REST
 	 * requests — a row built there would carry the member's price as the
