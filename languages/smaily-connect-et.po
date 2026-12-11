@@ -1785,6 +1785,7 @@ msgid "Setup URL"
 msgstr "Seadistus-URL"
 
 #: admin/src/components/steps/Step4Recommendations.tsx:134
+#: admin/src/components/banners/McpInvitationBanner.tsx:34
 msgid "Connect"
 msgstr "Ühenda"
 
@@ -3798,6 +3799,24 @@ msgstr "Viimane käivitus %s"
 #: admin/src/components/dashboard/Dashboard.tsx:409
 msgid "Log"
 msgstr "Logi"
+
+#: admin/wizard.php:102
+#: admin/wizard.php:103
+#: admin/src/components/banners/McpInvitationBanner.tsx:17
+msgid "AI assistant"
+msgstr "AI-assistent"
+
+#: admin/src/components/banners/McpInvitationBanner.tsx:18
+msgid "Ask your AI assistant how your shop and campaigns are doing"
+msgstr "Küsi oma AI-assistendilt, kuidas su poel ja kampaaniatel läheb"
+
+#: admin/src/components/banners/McpInvitationBanner.tsx:19
+msgid "Connect it to the Smaily MCP by signing in with Google. It reads your figures and changes nothing in your shop."
+msgstr "Ühenda see Smaily MCP-ga, logides sisse Google'i kontoga. See loeb sinu näitajaid ega muuda poes midagi."
+
+#: admin/src/components/banners/McpInvitationBanner.tsx:37
+msgid "Not now"
+msgstr "Mitte praegu"
 
 #: admin/src/components/dashboard/Dashboard.tsx:351
 msgid "Manage in Settings"
