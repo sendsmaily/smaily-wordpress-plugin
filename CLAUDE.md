@@ -980,11 +980,15 @@ is the one send rule — a remembered contact sync goes only when it
 unsubscribes: the Flusher closes the rest as skipped (`smaily_opt_out`), the
 contact import leaves it out, `AutomationConsent` refuses it as
 `unsubscribed`. A new path that sends a contact to Smaily asks it. Only the
-person's own opt-in in the store forgets it (the checkout tick,
-`run_as_storefront_optin()`, `record_newsletter_optin()`,
-`enqueue_form_signup()`) — never a staff edit, an import or an `optin` in
-Smaily; a new storefront opt-in path calls `OptOutMemory::forget()`. The
-eraser forgets it, the exporter lists it. **Unit-test trap:** it reads
+person's own new consent forgets it: an opt-in in the store (the checkout
+tick, `run_as_storefront_optin()`, `record_newsletter_optin()`,
+`enqueue_form_signup()`) or an `optin` in Smaily's action log (the last
+action of an address in a page wins, `OptOutMemory::record()`) — never a
+staff edit or an import; a new storefront opt-in path calls
+`OptOutMemory::forget()`. The eraser calls `OptOutMemory::erase()`: the
+date and the user meta go, the keyed hash alone stays in
+`smly_plus_smaily_suppressed`, which holds the address back until the same
+new consent; the exporter lists both. **Unit-test trap:** it reads
 `get_option`, `wp_hash` and `get_user_by` on every contact sync — a unit test
 of a flusher, the import or `HookHandler` stubs them (`FlusherTest::setUp()`).
 

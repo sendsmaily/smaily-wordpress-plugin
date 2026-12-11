@@ -99,7 +99,7 @@ final class Flusher {
 	public const NOTE_STALE_SUBSCRIPTION = 'a newer subscription change of this contact already reached Smaily — nothing was sent';
 
 	/** The Event Log note on a contact sync of a contact remembered as unsubscribed or deleted in Smaily (CON-520). */
-	public const NOTE_SMAILY_OPT_OUT = 'the contact unsubscribed or was deleted in Smaily and has not subscribed in the store since — nothing was sent';
+	public const NOTE_SMAILY_OPT_OUT = 'the contact unsubscribed or was deleted in Smaily and has not subscribed again since — nothing was sent';
 
 	/** The Event Log note on a first-order email the consent rule stopped (CON-386). */
 	public const NOTE_NO_CONSENT = 'the contact-sync mode does not allow a marketing email to this contact (see the reason) — nothing was sent';

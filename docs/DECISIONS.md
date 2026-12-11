@@ -14176,9 +14176,10 @@ store.
   setup finished, contact sync or the welcome on, no overlapping run, each
   account's cursor). Every `optout`, `delete` and `complaint` is remembered
   and sets the account's `user_newsletter` to 0 in every mode; an `optin`
-  sets it to 1 in "Subscribers only" only — in the other modes the store's
-  own sync creates contacts subscribed, so Smaily may log an `optin` that is
-  no sign of the shopper's consent.
+  forgets the record in every mode (the last action of an address in a
+  page wins) and sets `user_newsletter` to 1 in "Subscribers only" only —
+  in the other modes the store's own sync creates contacts subscribed, so
+  the flag would gain opt-ins the shopper never gave the store.
 - **Memory (`Smaily\OptOutMemory`, one class):** user meta
   `_smaily_opted_out_at` on the WP user with the address; else the address
   under `md5( wp_hash( address ) )` in the non-autoloaded option
@@ -14198,25 +14199,36 @@ store.
   reads as not found, and the trigger would create it subscribed — this
   retires the accepted limit of CONTACT_SYNC_MODES § 6.1 for remembered
   contacts.
-- **Forget:** only the person's own opt-in in the store — a ticked checkout
-  box (classic or block, guest or account), the registration or My Account
-  box (`run_as_storefront_optin()` / `record_newsletter_optin()`), a
-  newsletter form (`enqueue_form_signup()`). Where contact sync sends the
-  account without a status ("All customers"), that tick also queues a
-  subscribe, or Smaily would keep the unsubscribe. A staff edit, an import
-  and an `optin` in Smaily never forget it. The personal-data eraser forgets
-  it; the exporter lists it ("Smaily unsubscribe").
+- **Forget:** only the person's own new consent — a ticked checkout box
+  (classic or block, guest or account), the registration or My Account box
+  (`run_as_storefront_optin()` / `record_newsletter_optin()`), a newsletter
+  form (`enqueue_form_signup()`), or an `optin` in Smaily's action log
+  (Erkki, 2026-12-11, on PR #472: it is the person's own new consent).
+  Where contact sync sends the account without a status ("All customers"),
+  a tick in the store also queues a subscribe, or Smaily would keep the
+  unsubscribe. A staff edit and an import never forget it.
+- **Erasure (Erkki, 2026-12-11):** the personal-data eraser removes the
+  date and the user meta, and keeps only the keyed hash of the address —
+  no date, nothing else — in the non-autoloaded option
+  `smly_plus_smaily_suppressed` (`OptOutMemory::erase()`). The hash holds
+  the address back like the record (a registered user whose meta is erased
+  is covered by the hash of the same address) until the same new consent
+  clears it. The exporter lists the record ("Smaily unsubscribe", with the
+  date) and the suppression entry. Why: a suppression list is the standard
+  exception that lets an erasure keep the person out of marketing — erasing
+  every trace would let the store's next status-less sync create the
+  address in Smaily again as a subscriber, the opposite of what the person
+  asked for, and a keyed hash identifies no one by itself.
 **Rationale:** one rule at the send chokepoints covers every status-less
 path at once (refresh, account hooks, guest orders, the purchase marker) and
-every later one. An `optin` in Smaily does not forget, as the decision
-reads: the store cannot tell the person's own re-subscribe from one another
-system made there. Cost, accepted: such a contact's data updates stop until
-they tick a box in the store.
+every later one.
 **Limits (accepted):** a delete older than the action log reports (about 30
 days) when the store first reads it after this release is not remembered.
-An unsubscribe in Smaily read up to 15 minutes after the person ticked the
-box in the store is remembered again (the same race the consent-mode flag
-always had). An erased person is no longer remembered.
+The action log is read in order, so an unsubscribe in Smaily followed by the
+subscribe the store sends for a tick ends forgotten; an unsubscribe the
+store reads after it remembers again, as the consent-mode flag always did.
+An `optin` a system other than the person makes in Smaily clears the record
+too.
 **Relationships:** CON-511 (the action), CON-480 (the per-account carry-over,
 unchanged), CON-395 (`StaleSubscription`, asked before this rule), PRO-3609
 (Smaily's subscribed default). Pinned by `tests/Unit/Smaily/OptOutMemoryTest.php`,

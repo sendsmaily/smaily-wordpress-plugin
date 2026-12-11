@@ -489,7 +489,7 @@ describe('EventLog', () => {
     expect(await screen.findByText('skipped')).toBeInTheDocument();
     expect(
       screen.getByText(
-        'The shopper unsubscribed or was deleted in Smaily and has not subscribed in the store since, so the store does not create or subscribe them again.',
+        'The shopper unsubscribed or was deleted in Smaily and has not subscribed again since, so the store does not create or subscribe them again.',
       ),
     ).toBeInTheDocument();
   });

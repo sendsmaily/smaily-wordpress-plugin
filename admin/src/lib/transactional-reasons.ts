@@ -74,7 +74,7 @@ export function transactionalReasonMessage(reason: string): string {
     // (OptOutMemory::REASON, CON-520).
     case 'smaily_opt_out':
       return __(
-        'The shopper unsubscribed or was deleted in Smaily and has not subscribed in the store since, so the store does not create or subscribe them again.',
+        'The shopper unsubscribed or was deleted in Smaily and has not subscribed again since, so the store does not create or subscribe them again.',
         'smaily-connect',
       );
     // A contact Smaily refused in the contact import (BackfillJob::REASON_REFUSED,

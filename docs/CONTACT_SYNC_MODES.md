@@ -60,12 +60,15 @@ basis.
 complaint made in Smaily (CON-520, Erkki 2026-12-11).** The sync-back reads
 Smaily's action log every 15 minutes in every preset; each such action is
 remembered (`OptOutMemory`: user meta on the WP user with that address, else
-a keyed hash of the address in one non-autoloaded option). Until the person
-opts in again in the store — the checkout, registration or My Account box,
-or a newsletter form — no contact sync of that address goes to Smaily unless
+a keyed hash of the address in one non-autoloaded option). Until the
+person's own new consent — an opt-in in the store (the checkout,
+registration or My Account box, or a newsletter form) or an `optin` in
+Smaily's action log — no contact sync of that address goes to Smaily unless
 it unsubscribes (§ 5), and no marketing automation goes to it (§ 6.1). A
-staff edit, an import or an `optin` in Smaily does not end it; the
-personal-data eraser does.
+staff edit or an import does not end it. The personal-data eraser removes
+the dated record but keeps the keyed hash of the address, nothing else, on
+a suppression list, which holds the address back the same way until the
+same new consent clears it.
 
 ## 3. Presets in detail
 
@@ -262,7 +265,8 @@ One decision core, consumed by every surface:
   and the reconcile job.
 - **`ContactSyncPolicy`** — `is_unsubscribed` + `force_opt_in` decisions.
 - **`ContactReconciler`** — Smaily → WP sync-back, every preset since
-  CON-520 (an opt-in is mirrored in consent mode only; every unsubscribe,
+  CON-520 (an opt-in sets `user_newsletter` in consent mode only and forgets
+  the record in every mode; every unsubscribe,
   delete and complaint is remembered in `OptOutMemory`). The old
   unsubscribe-pull lives here, generalised to both directions. **Delta-first (Erkki, resource concern):** the
   standing reconcile polls the Smaily **action-log** (`GET /api/history.php`,

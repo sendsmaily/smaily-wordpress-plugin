@@ -3867,7 +3867,7 @@ msgid "The shopper has since changed their newsletter subscription, and the newe
 msgstr ""
 
 #: admin/src/lib/transactional-reasons.ts:61
-msgid "The shopper unsubscribed or was deleted in Smaily and has not subscribed in the store since, so the store does not create or subscribe them again."
+msgid "The shopper unsubscribed or was deleted in Smaily and has not subscribed again since, so the store does not create or subscribe them again."
 msgstr ""
 
 #: admin/src/lib/transactional-reasons.ts:63
