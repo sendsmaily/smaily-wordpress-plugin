@@ -353,6 +353,29 @@ wp-env: a unit test answers `applying_member_discounts()` with a builder
 subclass — never stub `wc_memberships()` with Brain Monkey (it stays defined
 for the rest of the unit process, CON-507).
 
+### A catalogue price is sent as the shop shows it to a guest — with or without VAT (CON-518)
+`public_prices()` returns the prices as entered; `build()` sends `price`,
+`compare_price` and every `group_prices` entry through
+`RecEngine\ShopPriceBasis::shown()`: unchanged when taxes are off, the
+product is not taxable or the entered basis (`woocommerce_prices_include_tax`)
+is the shown one (`woocommerce_tax_display_shop`), else WooCommerce's
+`wc_get_price_including_tax()` / `wc_get_price_excluding_tax()` on the
+STORE'S BASE location — it nulls `WC()->customer` and pins
+`woocommerce_get_tax_location` for the call (an AS async run carries a
+shopper's cookies; never let that shopper's address or VAT exemption decide).
+Memberships discounts the ENTERED price; `product_prices()` shows each group
+price after it. A new catalogue price field goes through `shown()`. The
+update to this code restarts the products import once on a connected store
+whose bases differ (`Activation::resend_prices_on_shop_basis()`, marker
+`smly_rec_price_basis_checked`, in EnvScrub's flush list) — the nightly
+manifest sends no prices. `shown()` needs WooCommerce, so the unit suite
+never converts (no `wc_tax_enabled()` there — don't stub it, `EnvDetector`
+checks it with `function_exists()`, CON-507); a unit test injects a
+`ShopPriceBasis` subclass, the real conversion is pinned by
+`RecEngineCatalogPriceBasisTest`. **Integration-test trap:** the mock
+returns a whole price from its JSON as an int — compare prices with
+`assertEquals`.
+
 ### Member prices are price groups read from WooCommerce Memberships — one class, background only (CON-382)
 Contract v1.36.0: a catalogue row carries `group_prices`, a customer row
 `price_group`. `Smaily\RecEngine\MemberPriceGroups` is the only reader of
