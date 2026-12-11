@@ -45,11 +45,11 @@ final class MembershipsHookHandler {
 	private CustomerHookHandler $customers;
 	private RecEngineSettings $settings;
 
-	/** @var callable(string): void Restarts the import of a job type. */
+	/** @var callable(string): bool Restarts the import of a job type; whether it started. */
 	private $restart_import;
 
 	/**
-	 * @param callable(string): void $restart_import Restarts an import as "Import now" does.
+	 * @param callable(string): bool $restart_import Restarts an import as "Import now" does.
 	 */
 	public function __construct( CustomerHookHandler $customers, RecEngineSettings $settings, callable $restart_import ) {
 		$this->customers      = $customers;

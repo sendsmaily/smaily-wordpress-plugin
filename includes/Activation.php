@@ -16,6 +16,7 @@ use Smaily\Connect\Migration\WPCronAuditor;
 use Smaily\Connect\Smaily\CartAbandonmentSweeper;
 use Smaily\Connect\Smaily\EventQueue;
 use Smaily\Connect\Smaily\NetworkAccounts;
+use Smaily\Connect\Smaily\RecEngine\ShopPriceBasis;
 
 /**
  * Runs on plugin activation.
@@ -46,6 +47,13 @@ final class Activation {
 	public const OPTION_PLUGIN_VERSION = 'smly_plus_plugin_version';
 
 	/**
+	 * Set once the update that sends catalogue prices on the shop's tax
+	 * basis has decided whether the products import must run again
+	 * (CON-518; autoload=false, a smly_rec_* option, so uninstall sweeps it).
+	 */
+	public const OPTION_PRICE_BASIS_CHECKED = 'smly_rec_price_basis_checked';
+
+	/**
 	 * Activation callback. WordPress passes a $network_wide boolean we ignore
 	 * for now — multisite network-wide activation is in the v1.x backlog
 	 * (PLUGIN.md §1 "Selgelt väljas").
@@ -53,6 +61,7 @@ final class Activation {
 	public static function run(): void {
 		self::set_default_options();
 		self::run_migrations();
+		self::resend_prices_on_shop_basis();
 		self::cleanup_retired_options();
 		self::purge_autoloaded_profiling_cache();
 		self::reencrypt_legacy_secrets();
@@ -182,6 +191,31 @@ final class Activation {
 			)
 		);
 		wp_cache_delete( 'alloptions', 'options' );
+	}
+
+	/**
+	 * CON-518: before it, a catalogue row carried the price as entered; now
+	 * it carries the price the shop shows a guest. On a store whose two tax
+	 * bases differ every row in the engine has a stale price, and nothing
+	 * but a full send replaces it (the nightly manifest sends no prices) —
+	 * so the update restarts the products import, once. Here, not in a
+	 * migration (no schema changes) nor the hourly recurring-jobs check
+	 * (it runs on `init`, in shopper requests): the upgrade runs once per
+	 * version, behind UpgradeLock, after the migrations, on admin_init or an
+	 * Action Scheduler queue run. A store that is not connected needs none:
+	 * its connect starts the import. An import that did not start leaves the
+	 * marker unset, so the next update tries again.
+	 */
+	public static function resend_prices_on_shop_basis(): void {
+		if ( get_option( self::OPTION_PRICE_BASIS_CHECKED, '' ) !== '' ) {
+			return;
+		}
+		if ( ( new Settings\RecEngineSettings() )->is_connected()
+			&& ( new ShopPriceBasis() )->differs()
+			&& ! Bootstrap::instance()->restart_rec_import( 'products' ) ) {
+			return;
+		}
+		update_option( self::OPTION_PRICE_BASIS_CHECKED, '1', false );
 	}
 
 	/**
