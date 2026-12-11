@@ -1211,6 +1211,11 @@ as green. Rules:
 3. **A live gate that accepts "nothing came back" must also check that
    nothing was refused** — read the raw reply, not only what the client
    made of it.
+4. **Act only on what you asked for.** The reconciler read every action but
+   `optin` as an opt-out, trusting the filter to keep other types out — but
+   Smaily answers every type when the filter names none it knows, so a send
+   or a click could unsubscribe a customer. Check each row against the
+   asked-for set (the same constant the request sends) and ignore the rest.
 
 ---
 

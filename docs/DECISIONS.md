@@ -14369,9 +14369,14 @@ plugin then took ANY `{code}` body as an empty page: no log line, `''` on
 RESULT_HOOK (so ConnectionHealth and the installation report showed the
 account healthy), and `ContactReconciler` stopped and saved its unchanged
 cursor. A refused read was silent for good — an unsubscribe made in Smaily
-would never have reached the store (CON-511, CON-520). Which answer the
-array form gets from live Smaily (203, or every action type) is not
-measured here; a later human probe decides how many stores were affected.
+would never have reached the store (CON-511, CON-520). If Smaily instead
+answered the array form with every action type (the reference: an unknown
+type is dropped, and where none is left every type is answered), the
+reconciler read every row whose action was not `optin` — a send, a view, a
+click — as an opt-out: it cleared `user_newsletter` and, since CON-520,
+remembered the address. Which answer the array form gets from live Smaily
+is not measured here; a later human probe decides how many stores were
+affected and how.
 The July F3-48 live walk (`bin/walk-f3-48-contact-sync.cjs`, 12/12 green,
 2026-07-01) counted its `action_log_shape` gate green on `$log ===
 array()`, and the client turned a 203 into exactly that, so the walk could
@@ -14399,6 +14404,15 @@ whatever the query held.
   contract's code pattern holds it) and the installation report says the
   connection fails. Every other GET still announces `''` (206 = no such
   contact is an answer, not a refusal).
+- **Only the asked-for actions move anything:** `reconcile()` acts only
+  on a row whose `action` is in `RECONCILE_ACTIONS` (`optin`, `optout`,
+  `delete`, `complaint` — the same list the read asks for, the one
+  source). Any other action (send, view, click, bounce, create, modify, a
+  type the plugin does not know) changes no flag, is not remembered
+  (`OptOutMemory::record()`), does not undo an opt-in earlier in the page,
+  and the cursor still moves past it — in every mode and every account of
+  the account-per-language mode, which run the same loop. Never read an
+  action outside the asked set as an opt-out.
 - **The stand-in refuses the old form:** the three integration fakes
   answer through `Tests\Integration\Support\SmailyActionLog::answer()` —
   `{"code":203}` for an `actions` that is not a non-empty string, else the
@@ -14413,8 +14427,11 @@ the cursor and logs); announce the code from `get_action_log()` after
 read). `list_contacts()` (the rebaseline) still reads a `{code}` body as an
 empty page; nothing calls `rebaseline()`, so it is left as it is.
 Pinned by `ClientTest` (exact URL, refused read thrown and announced, empty
-log healthy), `ContactReconcilerTest` and the integration test
-`ContactReconcileScheduleTest::test_a_read_smaily_refuses_keeps_the_cursor_is_reported_and_is_retried`.
+log healthy), `ContactReconcilerTest` (refused read; actions outside the
+set) and the integration tests
+`ContactReconcileScheduleTest::test_a_read_smaily_refuses_keeps_the_cursor_is_reported_and_is_retried`
+and `…::test_actions_outside_the_reconcile_set_change_nothing_but_the_cursor`
+(both new action tests fail without the guard).
 
 ### CON-521 — A contact refresh or import leaves one Event Log summary; the log says how long it keeps events (2026-12-11)
 

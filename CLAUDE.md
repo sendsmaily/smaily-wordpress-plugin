@@ -1003,7 +1003,9 @@ sync-back fires `ContactReconciler::HOOK`, not `smly_plus_contact_sync`
 (`ContactReconcileScheduleTest`, `AccountPerLanguageConsentReadTest`).
 **The action log read (CON-522):** `actions` goes as ONE comma-separated value
 (`optin,optout,…`), as Nocode sends it — never `actions[0]=…`; a `{code}` reply
-(203) throws and announces `history_refused_<code>`, the cursor stays. A test
+(203) throws and announces `history_refused_<code>`, the cursor stays. Only a
+row whose action is in `RECONCILE_ACTIONS` moves anything — Smaily answers every
+type when the filter names none it knows, and a click is no opt-out. A test
 fake of `history.php` answers through `Support\SmailyActionLog::answer()`.
 
 ### An unsubscribe or delete in Smaily is remembered — `OptOutMemory`, one rule (CON-520)
