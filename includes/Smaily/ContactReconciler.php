@@ -129,7 +129,10 @@ final class ContactReconciler {
 
 				$email  = isset( $row['email'] ) ? (string) $row['email'] : '';
 				$action = isset( $row['action'] ) ? (string) $row['action'] : '';
-				if ( $email !== '' && $action !== '' ) {
+				// Only the actions asked for move anything (CON-522): Smaily
+				// answers every type when the filter names none it knows, and a
+				// send, view or click is no opt-out. The cursor still moves past it.
+				if ( $email !== '' && in_array( $action, self::RECONCILE_ACTIONS, true ) ) {
 					$changed += $this->apply( $email, $action );
 					// The last action of the address in the page wins.
 					$latest[ strtolower( trim( $email ) ) ] = $action !== 'optin';

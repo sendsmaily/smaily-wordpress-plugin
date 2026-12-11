@@ -179,6 +179,50 @@ final class ContactReconcileScheduleTest extends TestCase {
 		self::assertNull( ( new ConnectionHealth() )->smaily( 'testsub' )['last_error_code'], 'A read Smaily serves is healthy again.' );
 	}
 
+	/**
+	 * CON-522: where the filter names no action Smaily knows, Smaily answers
+	 * every type. A send, view, click, bounce, create or modify row is no
+	 * opt-out: the subscribed customer stays subscribed, nothing is
+	 * remembered or queued, and the cursor moves past the page.
+	 */
+	public function test_actions_outside_the_reconcile_set_change_nothing_but_the_cursor(): void {
+		global $wpdb;
+		update_option( ContactReconciler::OPTION_CURSOR, 5, false );
+		$user  = $this->make_subscriber();
+		$email = (string) get_userdata( $user )->user_email;
+
+		$rows = array();
+		$seq  = 5;
+		foreach ( array( 'send', 'view', 'click', 'bounce', 'create', 'modify' ) as $action ) {
+			$rows[] = array(
+				'seq_id' => ++$seq,
+				'email'  => $email,
+				'action' => $action,
+			);
+		}
+		$queued = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}smly_plus_event_queue" );
+
+		// Smaily answering every type, whatever the filter named.
+		$every_type = static function ( $pre, $args, $url ) use ( $rows ) {
+			if ( strpos( (string) $url, 'history' ) === false ) {
+				return $pre;
+			}
+			$pre['body'] = wp_json_encode( $rows );
+			return $pre;
+		};
+		add_filter( 'pre_http_request', $every_type, 20, 3 );
+		try {
+			$this->run_action( array() );
+		} finally {
+			remove_filter( 'pre_http_request', $every_type, 20 );
+		}
+
+		self::assertSame( 1, (int) get_user_meta( $user, ContactAudience::OPTIN_META, true ), 'The customer stays subscribed.' );
+		self::assertSame( 0, OptOutMemory::remembered_at( $email ), 'Nothing is remembered.' );
+		self::assertSame( $queued, (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}smly_plus_event_queue" ), 'Nothing is queued.' );
+		self::assertSame( $seq, (int) get_option( ContactReconciler::OPTION_CURSOR ), 'The cursor moves past the page.' );
+	}
+
 	public function test_nothing_is_read_while_contact_sync_and_the_welcome_are_off(): void {
 		update_option( ContactSyncMode::OPTION_SYNC_ENABLED, '' );
 		update_option( HookHandler::OPTION_WELCOME_ENABLED, false );
