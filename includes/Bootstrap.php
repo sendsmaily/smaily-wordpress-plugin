@@ -59,6 +59,7 @@ use Smaily\Connect\Smaily\BackfillJobInterface;
 use Smaily\Connect\Smaily\ContactAccount;
 use Smaily\Connect\Smaily\ContactReconciler;
 use Smaily\Connect\Smaily\ContactSyncMode;
+use Smaily\Connect\Smaily\OptOutMemory;
 use Smaily\Connect\Smaily\RecEngine\Backfill\CatalogBackfillJob;
 use Smaily\Connect\Smaily\RecEngine\Backfill\CatalogImportOnConnect;
 use Smaily\Connect\Smaily\RecEngine\Backfill\CustomerBackfillJob;
@@ -227,6 +228,12 @@ final class Bootstrap {
 		// when Action Scheduler's runner cycle fires.
 		add_action( EventQueue::FLUSH_HOOK, array( $this, 'on_flush_event_queue' ) );
 		add_action( 'smly_plus_retry_failed_events', array( $this, 'on_flush_event_queue' ) );
+
+		// CON-520, pre-3.31.0 audit L3: a deleted or re-addressed customer's
+		// Smaily opt-out stays held back under its address.
+		add_action( 'delete_user', array( OptOutMemory::class, 'on_user_deleted' ), 10, 1 );
+		add_action( 'wpmu_delete_user', array( OptOutMemory::class, 'on_user_deleted' ), 10, 1 );
+		add_action( 'profile_update', array( OptOutMemory::class, 'on_profile_update' ), 10, 2 );
 
 		// Rec-engine ingest flush (catalog/customers/orders). IngestQueue
 		// enqueues a one-off flush per change; the recurring schedule below

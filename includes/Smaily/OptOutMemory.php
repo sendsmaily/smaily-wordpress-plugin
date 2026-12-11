@@ -33,6 +33,12 @@ defined( 'ABSPATH' ) || exit;
  * suppression list (OPTION_SUPPRESSED), so the store still never creates or
  * subscribes the address; the same new consent clears that too. The
  * exporter lists both (GdprHandler).
+ *
+ * A customer's record outlives the account's address (pre-3.31.0 audit
+ * L3): when the WP user is deleted, or its email changes, the address the
+ * record was read for stays held back under its keyed hash in OPTION —
+ * on_user_deleted() and on_profile_update(), bound in Bootstrap. The same
+ * new consent clears it; the exporter and the eraser find it by address.
  */
 final class OptOutMemory {
 
@@ -161,6 +167,60 @@ final class OptOutMemory {
 		}
 
 		return self::remembers( is_string( $payload['email'] ?? null ) ? $payload['email'] : '' );
+	}
+
+	/**
+	 * `delete_user` / `wpmu_delete_user`: a deleted WP user's record stays
+	 * with its address, under the keyed hash, so the address is still held
+	 * back (pre-3.31.0 audit L3). Nothing without a record — an erasure has
+	 * already moved it to the suppression list.
+	 *
+	 * @param int|string $user_id
+	 */
+	public static function on_user_deleted( $user_id ): void {
+		$user = get_userdata( (int) $user_id );
+		if ( $user instanceof \WP_User ) {
+			self::hold_address( (string) $user->user_email, self::user_record( (int) $user->ID ) );
+		}
+	}
+
+	/**
+	 * `profile_update`: when a WP user with a record changes its email, the
+	 * OLD address stays held back under the keyed hash; the record stays on
+	 * the user, as before (pre-3.31.0 audit L3).
+	 *
+	 * @param int|string $user_id
+	 * @param mixed      $old_user_data The user before the update.
+	 */
+	public static function on_profile_update( $user_id, $old_user_data = null ): void {
+		if ( ! $old_user_data instanceof \WP_User ) {
+			return;
+		}
+		$user = get_userdata( (int) $user_id );
+		$old  = (string) $old_user_data->user_email;
+		if ( ! $user instanceof \WP_User || strtolower( trim( $old ) ) === strtolower( trim( (string) $user->user_email ) ) ) {
+			return;
+		}
+		self::hold_address( $old, self::user_record( (int) $user->ID ) );
+	}
+
+	/** The time the WP user's record holds; 0 when it has none. */
+	private static function user_record( int $user_id ): int {
+		return $user_id > 0 ? (int) get_user_meta( $user_id, self::USER_META, true ) : 0;
+	}
+
+	/** Keep $email held back under its keyed hash, dated $at (an existing entry keeps its date). */
+	private static function hold_address( string $email, int $at ): void {
+		if ( $at <= 0 || trim( $email ) === '' ) {
+			return;
+		}
+		$map        = self::map( self::OPTION );
+		$before_map = $map;
+		$key        = self::key( $email );
+		if ( ! isset( $map[ $key ] ) ) {
+			$map[ $key ] = $at;
+		}
+		self::save( self::OPTION, $map, $before_map );
 	}
 
 	/**

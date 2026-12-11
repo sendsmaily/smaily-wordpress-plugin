@@ -14320,6 +14320,19 @@ one under a key the plugin stores beside the hashes) would be weaker
 pseudonymisation — anyone holding the options could test addresses against
 it. The docs site says it in the "Unsubscribes and deletes in Smaily"
 paragraph (EN + ET).
+**Addendum — a deleted or re-addressed customer (pre-3.31.0 audit security
+L3, Erkki, 2026-12-11): fixed.** A registered customer's record was only its
+user meta, so deleting the WP user dropped it and an email change moved it
+to the new address and off the old one. Now `delete_user` /
+`wpmu_delete_user` copy the record (with its date) to the hashed option
+under the user's address, and `profile_update` with a changed email adds
+the OLD address there; the meta stays on the user, so the new address keeps
+being held back as before. The same new consent clears either entry, the
+exporter and the eraser find them by address, and an erasure keeps its
+suppression behaviour (it removes the meta first, so a later deletion moves
+nothing). Pinned by `OptOutMemoryTest` and `SmailyOptOutMemoryTest`
+(`test_a_deleted_customer_stays_held_back_under_the_address`,
+`test_an_email_change_keeps_the_old_address_held_back`).
 
 ### CON-389 — A merchant connects the Smaily MCP from the plugin: a link, nothing more (Erkki, 2026-11-21 / 2026-11-24 / 2026-12-11)
 
