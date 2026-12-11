@@ -3812,7 +3812,7 @@ msgstr "Küsi oma AI-assistendilt, kuidas su poel ja kampaaniatel läheb"
 
 #: admin/src/components/banners/McpInvitationBanner.tsx:19
 msgid "Connect it to the Smaily MCP by signing in with Google. It reads your figures and changes nothing in your shop."
-msgstr "Ühenda see Smaily MCP-ga, logides sisse Google'i kontoga. See loeb sinu näitajaid ega muuda poes midagi."
+msgstr "Ühenda see Smaily MCP-ga oma Google'i kontoga sisse logides. See loeb su näitajaid ega muuda poes midagi."
 
 #: admin/src/components/banners/McpInvitationBanner.tsx:37
 msgid "Not now"
