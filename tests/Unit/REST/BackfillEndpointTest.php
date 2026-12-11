@@ -721,7 +721,8 @@ final class BackfillEndpointTest extends TestCase {
 			}
 		);
 
-		$endpoint = new BackfillEndpoint( fn (): BackfillJob => $this->fake_job( 0 ) );
+		$job      = $this->fake_job( 0 );
+		$endpoint = new BackfillEndpoint( fn (): BackfillJob => $job );
 		$response = $endpoint->cancel( $request );
 
 		self::assertTrue( $response->get_data()['cancelled'] );
@@ -729,6 +730,7 @@ final class BackfillEndpointTest extends TestCase {
 		self::assertSame( BackfillJobInterface::STATUS_CANCELLED, $wpdb->updates[0]['data']['status'] );
 		self::assertCount( 1, $unscheduled );
 		self::assertSame( BackfillJobInterface::TICK_HOOK, $unscheduled[0]['hook'] );
+		self::assertSame( array( BackfillJobInterface::STATUS_CANCELLED ), $job->summaries, 'CON-521: the cancelled run leaves its Event Log summary.' );
 	}
 
 	public function test_cancelling_an_engine_import_ends_the_imports_a_connection_started(): void {
@@ -760,10 +762,12 @@ final class BackfillEndpointTest extends TestCase {
 
 		$GLOBALS['wpdb'] = $this->fake_wpdb_for_cancel( false );
 
-		$endpoint = new BackfillEndpoint( fn (): BackfillJob => $this->fake_job( 0 ) );
+		$job      = $this->fake_job( 0 );
+		$endpoint = new BackfillEndpoint( fn (): BackfillJob => $job );
 		$response = $endpoint->cancel( $request );
 
 		self::assertFalse( $response->get_data()['cancelled'] );
+		self::assertSame( array(), $job->summaries );
 	}
 
 	public function test_start_returns_503_when_credentials_factory_returns_null(): void {
@@ -793,8 +797,13 @@ final class BackfillEndpointTest extends TestCase {
 	private function fake_job( int $stamped_id ): BackfillJob {
 		return new class( $stamped_id ) extends BackfillJob {
 			private int $stamped;
+			/** @var string[] The results record_summary() was asked to write (CON-521). */
+			public array $summaries = array();
 			public function __construct( int $id ) {
 				$this->stamped = $id;
+			}
+			public function record_summary( string $result ): void {
+				$this->summaries[] = $result;
 			}
 			public function start( bool $reset_freshness = true ): int {
 				return $this->stamped;

@@ -172,6 +172,51 @@ final class EventQueueTest extends TestCase {
 		self::assertFalse( $scheduled, 'A finished row needs no flush pass.' );
 	}
 
+	public function test_record_summary_writes_one_finished_row_of_counts(): void {
+		// CON-521: a contact refresh or import leaves one Event Log row —
+		// finished (never drained, nothing scheduled), counts and times only.
+		$wpdb            = $this->fake_wpdb_with_successful_insert( 78 );
+		$GLOBALS['wpdb'] = $wpdb;
+		$scheduled       = false;
+		Functions\when( 'as_enqueue_async_action' )->alias(
+			static function () use ( &$scheduled ): int {
+				$scheduled = true;
+				return 1;
+			}
+		);
+		$summary = array(
+			'result'     => 'completed',
+			'started_at' => '2026-12-01 03:00:00',
+			'ended_at'   => '2026-12-01 03:05:00',
+			'sent'       => 120,
+			'refused'    => 1,
+			'unreadable' => 0,
+			'held_back'  => 2,
+		);
+
+		$id = ( new EventQueue() )->record_summary( 'contact.refresh.summary', $summary );
+
+		self::assertSame( 78, $id );
+		self::assertCount( 1, $wpdb->inserts );
+		$row = $wpdb->inserts[0]['data'];
+		self::assertSame( 'contact.refresh.summary', $row['event_type'] );
+		self::assertSame( '', $row['entity_id'] );
+		self::assertSame( EventQueue::STATUS_SENT, $row['status'] );
+		self::assertSame( '[]', $row['payload'] );
+		self::assertNull( $row['sent_payload'] );
+		self::assertNull( $row['contact_key'] );
+		self::assertSame( array( 'outcome' => 'summary' ) + $summary, json_decode( $row['last_response'], true ) );
+		self::assertSame( $summary, EventQueue::run_summary( $row['last_response'] ) );
+		self::assertSame( '', EventQueue::skip_reason( $row['last_response'] ) );
+		self::assertFalse( $scheduled, 'A finished row needs no flush pass.' );
+	}
+
+	public function test_run_summary_is_null_for_every_other_row(): void {
+		self::assertNull( EventQueue::run_summary( '' ) );
+		self::assertNull( EventQueue::run_summary( '{"outcome":"skipped","reason":"no_workflow"}' ) );
+		self::assertNull( EventQueue::run_summary( '{"http":200,"outcome":"accepted"}' ) );
+	}
+
 	public function test_enqueue_scheduled_parks_the_row_until_it_is_due(): void {
 		// PRO-4095: a follow-up waits as pending, not due until $due_at —
 		// pending() leaves it out until then.

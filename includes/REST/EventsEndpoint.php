@@ -15,6 +15,7 @@ defined( 'ABSPATH' ) || exit;
 // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange, WordPress.DB.PreparedSQLPlaceholders.UnquotedComplexPlaceholder, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Custom plugin tables: interpolated values are $wpdb->prepare()d (dynamic IN() lists build placeholder strings); object-cache is N/A for a write-through queue / cleanup / DDL path.
 
 use Smaily\Connect\Constants;
+use Smaily\Connect\DB\QueueJanitor;
 use Smaily\Connect\Integrations\WooCommerce\HookHandler;
 use Smaily\Connect\Notifications\NotificationManager;
 use Smaily\Connect\Smaily\CartFlusher;
@@ -185,6 +186,8 @@ class EventsEndpoint {
 		);
 		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 
+		$janitor = new QueueJanitor();
+
 		return new WP_REST_Response(
 			array(
 				'events'     => $this->shape_rows( is_array( $rows ) ? $rows : array() ),
@@ -193,6 +196,12 @@ class EventsEndpoint {
 				'per_page'   => $per_page,
 				// The one count of both queues the Dashboard and the health notice use too (CON-464).
 				'failed_24h' => NotificationManager::failed_last_24h(),
+				// How long the janitor keeps the rows — the heading says it
+				// (CON-521); both values are filterable.
+				'retention'  => array(
+					'sent_days'   => $janitor->sent_retention_days(),
+					'failed_days' => $janitor->failed_retention_days(),
+				),
 			),
 			200
 		);
@@ -689,6 +698,9 @@ class EventsEndpoint {
 			// like every terminal skip; the row must read "skipped" and say
 			// why. '' on every other row.
 			'skip_reason'           => EventQueue::skip_reason( (string) ( $row['last_response'] ?? '' ) ),
+			// CON-521: a contact refresh's or import's summary — its result,
+			// times and counts; null on every other row.
+			'summary'               => EventQueue::run_summary( (string) ( $row['last_response'] ?? '' ) ),
 			// PRO-4098: every row skipped for good, from either queue, with
 			// or without a reason, reads "skipped" — not "sent".
 			'skipped'               => self::is_skipped( (string) ( $row['status'] ?? '' ), (string) ( $row['last_response'] ?? '' ) ),

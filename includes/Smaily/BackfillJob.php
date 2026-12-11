@@ -55,6 +55,9 @@ use Smaily\Connect\Support\ContactLanguageResolver;
  *      reason, and the walk goes on (CON-302). It never counts as a Smaily
  *      refusal in 4, and is listed apart from them (CON-305): Smaily never
  *      saw it.
+ *   6. A run that ends — completed, failed, cancelled, or found stalled by
+ *      the next start() — leaves one Event Log summary (CON-521,
+ *      record_summary()): its times and counts, never a contact.
  *
  * The Smaily API call itself is delegated to a Client instance supplied
  * via constructor injection so tests don't need wp_remote_post mocks.
@@ -90,6 +93,23 @@ class BackfillJob implements BackfillJobInterface {
 	 * error class and line.
 	 */
 	public const OPTION_UNREADABLE = 'smly_plus_contact_import_unreadable';
+
+	/**
+	 * The current run's own counts for its Event Log summary (CON-521):
+	 * `{kind: 'refresh'|'import', started_at: string, sent: int, held_back:
+	 * int}`. Written by start(), deleted by record_summary() — so each run
+	 * leaves one summary. Autoload off; counts only.
+	 */
+	public const OPTION_RUN = 'smly_plus_contact_import_run';
+
+	/** The Event Log summary of a daily refresh walk, start( false ) (CON-521). */
+	public const EVENT_TYPE_REFRESH_SUMMARY = 'contact.refresh.summary';
+
+	/** The Event Log summary of a merchant's contact import, start() (CON-521). */
+	public const EVENT_TYPE_IMPORT_SUMMARY = 'contact.import.summary';
+
+	/** A run's summary result when a new start() finds it stalled (PRO-3981). */
+	public const RESULT_STALLED = 'stalled';
 
 	/** How many contacts each skip list holds; `count` keeps the total. */
 	public const MAX_LISTED_REFUSALS = 20;
@@ -163,6 +183,13 @@ class BackfillJob implements BackfillJobInterface {
 		$total  = (int) $counts['total_users'];
 
 		$table = $this->table_name();
+
+		// A run that nothing drives any more ends here: its summary first,
+		// while its counts are still stored (CON-521).
+		$previous = $this->current_state();
+		if ( $previous !== null && AbstractBackfillJob::is_stalled( self::BACKFILL_TYPE, $previous ) ) {
+			$this->record_summary( self::RESULT_STALLED );
+		}
 
 		// A new run lists only its own skipped contacts (PRO-3988, CON-305).
 		delete_option( self::OPTION_REFUSED );
@@ -239,6 +266,17 @@ class BackfillJob implements BackfillJobInterface {
 			return 0;
 		}
 
+		update_option(
+			self::OPTION_RUN,
+			array(
+				'kind'       => $reset_freshness ? 'import' : 'refresh',
+				'started_at' => current_time( 'mysql', true ),
+				'sent'       => 0,
+				'held_back'  => 0,
+			),
+			false
+		);
+
 		$id = (int) $wpdb->get_var(
 			$wpdb->prepare(
 				"SELECT id FROM {$table} WHERE job_type = %s AND target = %s",
@@ -263,6 +301,7 @@ class BackfillJob implements BackfillJobInterface {
 
 		if ( $nothing_to_sync ) {
 			$this->mark_nothing_to_sync( $id, $total );
+			$this->record_summary( self::STATUS_COMPLETED );
 		}
 
 		return $id;
@@ -561,6 +600,7 @@ class BackfillJob implements BackfillJobInterface {
 				// with running/completed and move the cursor past the users
 				// of this page that were never sent (PRO-3868). Retry is a
 				// new start(), which walks from the first user again.
+				$this->count_run( $synced, $opt_out_skips );
 				$this->record_error( (int) $state['id'], $e->getMessage(), $status );
 				return array(
 					'processed' => $synced,
@@ -569,6 +609,8 @@ class BackfillJob implements BackfillJobInterface {
 				);
 			}
 		}
+
+		$this->count_run( $synced, $opt_out_skips );
 
 		// Smaily refused every contact this page sent, and more than one: the
 		// refusal is about the request, not about a contact, so the import
@@ -612,7 +654,7 @@ class BackfillJob implements BackfillJobInterface {
 		$cursor       = empty( $user_ids ) ? $after : (int) end( $user_ids );
 		$completed    = count( $user_ids ) < $batch_size;
 
-		$wpdb->update(
+		$updated = $wpdb->update(
 			$table,
 			array(
 				'processed_count' => $processed,
@@ -631,6 +673,9 @@ class BackfillJob implements BackfillJobInterface {
 			array( '%d', '%d', '%s', '%s', '%s' ),
 			array( '%d', '%s' )
 		);
+		if ( $completed && is_int( $updated ) && $updated > 0 ) {
+			$this->record_summary( self::STATUS_COMPLETED );
+		}
 
 		return array(
 			'processed' => $synced,
@@ -782,12 +827,67 @@ class BackfillJob implements BackfillJobInterface {
 		if ( $refused === array() ) {
 			return;
 		}
+		foreach ( $refused as $contact ) {
+			$this->queue()->record_skipped( self::EVENT_TYPE_REFUSED, (string) $contact['user_id'], self::REASON_REFUSED, $contact['reason'] );
+		}
+	}
+
+	/**
+	 * Add a page's sent and held-back contacts to the run's counts
+	 * (CON-521). A run already summarised — a cancel that landed while the
+	 * page was sent — has no counts left to add to.
+	 */
+	private function count_run( int $sent, int $held_back ): void {
+		$run = get_option( self::OPTION_RUN );
+		if ( ! is_array( $run ) || ( $sent === 0 && $held_back === 0 ) ) {
+			return;
+		}
+		$run['sent']      = (int) ( $run['sent'] ?? 0 ) + $sent;
+		$run['held_back'] = (int) ( $run['held_back'] ?? 0 ) + $held_back;
+		update_option( self::OPTION_RUN, $run, false );
+	}
+
+	/**
+	 * Leave the run's one Event Log summary (CON-521): its result
+	 * (completed, failed, cancelled, stalled), when it started and ended,
+	 * how many contacts it sent, how many Smaily refused, how many could not
+	 * be read and how many an opt-out in Smaily held back (CON-520). Counts
+	 * only — never a contact. Writes nothing for a run already summarised or
+	 * one started before this version (no OPTION_RUN).
+	 */
+	public function record_summary( string $result ): void {
+		$run = get_option( self::OPTION_RUN );
+		if ( ! is_array( $run ) ) {
+			return;
+		}
+		delete_option( self::OPTION_RUN );
+
+		$this->queue()->record_summary(
+			( $run['kind'] ?? '' ) === 'refresh' ? self::EVENT_TYPE_REFRESH_SUMMARY : self::EVENT_TYPE_IMPORT_SUMMARY,
+			array(
+				'result'     => $result,
+				'started_at' => (string) ( $run['started_at'] ?? '' ),
+				'ended_at'   => current_time( 'mysql', true ),
+				'sent'       => (int) ( $run['sent'] ?? 0 ),
+				'refused'    => self::listed_count( self::OPTION_REFUSED ),
+				'unreadable' => self::listed_count( self::OPTION_UNREADABLE ),
+				'held_back'  => (int) ( $run['held_back'] ?? 0 ),
+			)
+		);
+	}
+
+	/** The run's total of one skip list (OPTION_REFUSED, OPTION_UNREADABLE). */
+	private static function listed_count( string $option ): int {
+		$stored = get_option( $option );
+
+		return is_array( $stored ) ? (int) ( $stored['count'] ?? 0 ) : 0;
+	}
+
+	private function queue(): EventQueue {
 		if ( $this->queue === null ) {
 			$this->queue = new EventQueue();
 		}
-		foreach ( $refused as $contact ) {
-			$this->queue->record_skipped( self::EVENT_TYPE_REFUSED, (string) $contact['user_id'], self::REASON_REFUSED, $contact['reason'] );
-		}
+		return $this->queue;
 	}
 
 	/**
@@ -797,7 +897,7 @@ class BackfillJob implements BackfillJobInterface {
 	 */
 	private function record_error( int $job_id, string $message, string $expected_status ): void {
 		global $wpdb;
-		$wpdb->update(
+		$updated = $wpdb->update(
 			$this->table_name(),
 			array(
 				'status'        => 'failed',
@@ -810,6 +910,9 @@ class BackfillJob implements BackfillJobInterface {
 			array( '%s', '%s' ),
 			array( '%d', '%s' )
 		);
+		if ( is_int( $updated ) && $updated > 0 ) {
+			$this->record_summary( self::STATUS_FAILED );
+		}
 	}
 
 	private function table_name(): string {
