@@ -18,6 +18,7 @@ use Smaily\Connect\Settings\RecEngineSettings;
 use Smaily\Connect\Smaily\BackfillJob;
 use Smaily\Connect\Smaily\CartSessionStore;
 use Smaily\Connect\Smaily\EventQueue;
+use Smaily\Connect\Smaily\OptOutMemory;
 use Smaily\Connect\Smaily\PaymentReminderCheck;
 use Smaily\Connect\Smaily\RecEngine\ApiException;
 use Smaily\Connect\Smaily\RecEngine\Backfill\OrderBackfillJob;
@@ -222,8 +223,8 @@ class GdprHandler {
 	 * until it answers `done` (PRO-3997): every page exports the next
 	 * ORDERS_PER_PAGE orders, and page 1 also exports everything that is not
 	 * about one order — the engine record (one engine call), the identity
-	 * marker, the cart sessions, the Smaily queue rows and the discount
-	 * codes.
+	 * marker, the cart sessions, the Smaily queue rows, the discount codes
+	 * and the Smaily unsubscribe the store remembers (CON-520).
 	 *
 	 * @return array{data: array<int, array<string, mixed>>, done: bool}
 	 */
@@ -240,7 +241,8 @@ class GdprHandler {
 				$this->cart_session_export_items( $email ),
 				$this->event_queue_export_items( $email ),
 				$this->discount_code_export_items( $email ),
-				$this->stock_alert_export_items( $email )
+				$this->stock_alert_export_items( $email ),
+				$this->opt_out_export_items( $email )
 			);
 		}
 
@@ -260,7 +262,8 @@ class GdprHandler {
 	 * nothing sends the customer to the engine again after it (PRO-3906,
 	 * CON-275); then the engine
 	 * call, the identity marker, the cart sessions, both queues, the refused
-	 * list, the discount codes and the messages.
+	 * list, the Smaily unsubscribe the store remembers (CON-520), the
+	 * discount codes and the messages.
 	 *
 	 * @return array{items_removed: bool, items_retained: bool, messages: array<int, string>, done: bool}
 	 */
@@ -305,6 +308,10 @@ class GdprHandler {
 			if ( $this->erase_skipped_contact( $list, $email ) ) {
 				$removed = true;
 			}
+		}
+		// What the store remembers of an unsubscribe or delete in Smaily (CON-520).
+		if ( OptOutMemory::forget( $email, $user_id ) ) {
+			$removed = true;
 		}
 		$codes = AutomationDiscount::erase_for_address( $email );
 		if ( $codes['deleted'] + $codes['anonymised'] > 0 ) {
@@ -563,6 +570,27 @@ class GdprHandler {
 		}
 
 		return $items;
+	}
+
+	/**
+	 * When the store read an unsubscribe or delete of this address in
+	 * Smaily, which keeps the store from syncing it (CON-520). Store time.
+	 *
+	 * @return array<int, array<string, mixed>>
+	 */
+	private function opt_out_export_items( string $email ): array {
+		$at = OptOutMemory::remembered_at( $email );
+		if ( $at <= 0 ) {
+			return array();
+		}
+
+		return array(
+			$this->group_item(
+				'Smaily unsubscribe',
+				'smaily-opt-out',
+				array( 'Unsubscribed or deleted in Smaily, read by the store' => wp_date( 'Y-m-d H:i', $at ) )
+			),
+		);
 	}
 
 	// --- erase internals ---------------------------------------------------

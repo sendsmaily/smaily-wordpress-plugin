@@ -207,6 +207,10 @@ final class EnvScrub {
 			// AccountPerLanguageConsentReadTest.
 			\Smaily\Connect\Smaily\ContactReconciler::OPTION_CURSOR,
 			\Smaily\Connect\Smaily\ContactReconciler::OPTION_ACCOUNT_CURSORS,
+			// Same class again (CON-520): the addresses remembered as
+			// unsubscribed or deleted in Smaily are autoload=false and
+			// asserted on by SmailyOptOutMemoryTest.
+			\Smaily\Connect\Smaily\OptOutMemory::OPTION,
 			// Same class again (CON-478): the forms' workflow step and its
 			// notice are autoload=false and asserted on by
 			// FormWorkflowAdoptionTest.

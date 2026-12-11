@@ -803,6 +803,29 @@ final class FlusherTest extends TestCase {
 		return $client;
 	}
 
+	/**
+	 * CON-520: a buyer the store remembers as deleted in Smaily reads there
+	 * as not found, and the email would create them subscribed — skipped in
+	 * every mode, without a read, like a Smaily unsubscribe.
+	 */
+	public function test_a_first_order_email_to_a_buyer_remembered_as_opted_out_in_smaily_is_skipped(): void {
+		Monkey\Functions\when( 'get_option' )->alias(
+			static fn ( string $key, $fallback = false ) => array(
+				ContactSyncMode::OPTION_MODE => ContactSyncMode::MODE_LEGITIMATE_INTEREST,
+				OptOutMemory::OPTION         => array( md5( 'buyer@example.test' ) => 1700000000 ),
+			)[ $key ] ?? $fallback
+		);
+		$queue  = $this->fake_queue( array( $this->first_order_event( 33 ) ) );
+		$router = $this->router_running_before_send();
+		$client = $this->createMock( Client::class );
+		$client->expects( self::never() )->method( 'get_contact_consent' );
+
+		( new Flusher( $queue, $router, static fn () => $client, $this->no_discounts() ) )->flush();
+
+		self::assertSame( array(), $router->posted );
+		self::assertSame( AutomationConsent::REASON_UNSUBSCRIBED, EventQueue::skip_reason( (string) $queue->exchanges[33]['response'] ) );
+	}
+
 	public function test_consent_mode_skips_a_first_order_email_to_a_buyer_with_no_consent_anywhere(): void {
 		$this->stub_mode( ContactSyncMode::MODE_CONSENT );
 		Monkey\Functions\when( 'get_user_meta' )->justReturn( '' );

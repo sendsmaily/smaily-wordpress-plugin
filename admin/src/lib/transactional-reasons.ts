@@ -70,6 +70,13 @@ export function transactionalReasonMessage(reason: string): string {
         'The shopper has since changed their newsletter subscription, and the newer choice already reached Smaily.',
         'smaily-connect',
       );
+    // A contact sync of a contact who unsubscribed or was deleted in Smaily
+    // (OptOutMemory::REASON, CON-520).
+    case 'smaily_opt_out':
+      return __(
+        'The shopper unsubscribed or was deleted in Smaily and has not subscribed in the store since, so the store does not create or subscribe them again.',
+        'smaily-connect',
+      );
     // A contact Smaily refused in the contact import (BackfillJob::REASON_REFUSED,
     // CON-431); the row's details carry Smaily's answer code.
     case 'import_refused':
