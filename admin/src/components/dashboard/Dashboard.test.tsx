@@ -50,6 +50,7 @@ const EVENT: EventRow = {
   skipped: false,
   skip_reason: '',
   scheduled_for: '',
+  summary: null,
 };
 
 function setBoot(banners: Partial<BannerBoot> = {}): void {

@@ -63,8 +63,10 @@ final class BackfillJobTest extends TestCase {
 				return $key === ContactSyncMode::OPTION_SYNC_ENABLED ? $default : null;
 			}
 		);
-		// start() clears the run's refused-contact list (PRO-3988).
+		// start() clears the run's refused-contact list (PRO-3988) and
+		// stores the new run's counts (CON-521).
 		Functions\when( 'delete_option' )->justReturn( true );
+		Functions\when( 'update_option' )->justReturn( true );
 		Functions\when( 'get_site_url' )->justReturn( 'http://example.test' );
 		Functions\when( 'get_bloginfo' )->justReturn( 'Example Shop' );
 		// OptOutMemory (CON-520): no contact is remembered unless a test says so.
@@ -89,12 +91,14 @@ final class BackfillJobTest extends TestCase {
 
 		self::assertSame( 77, $job->start() );
 
-		// Audience COUNT + one INSERT ... ON DUPLICATE KEY UPDATE + one SELECT id.
-		self::assertCount( 3, $wpdb->prepare_calls );
-		self::assertStringContainsString( 'INSERT INTO wp_smly_plus_backfill_job', $wpdb->prepare_calls[1]['sql'] );
-		self::assertSame( 'running', $wpdb->prepare_calls[1]['args'][2] );
-		self::assertSame( 5000, $wpdb->prepare_calls[1]['args'][3] );
-		self::assertStringContainsString( 'SELECT id FROM wp_smly_plus_backfill_job', $wpdb->prepare_calls[2]['sql'] );
+		// The previous run's state (CON-521) + audience COUNT + one INSERT ...
+		// ON DUPLICATE KEY UPDATE + one SELECT id.
+		self::assertCount( 4, $wpdb->prepare_calls );
+		self::assertStringContainsString( 'SELECT status, started_at, completed_at FROM wp_smly_plus_backfill_job', $wpdb->prepare_calls[0]['sql'] );
+		self::assertStringContainsString( 'INSERT INTO wp_smly_plus_backfill_job', $wpdb->prepare_calls[2]['sql'] );
+		self::assertSame( 'running', $wpdb->prepare_calls[2]['args'][2] );
+		self::assertSame( 5000, $wpdb->prepare_calls[2]['args'][3] );
+		self::assertStringContainsString( 'SELECT id FROM wp_smly_plus_backfill_job', $wpdb->prepare_calls[3]['sql'] );
 		self::assertSame( array(), $wpdb->updates, 'A run with an audience is left for the tick to walk.' );
 	}
 
@@ -773,6 +777,242 @@ final class BackfillJobTest extends TestCase {
 	}
 
 	/**
+	 * CON-521: a walk that ends leaves one Event Log summary — when it ran,
+	 * how many contacts it sent, how many Smaily refused, how many could not
+	 * be read and how many an opt-out in Smaily held back, over the whole run
+	 * — and no contact.
+	 */
+	public function test_a_completed_walk_leaves_one_summary_of_the_whole_run(): void {
+		$wpdb            = $this->fake_wpdb_for_process_batch(
+			array(
+				'id'              => 77,
+				'status'          => 'running',
+				'cursor_value'    => '200',
+				'processed_count' => '200',
+				'synced_count'    => '5',
+				'total_count'     => '203',
+			),
+			array( 201, 202, 203 )
+		);
+		$GLOBALS['wpdb'] = $wpdb;
+		$options         = array(
+			BackfillJob::OPTION_RUN        => array(
+				'kind'       => 'refresh',
+				'started_at' => '2026-05-19 11:00:00',
+				'sent'       => 5,
+				'held_back'  => 1,
+			),
+			BackfillJob::OPTION_UNREADABLE => array(
+				'count'    => 2,
+				'contacts' => array(),
+			),
+		);
+		$this->options( $options );
+
+		Functions\when( 'get_users' )->justReturn(
+			array(
+				$this->fake_user( 201, 'gone@x.test' ),
+				$this->fake_user( 202, 'bad@x.test' ),
+				$this->fake_user( 203, 'c@x.test' ),
+			)
+		);
+		Functions\when( 'get_user_by' )->alias(
+			fn ( string $field, string $email ) => $email === 'gone@x.test' ? $this->fake_user( 201, $email ) : false
+		);
+		Functions\when( 'get_user_meta' )->alias(
+			static function ( int $user_id, string $key ) {
+				if ( $key === 'user_newsletter' ) {
+					return '1';
+				}
+				return $key === OptOutMemory::USER_META && $user_id === 201 ? '1700000000' : '';
+			}
+		);
+
+		$queue = $this->createMock( EventQueue::class );
+		$queue->expects( $this->once() )
+			->method( 'record_summary' )
+			->with(
+				BackfillJob::EVENT_TYPE_REFRESH_SUMMARY,
+				array(
+					'result'     => 'completed',
+					'started_at' => '2026-05-19 11:00:00',
+					'ended_at'   => '2026-05-19 12:00:00',
+					'sent'       => 6,
+					'refused'    => 1,
+					'unreadable' => 2,
+					'held_back'  => 2,
+				)
+			);
+
+		( new BackfillJob( $this->client_refusing( array( 'bad@x.test' ) ), 7 * 86400, $queue ) )->process_batch( 10 );
+
+		self::assertSame( 'completed', $wpdb->updates[0]['data']['status'] );
+		self::assertArrayNotHasKey( BackfillJob::OPTION_RUN, $options, 'One summary per run.' );
+	}
+
+	/** CON-521: a page that stops the import leaves a failed summary with what it sent before. */
+	public function test_a_failed_page_leaves_a_failed_summary(): void {
+		$wpdb            = $this->fake_wpdb_for_process_batch(
+			array(
+				'id'              => 77,
+				'status'          => 'running',
+				'cursor_value'    => '0',
+				'processed_count' => '0',
+				'total_count'     => '2',
+			),
+			array( 1, 2 )
+		);
+		$GLOBALS['wpdb'] = $wpdb;
+		$options         = array(
+			BackfillJob::OPTION_RUN => array(
+				'kind'       => 'import',
+				'started_at' => '2026-05-19 11:00:00',
+				'sent'       => 0,
+				'held_back'  => 0,
+			),
+		);
+		$this->options( $options );
+
+		Functions\when( 'get_users' )->justReturn(
+			array(
+				$this->fake_user( 1, 'a@x.test' ),
+				$this->fake_user( 2, 'b@x.test' ),
+			)
+		);
+		$client = $this->createMock( Client::class );
+		$client->method( 'upsert_subscribers' )->willReturnCallback(
+			static function ( array $rows ): array {
+				if ( $rows[0]['email'] === 'b@x.test' ) {
+					throw new ApiException( 'Smaily API returned HTTP 500 for POST contact' );
+				}
+				return array();
+			}
+		);
+
+		$queue = $this->createMock( EventQueue::class );
+		$queue->expects( $this->once() )
+			->method( 'record_summary' )
+			->with(
+				BackfillJob::EVENT_TYPE_IMPORT_SUMMARY,
+				$this->callback(
+					static fn ( array $summary ): bool => $summary['result'] === 'failed' && $summary['sent'] === 1
+				)
+			);
+
+		( new BackfillJob( $client, 7 * 86400, $queue ) )->process_batch( 10 );
+
+		self::assertSame( 'failed', $wpdb->updates[0]['data']['status'] );
+	}
+
+	/** CON-521: a run with nobody to sync ends in start() — it leaves its summary there. */
+	public function test_start_with_an_empty_audience_leaves_a_completed_summary(): void {
+		$GLOBALS['wpdb'] = $this->fake_wpdb_for_start( 77, 0 );
+		Functions\when( 'count_users' )->justReturn( array( 'total_users' => 5000 ) );
+		$options = array();
+		$this->options( $options );
+
+		$queue = $this->createMock( EventQueue::class );
+		$queue->expects( $this->once() )
+			->method( 'record_summary' )
+			->with(
+				BackfillJob::EVENT_TYPE_REFRESH_SUMMARY,
+				array(
+					'result'     => 'completed',
+					'started_at' => '2026-05-19 12:00:00',
+					'ended_at'   => '2026-05-19 12:00:00',
+					'sent'       => 0,
+					'refused'    => 0,
+					'unreadable' => 0,
+					'held_back'  => 0,
+				)
+			);
+
+		( new BackfillJob( $this->createMock( Client::class ), 7 * 86400, $queue ) )->start( false );
+	}
+
+	/**
+	 * CON-521: a new run over an import that nothing drives any more
+	 * (PRO-3981) first leaves the stalled run's summary.
+	 */
+	public function test_start_over_a_stalled_import_leaves_its_summary_first(): void {
+		$wpdb            = $this->fake_wpdb_for_start( 77 );
+		$wpdb->state     = $this->running_since( 7200 );
+		$GLOBALS['wpdb'] = $wpdb;
+		Functions\when( 'count_users' )->justReturn( array( 'total_users' => 5000 ) );
+		$this->batch_queued( false );
+		$options = array(
+			BackfillJob::OPTION_RUN => array(
+				'kind'       => 'import',
+				'started_at' => '2026-05-19 09:00:00',
+				'sent'       => 40,
+				'held_back'  => 3,
+			),
+		);
+		$this->options( $options );
+
+		$queue = $this->createMock( EventQueue::class );
+		$queue->expects( $this->once() )
+			->method( 'record_summary' )
+			->with(
+				BackfillJob::EVENT_TYPE_IMPORT_SUMMARY,
+				$this->callback(
+					static fn ( array $summary ): bool => $summary['result'] === 'stalled' && $summary['sent'] === 40 && $summary['held_back'] === 3
+				)
+			);
+
+		( new BackfillJob( $this->createMock( Client::class ), 7 * 86400, $queue ) )->start( false );
+
+		self::assertSame(
+			array(
+				'kind'       => 'refresh',
+				'started_at' => '2026-05-19 12:00:00',
+				'sent'       => 0,
+				'held_back'  => 0,
+			),
+			$options[ BackfillJob::OPTION_RUN ] ?? null,
+			'The new run counts from zero.'
+		);
+	}
+
+	/** CON-521: a run already summarised, or one from before this version, leaves none. */
+	public function test_record_summary_writes_nothing_without_a_run(): void {
+		$options = array();
+		$this->options( $options );
+		$queue = $this->createMock( EventQueue::class );
+		$queue->expects( $this->never() )->method( 'record_summary' );
+
+		( new BackfillJob( $this->createMock( Client::class ), 7 * 86400, $queue ) )->record_summary( BackfillJobInterface::STATUS_CANCELLED );
+	}
+
+	/**
+	 * Answer get_option / update_option / delete_option from $options.
+	 *
+	 * @param array<string, mixed> $options
+	 */
+	private function options( array &$options ): void {
+		Functions\when( 'get_option' )->alias(
+			static function ( string $key, $default = null ) use ( &$options ) {
+				if ( array_key_exists( $key, $options ) ) {
+					return $options[ $key ];
+				}
+				return $key === ContactSyncMode::OPTION_SYNC_ENABLED ? $default : null;
+			}
+		);
+		Functions\when( 'update_option' )->alias(
+			static function ( string $key, $value ) use ( &$options ): bool {
+				$options[ $key ] = $value;
+				return true;
+			}
+		);
+		Functions\when( 'delete_option' )->alias(
+			static function ( string $key ) use ( &$options ): bool {
+				unset( $options[ $key ] );
+				return true;
+			}
+		);
+	}
+
+	/**
 	 * Client mock whose upsert_subscribers records the first contact payload
 	 * into $this->captured_payload.
 	 */
@@ -855,6 +1095,8 @@ final class BackfillJobTest extends TestCase {
 			public array $prepare_calls = array();
 			public array $queries       = array();
 			public array $updates       = array();
+			/** @var array<string, string>|null The state row current_state() reads (CON-521). */
+			public ?array $state        = null;
 			private int $stamp;
 			private int $audience;
 			private bool $writes;
@@ -892,6 +1134,11 @@ final class BackfillJobTest extends TestCase {
 			public function update( string $table, array $data, array $where, $format = null, $where_format = null ): int {
 				$this->updates[] = compact( 'table', 'data', 'where' );
 				return 1;
+			}
+
+			/** @return array<string, string>|null */
+			public function get_row( string $sql, string $output = ARRAY_A ) {
+				return $this->state;
 			}
 		};
 	}

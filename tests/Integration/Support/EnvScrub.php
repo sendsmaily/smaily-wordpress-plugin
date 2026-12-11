@@ -172,6 +172,8 @@ final class EnvScrub {
 			\Smaily\Connect\Smaily\BackfillJob::OPTION_REFUSED,
 			// CON-305: its twin, the contacts the import could not read.
 			\Smaily\Connect\Smaily\BackfillJob::OPTION_UNREADABLE,
+			// CON-521: the run's counts its Event Log summary is written from.
+			\Smaily\Connect\Smaily\BackfillJob::OPTION_RUN,
 			// Same class again (CON-247): the import sequence a connection
 			// starts and its one-time after-update marker are autoload=false
 			// and asserted on by RecEngineImportsOnConnectTest; a cached

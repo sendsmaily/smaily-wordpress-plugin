@@ -22,6 +22,7 @@ const ROW = {
   skipped: false,
   skip_reason: '',
   scheduled_for: '',
+  summary: null,
 };
 
 /**
@@ -90,6 +91,74 @@ describe('EventLog', () => {
     render(<EventLog />);
 
     expect(await screen.findByText(/3 failed events in the last 24 hours/i)).toBeInTheDocument();
+  });
+
+  it('says how long sent and failed events are kept, as the server reads it (CON-521)', async () => {
+    vi.spyOn(eventsApi, 'listEvents').mockResolvedValue({
+      events: [],
+      total: 0,
+      page: 1,
+      per_page: 50,
+      failed_24h: 0,
+      retention: { sent_days: 30, failed_days: 90 },
+    });
+
+    render(<EventLog />);
+
+    expect(
+      await screen.findByText(/Sent events are kept for 30 days and failed events for 90 days\./),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/last 7 days/)).not.toBeInTheDocument();
+  });
+
+  it('shows a contact refresh summary with its counts and no Retry (CON-521)', async () => {
+    const summaryRow = {
+      ...ROW,
+      id: 31,
+      source: 'smaily' as const,
+      event_type: 'contact.refresh.summary',
+      entity_id: '',
+      status: 'sent',
+      attempts: 0,
+      max_attempts: null,
+      last_error: '',
+      summary: {
+        result: 'failed',
+        started_at: '2026-12-01 03:00:00',
+        ended_at: '2026-12-01 03:05:00',
+        sent: 12,
+        refused: 1,
+        unreadable: 0,
+        held_back: 2,
+      },
+    };
+    vi.spyOn(eventsApi, 'listEvents').mockResolvedValue({
+      events: [summaryRow],
+      total: 1,
+      page: 1,
+      per_page: 50,
+      failed_24h: 0,
+    });
+    vi.spyOn(eventsApi, 'getEventDetail').mockResolvedValue({
+      event: summaryRow,
+      payload: '[]',
+      sent_payload: '',
+      last_response: '',
+    });
+
+    render(<EventLog />);
+
+    expect(await screen.findByText('contact.refresh.summary')).toBeInTheDocument();
+    expect(screen.getByText('stopped with an error')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        '12 sent, 1 refused by Smaily, 0 could not be read, 2 held back because they unsubscribed or were deleted in Smaily.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+    expect(await screen.findByText(/^Ran from /)).toBeInTheDocument();
   });
 
   it('renders the empty state when there are no events', async () => {
