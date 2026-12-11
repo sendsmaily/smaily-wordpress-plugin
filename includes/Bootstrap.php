@@ -23,6 +23,7 @@ use Smaily\Connect\Integrations\WooCommerce\HookHandler as WooHookHandler;
 use Smaily\Connect\Integrations\WooCommerce\IdentityHookHandler;
 use Smaily\Connect\Integrations\WooCommerce\LandingCapture;
 use Smaily\Connect\Integrations\WooCommerce\MembershipsHookHandler;
+use Smaily\Connect\Integrations\WooCommerce\TaxSettingsHookHandler;
 use Smaily\Connect\Integrations\WooCommerce\OrderHookHandler;
 use Smaily\Connect\Integrations\WooCommerce\StockAlertAccount;
 use Smaily\Connect\Integrations\WooCommerce\StockAlertButton;
@@ -59,6 +60,7 @@ use Smaily\Connect\Smaily\BackfillJobInterface;
 use Smaily\Connect\Smaily\ContactAccount;
 use Smaily\Connect\Smaily\ContactReconciler;
 use Smaily\Connect\Smaily\ContactSyncMode;
+use Smaily\Connect\Smaily\OptOutMemory;
 use Smaily\Connect\Smaily\RecEngine\Backfill\CatalogBackfillJob;
 use Smaily\Connect\Smaily\RecEngine\Backfill\CatalogImportOnConnect;
 use Smaily\Connect\Smaily\RecEngine\Backfill\CustomerBackfillJob;
@@ -227,6 +229,12 @@ final class Bootstrap {
 		// when Action Scheduler's runner cycle fires.
 		add_action( EventQueue::FLUSH_HOOK, array( $this, 'on_flush_event_queue' ) );
 		add_action( 'smly_plus_retry_failed_events', array( $this, 'on_flush_event_queue' ) );
+
+		// CON-520, pre-3.31.0 audit L3: a deleted or re-addressed customer's
+		// Smaily opt-out stays held back under its address.
+		add_action( 'delete_user', array( OptOutMemory::class, 'on_user_deleted' ), 10, 1 );
+		add_action( 'wpmu_delete_user', array( OptOutMemory::class, 'on_user_deleted' ), 10, 1 );
+		add_action( 'profile_update', array( OptOutMemory::class, 'on_profile_update' ), 10, 2 );
 
 		// Rec-engine ingest flush (catalog/customers/orders). IngestQueue
 		// enqueues a one-off flush per change; the recurring schedule below
@@ -935,6 +943,14 @@ final class Bootstrap {
 		add_action( 'transition_post_status', array( $memberships, 'on_plan_status' ), 10, 3 );
 		add_action( 'before_delete_post', array( $memberships, 'on_plan_deleted' ), 10, 1 );
 		add_action( 'update_option_wc_memberships_exclude_on_sale_products_from_member_discounts', array( $memberships, 'on_exclude_on_sale_changed' ), 10, 0 );
+
+		// A change of how the shop enters or shows prices, or taxes switched
+		// on or off, re-sends every catalogue price on the new basis (CON-518,
+		// pre-3.31.0 audit CQ L2).
+		$tax_settings = new TaxSettingsHookHandler( $this->rec_engine_settings(), array( $this, 'restart_rec_import' ) );
+		foreach ( TaxSettingsHookHandler::OPTIONS as $tax_option ) {
+			add_action( 'update_option_' . $tax_option, array( $tax_settings, 'on_tax_option_updated' ), 10, 3 );
+		}
 
 		// Rec-engine order ingest (Phase 3.3-orders.3). Self-gates on
 		// is_connected(); enqueues on order-status changes whose mapped engine

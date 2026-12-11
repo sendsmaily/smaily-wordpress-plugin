@@ -208,6 +208,9 @@ delete_metadata( 'user', 0, '_smaily_synced_at', '', true );
 delete_metadata( 'user', 0, '_smly_rec_price_group', '', true );
 // The banners each admin closed (CON-389, NotificationManager::USER_META_DISMISSED).
 delete_metadata( 'user', 0, 'smly_dismissed_banners', '', true );
+// When the store read a customer's unsubscribe or delete in Smaily (CON-520,
+// OptOutMemory::USER_META).
+delete_metadata( 'user', 0, '_smaily_opted_out_at', '', true );
 
 // The orders-import index a legacy-storage store got on the posts table
 // (CON-259, DB\LegacyOrderDateIndex): dropped when it exists, never another

@@ -266,6 +266,62 @@ final class SmailyOptOutMemoryTest extends TestCase {
 		self::assertSame( array( 0 ), array_column( $this->contacts_sent( $this->flush(), $email ), 'is_unsubscribed' ) );
 	}
 
+	/**
+	 * Pre-3.31.0 audit L3: a deleted customer's opt-out stays with its
+	 * address, so a guest checkout with that address creates nothing; the
+	 * person's own tick still clears it.
+	 */
+	public function test_a_deleted_customer_stays_held_back_under_the_address(): void {
+		update_option( ContactSyncMode::OPTION_INCLUDE_GUESTS, '1' );
+		$this->forget_memos();
+		$user  = $this->make_customer();
+		$email = PipelineFixture::email_of( $user );
+		$this->flush();
+		$this->read_smaily( array( $this->action( 21, $email, 'delete' ) ) );
+		$at = OptOutMemory::remembered_at( $email );
+		self::assertGreaterThan( 0, $at );
+
+		if ( ! function_exists( 'wp_delete_user' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/user.php';
+		}
+		wp_delete_user( $user );
+		$this->created_users = array_values( array_diff( $this->created_users, array( $user ) ) );
+
+		self::assertSame( $at, OptOutMemory::remembered_at( $email ), 'The record outlives the account, with its date.' );
+		$order = $this->checkout( $email, false );
+		self::assertSame( array(), $this->contacts_sent( $this->flush(), $email ), 'The guest order creates nothing.' );
+		self::assertSame( OptOutMemory::REASON, $this->last_skip_reason( 'order:' . $order ) );
+
+		$this->checkout( $email, true );
+		self::assertFalse( OptOutMemory::remembers( $email ), 'The tick clears it.' );
+	}
+
+	/**
+	 * Pre-3.31.0 audit L3: when a customer with an opt-out changes the
+	 * account's address, the OLD address stays held back; the record stays
+	 * on the account, so the new address is held back too.
+	 */
+	public function test_an_email_change_keeps_the_old_address_held_back(): void {
+		$user  = $this->make_customer();
+		$old   = PipelineFixture::email_of( $user );
+		$new   = 'moved-' . strtolower( wp_generate_password( 6, false ) ) . '@example.test';
+		$this->read_smaily( array( $this->action( 22, $old, 'optout' ) ) );
+
+		HookHandler::reset_seen();
+		wp_update_user(
+			array(
+				'ID'         => $user,
+				'user_email' => $new,
+			)
+		);
+
+		self::assertTrue( OptOutMemory::remembers( $old ), 'The old address is still held back.' );
+		self::assertTrue( OptOutMemory::remembers( $new ), 'The account keeps its record.' );
+
+		$export = $this->privacy( 'exporters', $old );
+		self::assertContains( 'smaily-connect-rec-engine-smaily-opt-out', array_column( $export['data'], 'item_id' ), 'The export finds it by the old address.' );
+	}
+
 	// --- helpers -------------------------------------------------------------
 
 	private function make_customer(): int {

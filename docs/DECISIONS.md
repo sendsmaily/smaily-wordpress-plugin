@@ -14232,6 +14232,21 @@ PRO-3859 (the manifest sends no price). Pinned by
 tax rates for the base and another country, a Finnish and a VAT-exempt
 shopper, the upgrade restart).
 
+**Addendum — a later tax-setting change (pre-3.31.0 audit CQ L2, Erkki,
+2026-12-11): fixed.** The update restarted the products import once; a later
+change of "Enable taxes", "Prices entered with tax" or "Display prices in the
+shop" left every row the engine held on the old basis. Now
+`Integrations\WooCommerce\TaxSettingsHookHandler` on `update_option_<option>`
+of those three settings restarts the products import through
+`Bootstrap::restart_rec_import( 'products' )` — the Memberships pattern —
+when the change moves `ShopPriceBasis::conversion()` (`none` / `add` /
+`remove`, read from the stored values before and after), while Campaign
+Intelligence is connected, for a user who can `manage_woocommerce` or
+WP-CLI (never a shopper's request), at most once per request. WordPress
+fires the hook only for a value that changed. The docs site says a later
+change imports the products again (EN + ET). Pinned by
+`TaxSettingsHookHandlerTest` and `RecEngineCatalogPriceBasisTest`.
+
 ### CON-520 — The store remembers an unsubscribe or a delete made in Smaily, in every contact sync mode (Erkki, 2026-12-11)
 
 **Context:** the sync-back (`ContactReconciler`, CON-511) read Smaily's
@@ -14310,6 +14325,29 @@ unchanged), CON-395 (`StaleSubscription`, asked before this rule), PRO-3609
 `tests/Integration/SmailyOptOutMemoryTest.php` (criteria 1–6 through the real
 action, hooks, Flusher, import and privacy tools) and
 `tests/Integration/ContactReconcileScheduleTest.php` (every mode reads).
+**Addendum — salt rotation (pre-3.31.0 audit security L2, Erkki,
+2026-12-11): accepted.** The option entries and the suppression list are
+keyed `md5( wp_hash( address ) )`, and `wp_hash()` uses the site's
+`AUTH_KEY` / `AUTH_SALT`; changing them makes every address-only record and
+every suppression entry unfindable (registered customers' user meta is not
+affected). Kept as it is: a salt rotation is rare, and an unkeyed hash (or
+one under a key the plugin stores beside the hashes) would be weaker
+pseudonymisation — anyone holding the options could test addresses against
+it. The docs site says it in the "Unsubscribes and deletes in Smaily"
+paragraph (EN + ET).
+**Addendum — a deleted or re-addressed customer (pre-3.31.0 audit security
+L3, Erkki, 2026-12-11): fixed.** A registered customer's record was only its
+user meta, so deleting the WP user dropped it and an email change moved it
+to the new address and off the old one. Now `delete_user` /
+`wpmu_delete_user` copy the record (with its date) to the hashed option
+under the user's address, and `profile_update` with a changed email adds
+the OLD address there; the meta stays on the user, so the new address keeps
+being held back as before. The same new consent clears either entry, the
+exporter and the eraser find them by address, and an erasure keeps its
+suppression behaviour (it removes the meta first, so a later deletion moves
+nothing). Pinned by `OptOutMemoryTest` and `SmailyOptOutMemoryTest`
+(`test_a_deleted_customer_stays_held_back_under_the_address`,
+`test_an_email_change_keeps_the_old_address_held_back`).
 
 ### CON-389 — A merchant connects the Smaily MCP from the plugin: a link, nothing more (Erkki, 2026-11-21 / 2026-11-24 / 2026-12-11)
 

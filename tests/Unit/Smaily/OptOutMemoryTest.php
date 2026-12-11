@@ -76,6 +76,68 @@ final class OptOutMemoryTest extends TestCase {
 		);
 	}
 
+	/**
+	 * Answer get_userdata() for one user.
+	 */
+	private function user_data( int $id, string $email ): \WP_User {
+		$user             = new \WP_User();
+		$user->ID         = $id;
+		$user->user_email = $email;
+		Functions\when( 'get_userdata' )->alias( static fn ( int $user_id ) => $user_id === $id ? $user : false );
+
+		return $user;
+	}
+
+	public function test_a_deleted_user_s_record_stays_with_its_address(): void {
+		$this->users['ann@example.test']               = 7;
+		$this->user_meta[ '7:' . OptOutMemory::USER_META ] = 1700000000;
+		$this->user_data( 7, 'ann@example.test' );
+
+		OptOutMemory::on_user_deleted( 7 );
+		// WordPress then deletes the user and its meta.
+		unset( $this->users['ann@example.test'], $this->user_meta[ '7:' . OptOutMemory::USER_META ] );
+
+		self::assertSame( 1700000000, OptOutMemory::remembered_at( 'Ann@Example.test' ) );
+		self::assertTrue( OptOutMemory::forget( 'ann@example.test' ), 'The same new consent clears it.' );
+		self::assertFalse( OptOutMemory::remembers( 'ann@example.test' ) );
+	}
+
+	public function test_a_deleted_user_without_a_record_writes_nothing(): void {
+		$this->users['bob@example.test'] = 8;
+		$this->user_data( 8, 'bob@example.test' );
+
+		OptOutMemory::on_user_deleted( 8 );
+
+		self::assertArrayNotHasKey( OptOutMemory::OPTION, $this->options );
+	}
+
+	public function test_an_email_change_keeps_the_old_address_held_back(): void {
+		$this->users['new@example.test']               = 7;
+		$this->user_meta[ '7:' . OptOutMemory::USER_META ] = 1700000000;
+		$this->user_data( 7, 'new@example.test' );
+		$before             = new \WP_User();
+		$before->ID         = 7;
+		$before->user_email = 'old@example.test';
+
+		OptOutMemory::on_profile_update( 7, $before );
+
+		self::assertSame( 1700000000, OptOutMemory::remembered_at( 'old@example.test' ), 'The old address stays held back.' );
+		self::assertSame( 1700000000, OptOutMemory::remembered_at( 'new@example.test' ), 'The account keeps its record.' );
+	}
+
+	public function test_a_profile_update_that_keeps_the_address_writes_nothing(): void {
+		$this->users['ann@example.test']               = 7;
+		$this->user_meta[ '7:' . OptOutMemory::USER_META ] = 1700000000;
+		$this->user_data( 7, 'ann@example.test' );
+		$before             = new \WP_User();
+		$before->ID         = 7;
+		$before->user_email = 'ANN@example.test';
+
+		OptOutMemory::on_profile_update( 7, $before );
+
+		self::assertArrayNotHasKey( OptOutMemory::OPTION, $this->options );
+	}
+
 	protected function tearDown(): void {
 		Monkey\tearDown();
 		parent::tearDown();
