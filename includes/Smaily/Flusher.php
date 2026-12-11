@@ -58,7 +58,9 @@ use Smaily\Connect\Integrations\WooCommerce\HookHandler;
  *     abandoned-cart purchase marker for an address Smaily does not have,
  *     or a contact sync that would put a stale subscription into Smaily —
  *     StaleSubscription, asked at every attempt so an automatic retry never
- *     undoes a later delivered change, CON-395; or a first-order email the
+ *     undoes a later delivered change, CON-395; or a contact sync of a
+ *     contact remembered as unsubscribed or deleted in Smaily that does
+ *     not unsubscribe it — OptOutMemory, CON-520; or a first-order email the
  *     contact-sync mode does not allow — AutomationConsent, the
  *     abandoned-cart reminder's rule, asked before the workflow is found,
  *     CON-386; a retry can't recover any of them, so we don't waste retry
@@ -95,6 +97,9 @@ final class Flusher {
 
 	/** The Event Log note on a contact sync closed as a stale subscription (CON-395). */
 	public const NOTE_STALE_SUBSCRIPTION = 'a newer subscription change of this contact already reached Smaily — nothing was sent';
+
+	/** The Event Log note on a contact sync of a contact remembered as unsubscribed or deleted in Smaily (CON-520). */
+	public const NOTE_SMAILY_OPT_OUT = 'the contact unsubscribed or was deleted in Smaily and has not subscribed again since — nothing was sent';
 
 	/** The Event Log note on a first-order email the consent rule stopped (CON-386). */
 	public const NOTE_NO_CONSENT = 'the contact-sync mode does not allow a marketing email to this contact (see the reason) — nothing was sent';
@@ -241,6 +246,13 @@ final class Flusher {
 				if ( StaleSubscription::is_stale( $this->queue, $id, $event_type, $payload ) ) {
 					$this->skip_note   = self::NOTE_STALE_SUBSCRIPTION;
 					$this->skip_reason = StaleSubscription::REASON;
+					return;
+				}
+				// Smaily would create the contact subscribed, or subscribe it
+				// again (CON-520): asked at every attempt, a retry included.
+				if ( OptOutMemory::holds_back( $payload ) ) {
+					$this->skip_note   = self::NOTE_SMAILY_OPT_OUT;
+					$this->skip_reason = OptOutMemory::REASON;
 					return;
 				}
 				$this->dispatch_contact_sync( $email, $payload, $fields );

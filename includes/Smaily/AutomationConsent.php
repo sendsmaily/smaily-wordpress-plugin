@@ -19,7 +19,10 @@ defined( 'ABSPATH' ) || exit;
  * — goes out only where that is the shopper's consent or the store's lawful
  * basis:
  *
- *   - Smaily has the contact as unsubscribed → never, in any mode;
+ *   - Smaily has the contact as unsubscribed, or the store remembers an
+ *     unsubscribe or delete of it in Smaily, or keeps it on its
+ *     suppression list after an erasure (OptOutMemory, CON-520 — a deleted
+ *     contact reads as not found) → never, in any mode;
  *   - legitimate interest ("All customers") → otherwise always;
  *   - consent / checkout opt-in → only with the shopper's consent: the
  *     store's record (`user_newsletter`, consent mode only — checkout-only
@@ -57,6 +60,10 @@ final class AutomationConsent {
 	 *                      row, so nothing is sent blind.
 	 */
 	public static function refusal( Client $client, string $email, array $payload, ContactSyncMode $mode, ?UnsubscribeCarryOver $carry_over = null, string $account_key = 'default' ): string {
+		if ( OptOutMemory::remembers( $email ) ) {
+			return self::REASON_UNSUBSCRIBED;
+		}
+
 		$contact = $client->get_contact_consent( $email );
 
 		if ( $contact['found'] && $contact['is_unsubscribed'] === '1' ) {

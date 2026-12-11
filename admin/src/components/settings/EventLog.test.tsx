@@ -464,6 +464,36 @@ describe('EventLog', () => {
     ).toBeInTheDocument();
   });
 
+  it('says why a contact sync of a contact who opted out in Smaily was skipped (CON-520)', async () => {
+    vi.spyOn(eventsApi, 'listEvents').mockResolvedValue({
+      events: [
+        {
+          ...ROW,
+          id: 65,
+          source: 'smaily' as const,
+          event_type: 'contact.sync',
+          status: 'sent',
+          last_error: '',
+          skipped: true,
+          skip_reason: 'smaily_opt_out',
+        },
+      ],
+      total: 1,
+      page: 1,
+      per_page: 50,
+      failed_24h: 0,
+    });
+
+    render(<EventLog />);
+
+    expect(await screen.findByText('skipped')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'The shopper unsubscribed or was deleted in Smaily and has not subscribed again since, so the store does not create or subscribe them again.',
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('reads any other skipped row as skipped, even with no reason (PRO-4098)', async () => {
     vi.spyOn(eventsApi, 'listEvents').mockResolvedValue({
       events: [{ ...ROW, id: 62, status: 'sent', last_error: '', skipped: true }],

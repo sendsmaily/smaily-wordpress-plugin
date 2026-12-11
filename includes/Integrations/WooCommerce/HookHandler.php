@@ -24,6 +24,7 @@ use Smaily\Connect\Smaily\ContactReconciler;
 use Smaily\Connect\Smaily\ContactSyncMode;
 use Smaily\Connect\Smaily\EmailParameters;
 use Smaily\Connect\Smaily\EventQueue;
+use Smaily\Connect\Smaily\OptOutMemory;
 use Smaily\Connect\Smaily\RecEngine\Support\AttributionShape;
 use Smaily\Connect\Support\ContactLanguageResolver;
 use Smaily\Connect\Support\MarketingConsent;
@@ -361,6 +362,8 @@ class HookHandler {
 		if ( $this->queue->enqueue( self::EVENT_CONTACT_SYNC, $entity_id, $subscribe ) === null ) {
 			return false;
 		}
+		// The form is the shopper's opt-in in the store (CON-520).
+		OptOutMemory::forget( $email );
 
 		// The subscribe above is never held; the welcome is, by the limits of
 		// a welcome anyone can start.
@@ -509,21 +512,36 @@ class HookHandler {
 	 * Welcome the accounts record_newsletter_optin() noted in a mode that keeps
 	 * no consent record. Where the contact sync does not send them (switched
 	 * off, or checkout-only, where accounts are not contacts) the welcome
-	 * subscribes them (CON-510).
+	 * subscribes them (CON-510). Each tick, welcome or not, ends what the
+	 * store remembers of an unsubscribe in Smaily (CON-520).
 	 */
 	private function welcome_optins_without_record(): void {
-		if ( ! $this->is_enabled( self::OPTION_WELCOME_ENABLED, false ) ) {
-			self::$optins_without_record = array();
-			return;
-		}
+		$welcome = $this->is_enabled( self::OPTION_WELCOME_ENABLED, false );
 
 		foreach ( self::$optins_without_record as $user_id => $source ) {
 			unset( self::$optins_without_record[ $user_id ] );
 
 			$user = get_userdata( $user_id );
-			if ( $user instanceof \WP_User ) {
+			if ( ! $user instanceof \WP_User ) {
+				continue;
+			}
+
+			$this->forget_smaily_opt_out( $user );
+			if ( $welcome ) {
 				$this->maybe_enqueue_welcome( $user, $source, ! $this->audience()->should_sync_user( $user ) );
 			}
+		}
+	}
+
+	/**
+	 * The shopper's own opt-in in the store ends what the store remembers of
+	 * an unsubscribe or delete in Smaily (OptOutMemory, CON-520). Where
+	 * contact sync sends this contact without a status, the opt-in goes as a
+	 * subscribe too: sent without one, Smaily would keep its unsubscribe.
+	 */
+	private function forget_smaily_opt_out( \WP_User $user ): void {
+		if ( OptOutMemory::forget( (string) $user->user_email, (int) $user->ID ) && $this->audience()->should_sync_user( $user ) ) {
+			$this->enqueue_consent_change( $user, 0 );
 		}
 	}
 
@@ -554,6 +572,10 @@ class HookHandler {
 		// Classic checkout carries the newsletter checkbox in $posted_data; block
 		// checkout uses on_checkout_block_optin instead.
 		$opted_in = isset( $posted_data['user_newsletter'] ) && (int) $posted_data['user_newsletter'] === 1;
+		if ( $opted_in ) {
+			// The tick is the shopper's opt-in in the store (CON-520).
+			OptOutMemory::forget( (string) $order->get_billing_email(), (int) $order->get_customer_id() );
+		}
 		$this->sync_order_contact( $order, $opted_in );
 		if ( $opted_in ) {
 			$this->maybe_welcome_checkout_optin( $order, self::SOURCE_CHECKOUT );
@@ -614,6 +636,10 @@ class HookHandler {
 		$this->maybe_enqueue_first_order( $order, $opted_in );
 		$this->maybe_mark_abandoned_cart_purchase( $order );
 
+		if ( $opted_in ) {
+			// The tick is the shopper's opt-in in the store (CON-520).
+			OptOutMemory::forget( (string) $order->get_billing_email(), (int) $order->get_customer_id() );
+		}
 		$this->sync_order_contact( $order, $opted_in );
 
 		if ( $opted_in ) {
@@ -1037,6 +1063,10 @@ class HookHandler {
 	 * contact sync setting: where it sends no consent change (switched off,
 	 * or a mode without a consent record) the welcome writes the contact
 	 * itself when contact sync does not send it (CON-510).
+	 *
+	 * Such an opt-in also ends what the store remembers of an unsubscribe or
+	 * delete in Smaily (CON-520); a staff edit or an import does not, and
+	 * its subscribe is held back at send time (OptOutMemory).
 	 */
 	private function handle_newsletter_change( int $user_id, int $old_value, int $new_value ): void {
 		// The reconciler's own Smaily→WP write fires this hook — don't echo it
@@ -1063,6 +1093,7 @@ class HookHandler {
 			// The record is still the old value here (the hook fires before the
 			// write), so this asks the mode alone — which only legitimate
 			// interest answers yes without an opt-in.
+			$this->forget_smaily_opt_out( $user );
 			$this->maybe_enqueue_welcome( $user, $storefront, ! $this->audience()->should_sync_user( $user ) );
 			return;
 		}
@@ -1070,6 +1101,7 @@ class HookHandler {
 		if ( $new_value === 1 ) {
 			$this->enqueue_consent_change( $user, 0 );
 			if ( $storefront !== null ) {
+				OptOutMemory::forget( (string) $user->user_email, (int) $user->ID );
 				$this->maybe_enqueue_welcome( $user, $storefront );
 			}
 		} elseif ( $old_value === 1 ) {

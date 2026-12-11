@@ -13696,7 +13696,8 @@ whatever the switch said. With contact sync off the store sends no contact,
 so nothing is read either — as Magento (`isContactSyncActive`). The cursor
 does not move meanwhile; when the switch goes on again the next run reads
 from where it stopped, as far back as Smaily's action log keeps (about 30
-days).
+days). *The mode gate is superseded by CON-520 (2026-12-11): every mode
+reads, and every unsubscribe or delete is remembered.*
 **Overlap:** Action Scheduler 3.9 schedules a recurring action's next copy
 only after the run ends, so the action never overlaps itself. A second copy
 (two registrations racing, or a manual run from the Action Scheduler screen)
@@ -14230,3 +14231,82 @@ PRO-3859 (the manifest sends no price). Pinned by
 `tests/Integration/RecEngineCatalogPriceBasisTest.php` (real WooCommerce
 tax rates for the base and another country, a Finnish and a VAT-exempt
 shopper, the upgrade restart).
+
+### CON-520 — The store remembers an unsubscribe or a delete made in Smaily, in every contact sync mode (Erkki, 2026-12-11)
+
+**Context:** the sync-back (`ContactReconciler`, CON-511) read Smaily's
+action log only in "Subscribers only". The weekly refresh, the account hooks
+and the guest order path send a contact without a status, and Smaily keeps
+an existing contact's status but creates a missing one as SUBSCRIBED
+(PRO-3609). So in "All customers" and "Checkout opt-in only" a person who
+unsubscribed and was then deleted in Smaily came back as a subscriber with
+the store's next sync. `UnsubscribeCarryOver` (CON-480) covers only the
+account-per-language mode. Decision on CON-519 (Erkki): the store remembers
+an unsubscribe and a delete made in Smaily in every mode, and never creates
+or subscribes that contact again until the person opts in again in the
+store.
+**Decision:**
+- **Read:** the sync-back runs in every mode (gates otherwise unchanged:
+  setup finished, contact sync or the welcome on, no overlapping run, each
+  account's cursor). Every `optout`, `delete` and `complaint` is remembered
+  and sets the account's `user_newsletter` to 0 in every mode; an `optin`
+  forgets the record in every mode (the last action of an address in a
+  page wins) and sets `user_newsletter` to 1 in "Subscribers only" only —
+  in the other modes the store's own sync creates contacts subscribed, so
+  the flag would gain opt-ins the shopper never gave the store.
+- **Memory (`Smaily\OptOutMemory`, one class):** user meta
+  `_smaily_opted_out_at` on the WP user with the address; else the address
+  under `md5( wp_hash( address ) )` in the non-autoloaded option
+  `smly_plus_smaily_opt_outs` (keyed hash => time — the address is never
+  stored, and the eraser finds the entry from the address). One option
+  write per action-log page. No table, no migration; the
+  `smly_profiling_optouts` registry is the precedent.
+- **Send (`OptOutMemory::holds_back()`, the one rule):** a contact sync of a
+  remembered address goes only when it unsubscribes it (`is_unsubscribed`
+  1). The Flusher closes every other one as skipped (reason
+  `smaily_opt_out`, at every attempt, a retry included — so a staff edit's
+  or an import's subscribe is held back too); the contact import leaves the
+  contact out and does not count it as synced. Held back at send time, not
+  dropped before the queue, so the Event Log shows it (LESSONS §2.11).
+  `AutomationConsent` refuses the first-order email and the cart reminder to
+  a remembered address (`unsubscribed`, without a read): a deleted contact
+  reads as not found, and the trigger would create it subscribed — this
+  retires the accepted limit of CONTACT_SYNC_MODES § 6.1 for remembered
+  contacts.
+- **Forget:** only the person's own new consent — a ticked checkout box
+  (classic or block, guest or account), the registration or My Account box
+  (`run_as_storefront_optin()` / `record_newsletter_optin()`), a newsletter
+  form (`enqueue_form_signup()`), or an `optin` in Smaily's action log
+  (Erkki, 2026-12-11, on PR #472: it is the person's own new consent).
+  Where contact sync sends the account without a status ("All customers"),
+  a tick in the store also queues a subscribe, or Smaily would keep the
+  unsubscribe. A staff edit and an import never forget it.
+- **Erasure (Erkki, 2026-12-11):** the personal-data eraser removes the
+  date and the user meta, and keeps only the keyed hash of the address —
+  no date, nothing else — in the non-autoloaded option
+  `smly_plus_smaily_suppressed` (`OptOutMemory::erase()`). The hash holds
+  the address back like the record (a registered user whose meta is erased
+  is covered by the hash of the same address) until the same new consent
+  clears it. The exporter lists the record ("Smaily unsubscribe", with the
+  date) and the suppression entry. Why: a suppression list is the standard
+  exception that lets an erasure keep the person out of marketing — erasing
+  every trace would let the store's next status-less sync create the
+  address in Smaily again as a subscriber, the opposite of what the person
+  asked for, and a keyed hash identifies no one by itself.
+**Rationale:** one rule at the send chokepoints covers every status-less
+path at once (refresh, account hooks, guest orders, the purchase marker) and
+every later one.
+**Limits (accepted):** a delete older than the action log reports (about 30
+days) when the store first reads it after this release is not remembered.
+The action log is read in order, so an unsubscribe in Smaily followed by the
+subscribe the store sends for a tick ends forgotten; an unsubscribe the
+store reads after it remembers again, as the consent-mode flag always did.
+An `optin` a system other than the person makes in Smaily clears the record
+too.
+**Relationships:** CON-511 (the action), CON-480 (the per-account carry-over,
+unchanged), CON-395 (`StaleSubscription`, asked before this rule), PRO-3609
+(Smaily's subscribed default). Pinned by `tests/Unit/Smaily/OptOutMemoryTest.php`,
+`ContactReconcilerTest`, `FlusherTest`, `BackfillJobTest`, `HookHandlerTest`,
+`tests/Integration/SmailyOptOutMemoryTest.php` (criteria 1–6 through the real
+action, hooks, Flusher, import and privacy tools) and
+`tests/Integration/ContactReconcileScheduleTest.php` (every mode reads).
