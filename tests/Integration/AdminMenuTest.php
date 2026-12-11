@@ -15,6 +15,8 @@ declare(strict_types=1);
 namespace Smaily\Connect\Tests\Integration;
 
 use PHPUnit\Framework\TestCase;
+use Smaily\Connect\Constants;
+use Smaily\Connect\Settings\Credentials;
 use Smaily\Connect\Settings\SetupState;
 use Smaily\Connect\Tests\Integration\Support\EnvScrub;
 use Smaily\Connect\Tests\Integration\Support\RestRequestHelper;
@@ -83,6 +85,41 @@ final class AdminMenuTest extends TestCase {
 		self::assertNull( $this->redirect_of_gate() );
 	}
 
+	/** With a Smaily account connected, the menu ends with "AI assistant": the Smaily MCP in a new tab (CON-389). */
+	public function test_a_connected_smaily_account_adds_the_ai_assistant_item(): void {
+		update_option(
+			Credentials::LEGACY_OPTION_KEY,
+			array(
+				'subdomain' => 'demo',
+				'username'  => 'alice',
+				'password'  => \Smaily_Connect\Includes\Cypher::encrypt( 's3cret' ),
+			)
+		);
+
+		smaily_connect_register_admin_pages();
+
+		$items = $GLOBALS['submenu']['smaily-connect-dashboard'];
+		$last  = end( $items );
+		self::assertSame( 'AI assistant', $last[0] );
+		self::assertSame( untrailingslashit( Constants::MCP_URL ), untrailingslashit( $last[2] ), 'The item links to the Smaily MCP itself.' );
+		self::assertCount( 5, $items );
+
+		self::assertNotFalse( has_action( 'admin_print_footer_scripts', 'smaily_connect_print_mcp_menu_script' ) );
+		ob_start();
+		smaily_connect_print_mcp_menu_script();
+		$script = (string) ob_get_clean();
+		self::assertStringContainsString( '_blank', $script, 'The item opens in a new tab.' );
+		self::assertStringContainsString( 'noopener noreferrer', $script );
+	}
+
+	/** Without a Smaily account there is no "AI assistant" item (CON-389). */
+	public function test_no_smaily_account_no_ai_assistant_item(): void {
+		smaily_connect_register_admin_pages();
+
+		self::assertNotContains( 'AI assistant', array_column( $GLOBALS['submenu']['smaily-connect-dashboard'], 0 ) );
+		self::assertFalse( has_action( 'admin_print_footer_scripts', 'smaily_connect_print_mcp_menu_script' ) );
+	}
+
 	/** Where the setup gate sends the browser, or null when it lets the page open. */
 	private function redirect_of_gate(): ?string {
 		$catch = static function ( string $location ): string {
@@ -127,5 +164,6 @@ final class AdminMenuTest extends TestCase {
 		remove_all_actions( 'load-toplevel_page_smaily-connect-dashboard' );
 		remove_all_actions( 'load-smaily-connect_page_smaily-connect-settings' );
 		remove_all_actions( 'load-smaily-connect_page_smaily-connect-log' );
+		remove_action( 'admin_print_footer_scripts', 'smaily_connect_print_mcp_menu_script' );
 	}
 }

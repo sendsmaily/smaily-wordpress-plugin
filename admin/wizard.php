@@ -3,8 +3,9 @@
  * Setup Wizard admin page mount.
  *
  * Registers the Smaily Connect menu (Dashboard, Initial setup, Settings,
- * Log), enqueues the Vite-built admin bundle, and renders the React mount
- * node with the page's data-view. State hydration happens client-side via
+ * Log, and AI assistant while a Smaily account is connected), enqueues the
+ * Vite-built admin bundle, and renders the React mount node with the page's
+ * data-view. State hydration happens client-side via
  * `window.smailyConnectBoot` (set by wp_localize_script below).
  *
  * The legacy Smaily admin settings PAGE was removed (F3-45) — this is now the
@@ -92,11 +93,38 @@ function smaily_connect_register_admin_pages(): void {
 		'smaily_connect_render_log_page'
 	);
 
+	// The Smaily MCP (CON-389): while a Smaily marketing account is
+	// connected, "AI assistant" opens its introduction page in a new tab.
+	// The link is all there is — no credentials, no request, no store data.
+	if ( current_user_can( $capability ) && ( new \Smaily\Connect\Report\ReportBuilder() )->main_credentials() !== null ) {
+		add_submenu_page(
+			'smaily-connect-dashboard',
+			__( 'AI assistant', 'smaily-connect' ),
+			__( 'AI assistant', 'smaily-connect' ),
+			$capability,
+			\Smaily\Connect\Constants::MCP_URL
+		);
+		add_action( 'admin_print_footer_scripts', 'smaily_connect_print_mcp_menu_script' );
+	}
+
 	foreach ( $gated as $hook_suffix ) {
 		if ( is_string( $hook_suffix ) && $hook_suffix !== '' ) {
 			add_action( 'load-' . $hook_suffix, 'smaily_connect_require_finished_setup' );
 		}
 	}
+}
+
+/**
+ * WordPress gives a menu item no target: this makes the "AI assistant" item
+ * (CON-389) open the Smaily MCP in a new tab, without the opener.
+ */
+function smaily_connect_print_mcp_menu_script(): void {
+	wp_print_inline_script_tag(
+		sprintf(
+			'(function(){var u=%s;document.querySelectorAll("#toplevel_page_smaily-connect-dashboard a").forEach(function(a){if(a.href===u){a.target="_blank";a.rel="noopener noreferrer";}});})();',
+			wp_json_encode( \Smaily\Connect\Constants::MCP_URL )
+		)
+	);
 }
 
 /**

@@ -60,6 +60,13 @@ final class Constants {
 	public const SIGNUP_URL = 'https://www.sendsmaily.net';
 
 	/**
+	 * The Smaily MCP's introduction page (CON-389): the "AI assistant" menu
+	 * item and the Dashboard's invitation open it in a new tab. The person
+	 * signs in there with Google; the store sends it nothing.
+	 */
+	public const MCP_URL = 'https://mcp.smaily.com/';
+
+	/**
 	 * REST namespace exposed by the plugin (e.g. /wp-json/smaily-connect/v1/...).
 	 */
 	public const REST_NAMESPACE = 'smaily-connect/v1';
