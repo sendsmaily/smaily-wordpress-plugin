@@ -726,10 +726,13 @@ final class Bootstrap {
 					);
 				}
 			} catch ( \Throwable $e ) {
-				// The error type, its code and where it was thrown — never its text,
-				// which can carry a contact's data (CON-301).
+				// The error type, its code, Smaily's code when it refused the read
+				// (CON-522) and where it was thrown — never its text, which can
+				// carry a contact's data (CON-301).
+				$smaily_code = $e instanceof \Smaily\Connect\Smaily\ApiException ? $e->smaily_code() : null;
 				\Smaily\Connect\Support\DebugLog::write(
 					'[smaily-connect contact.reconcile] skipped account ' . $account_key . ': ' . \Smaily\Connect\Support\DebugLog::where_with_code( $e )
+					. ( $smaily_code !== null ? ' smaily_code=' . $smaily_code : '' )
 				);
 			}
 		}

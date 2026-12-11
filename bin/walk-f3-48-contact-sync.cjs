@@ -10,8 +10,10 @@
  *     read back via GET /api/contact.php?email=;
  *   - an ABSENT `language` on a re-upsert is accepted (absent = keep, the
  *     omit-when-empty rule);
- *   - the action log (GET /api/history.php, `since_seq_id` + `actions[]`) — the
- *     ContactReconciler standing-delta source — returns the documented row shape;
+ *   - the action log (GET /api/history.php, `since_seq_id` + `actions` as one
+ *     comma-separated value) — the ContactReconciler standing-delta source —
+ *     returns the documented row shape, and Smaily did not refuse the read with
+ *     a `{code}` body (CON-522: an empty log is green only when Smaily served it);
  *   - the full list (GET /api/contact.php?list=1&fields=email,is_unsubscribed) —
  *     the rebaseline source — returns {email,is_unsubscribed} rows;
  *   - automation trigger (POST /api/autoresponder.php) accepts the `force_opt_in`
@@ -196,8 +198,15 @@ try {
 try {
 	$log  = $client->get_action_log( 0, array( 'optin', 'optout', 'delete', 'complaint' ), 100 );
 	$keys = row_keys( $log );
-	$shape_ok = is_array( $log ) && ( $log === array() || ( in_array( 'seq_id', $keys, true ) && in_array( 'email', $keys, true ) && in_array( 'action', $keys, true ) ) );
-	result( 'action_log_shape', $shape_ok, 'GET /api/history.php rows=' . count( $log ) . ' keys=' . json_encode( $keys ) );
+	// CON-522: a {code} body is Smaily refusing the read (203), never an
+	// empty log — the July walk counted that as green. Read the raw reply too,
+	// so a client that hid the refusal behind [] again still turns this red.
+	$exchange   = $client->last_exchange();
+	$reply      = $exchange['response']['body'] ?? null;
+	$refused    = is_array( $reply ) && array_key_exists( 'code', $reply );
+	$sent       = $exchange['request']['body']['actions'] ?? null;
+	$shape_ok   = ! $refused && is_string( $sent ) && is_array( $log ) && ( $log === array() || ( in_array( 'seq_id', $keys, true ) && in_array( 'email', $keys, true ) && in_array( 'action', $keys, true ) ) );
+	result( 'action_log_shape', $shape_ok, 'GET /api/history.php actions=' . json_encode( $sent ) . ' rows=' . count( $log ) . ' keys=' . json_encode( $keys ) . ( $refused ? ' refused_code=' . json_encode( $reply['code'] ) : '' ) );
 	if ( isset( $log[0] ) && is_array( $log[0] ) ) {
 		$sample = $log[0];
 		if ( isset( $sample['email'] ) ) {

@@ -101,6 +101,12 @@ final class ContactReconciler {
 	 * first run (no cursor) drains up to the action log's 30-day window, which
 	 * baselines recent state; `rebaseline()` covers anything older.
 	 *
+	 * A read Smaily refuses or does not answer throws before the cursor is
+	 * saved (CON-522): an empty page means an empty log, never an error, so
+	 * the next run reads the same deltas again.
+	 *
+	 * @throws ApiException When Smaily cannot be read or refuses the read.
+	 *
 	 * @return int Number of WP users whose opt-in flag changed.
 	 */
 	public function reconcile(): int {
@@ -123,7 +129,10 @@ final class ContactReconciler {
 
 				$email  = isset( $row['email'] ) ? (string) $row['email'] : '';
 				$action = isset( $row['action'] ) ? (string) $row['action'] : '';
-				if ( $email !== '' && $action !== '' ) {
+				// Only the actions asked for move anything (CON-522): Smaily
+				// answers every type when the filter names none it knows, and a
+				// send, view or click is no opt-out. The cursor still moves past it.
+				if ( $email !== '' && in_array( $action, self::RECONCILE_ACTIONS, true ) ) {
 					$changed += $this->apply( $email, $action );
 					// The last action of the address in the page wins.
 					$latest[ strtolower( trim( $email ) ) ] = $action !== 'optin';

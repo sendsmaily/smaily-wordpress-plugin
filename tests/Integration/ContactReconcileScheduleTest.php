@@ -14,6 +14,7 @@ use PHPUnit\Framework\TestCase;
 use Smaily\Connect\Bootstrap;
 use Smaily\Connect\Integrations\WooCommerce\HookHandler;
 use Smaily\Connect\Multilingual\Router;
+use Smaily\Connect\Report\ConnectionHealth;
 use Smaily\Connect\Smaily\BackfillJobInterface;
 use Smaily\Connect\Smaily\ContactAudience;
 use Smaily\Connect\Smaily\ContactReconciler;
@@ -22,13 +23,16 @@ use Smaily\Connect\Smaily\EventQueue;
 use Smaily\Connect\Smaily\OptOutMemory;
 use Smaily\Connect\Tests\Integration\Support\EnvScrub;
 use Smaily\Connect\Tests\Integration\Support\PipelineFixture;
+use Smaily\Connect\Tests\Integration\Support\SmailyActionLog;
 use Smaily_Connect\Integrations\WooCommerce\Profile_Settings;
 
 /**
  * The REAL action on its Action Scheduler hook, the REAL ContactReconciler and
  * the REAL registration. Only the Smaily transport is faked, at the
- * pre_http_request seam: an action-log read answers $log (a list of rows, or
- * an HTTP status it fails with), and every request is recorded. The
+ * pre_http_request seam: an action-log read answers $log (a list of rows,
+ * served as Smaily serves them — SmailyActionLog, CON-522 —, a `{code}` body
+ * Smaily refuses the read with, or an HTTP status it fails with), and every
+ * request is recorded. The
  * account-per-language mode is covered by AccountPerLanguageConsentReadTest,
  * which drives the same action.
  */
@@ -132,6 +136,91 @@ final class ContactReconcileScheduleTest extends TestCase {
 		self::assertSame( array( '5' ), $this->history_reads( $requests ), 'The next run reads the same deltas again.' );
 		self::assertSame( 0, (int) get_user_meta( $user, ContactAudience::OPTIN_META, true ) );
 		self::assertSame( 9, (int) get_option( ContactReconciler::OPTION_CURSOR ) );
+	}
+
+	/**
+	 * CON-522: Smaily answers an action-log read it refuses with HTTP 200 and
+	 * `{"code":203}`. That is not an empty log: the cursor stays, the debug
+	 * log and the installation report's health carry the code (never
+	 * Smaily's message), and the next run reads the same deltas again.
+	 */
+	public function test_a_read_smaily_refuses_keeps_the_cursor_is_reported_and_is_retried(): void {
+		update_option( ContactReconciler::OPTION_CURSOR, 5, false );
+		$user = $this->make_subscriber();
+
+		$log      = (string) tempnam( sys_get_temp_dir(), 'smly-reconcile-log' );
+		$previous = (string) ini_set( 'error_log', $log );
+		try {
+			$requests = $this->run_action(
+				array(
+					'code'    => 203,
+					'message' => 'Invalid actions for refused@example.test',
+				)
+			);
+			$written  = (string) file_get_contents( $log );
+		} finally {
+			ini_set( 'error_log', $previous );
+			unlink( $log );
+		}
+
+		self::assertSame( array( '5' ), $this->history_reads( $requests ), 'Smaily was asked once.' );
+		self::assertSame( 5, (int) get_option( ContactReconciler::OPTION_CURSOR ), 'The cursor does not move.' );
+		self::assertStringContainsString( '[smaily-connect contact.reconcile] skipped account default: ', $written );
+		self::assertStringContainsString( 'smaily_code=203', $written );
+		self::assertStringNotContainsString( 'refused@example.test', $written );
+		self::assertStringNotContainsString( 'Invalid actions', $written );
+		self::assertSame( 'history_refused_203', ( new ConnectionHealth() )->smaily( 'testsub' )['last_error_code'] );
+
+		$requests = $this->run_action( $this->optout( 9, $user ) );
+
+		self::assertSame( array( '5' ), $this->history_reads( $requests ), 'The next run reads the same deltas again.' );
+		self::assertSame( 0, (int) get_user_meta( $user, ContactAudience::OPTIN_META, true ) );
+		self::assertSame( 9, (int) get_option( ContactReconciler::OPTION_CURSOR ) );
+		self::assertNull( ( new ConnectionHealth() )->smaily( 'testsub' )['last_error_code'], 'A read Smaily serves is healthy again.' );
+	}
+
+	/**
+	 * CON-522: where the filter names no action Smaily knows, Smaily answers
+	 * every type. A send, view, click, bounce, create or modify row is no
+	 * opt-out: the subscribed customer stays subscribed, nothing is
+	 * remembered or queued, and the cursor moves past the page.
+	 */
+	public function test_actions_outside_the_reconcile_set_change_nothing_but_the_cursor(): void {
+		global $wpdb;
+		update_option( ContactReconciler::OPTION_CURSOR, 5, false );
+		$user  = $this->make_subscriber();
+		$email = (string) get_userdata( $user )->user_email;
+
+		$rows = array();
+		$seq  = 5;
+		foreach ( array( 'send', 'view', 'click', 'bounce', 'create', 'modify' ) as $action ) {
+			$rows[] = array(
+				'seq_id' => ++$seq,
+				'email'  => $email,
+				'action' => $action,
+			);
+		}
+		$queued = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}smly_plus_event_queue" );
+
+		// Smaily answering every type, whatever the filter named.
+		$every_type = static function ( $pre, $args, $url ) use ( $rows ) {
+			if ( strpos( (string) $url, 'history' ) === false ) {
+				return $pre;
+			}
+			$pre['body'] = wp_json_encode( $rows );
+			return $pre;
+		};
+		add_filter( 'pre_http_request', $every_type, 20, 3 );
+		try {
+			$this->run_action( array() );
+		} finally {
+			remove_filter( 'pre_http_request', $every_type, 20 );
+		}
+
+		self::assertSame( 1, (int) get_user_meta( $user, ContactAudience::OPTIN_META, true ), 'The customer stays subscribed.' );
+		self::assertSame( 0, OptOutMemory::remembered_at( $email ), 'Nothing is remembered.' );
+		self::assertSame( $queued, (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}smly_plus_event_queue" ), 'Nothing is queued.' );
+		self::assertSame( $seq, (int) get_option( ContactReconciler::OPTION_CURSOR ), 'The cursor moves past the page.' );
 	}
 
 	public function test_nothing_is_read_while_contact_sync_and_the_welcome_are_off(): void {
@@ -260,7 +349,7 @@ final class ContactReconcileScheduleTest extends TestCase {
 	/**
 	 * Run the real sync-back action.
 	 *
-	 * @param array<int, array<string, mixed>>|int $log
+	 * @param array<int|string, mixed>|int $log
 	 *
 	 * @return array<int, array{path: string, query: array<string, mixed>}>
 	 */
@@ -294,7 +383,7 @@ final class ContactReconcileScheduleTest extends TestCase {
 	/**
 	 * Every Smaily request $run makes.
 	 *
-	 * @param array<int, array<string, mixed>>|int $log
+	 * @param array<int|string, mixed>|int $log
 	 *
 	 * @return array<int, array{path: string, query: array<string, mixed>}>
 	 */
@@ -314,7 +403,13 @@ final class ContactReconcileScheduleTest extends TestCase {
 			$answer = array( 'code' => 101 );
 			if ( strpos( $path, 'history' ) !== false ) {
 				$status = is_int( $log ) ? $log : 200;
-				$answer = is_int( $log ) ? array( 'code' => 0 ) : $log;
+				if ( is_int( $log ) ) {
+					$answer = array( 'code' => 0 );
+				} elseif ( isset( $log['code'] ) ) {
+					$answer = $log;
+				} else {
+					$answer = SmailyActionLog::answer( $query, $log );
+				}
 			}
 
 			return array(

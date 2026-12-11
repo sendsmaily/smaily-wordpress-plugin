@@ -28,6 +28,7 @@ use Smaily\Connect\Smaily\OptOutMemory;
 use Smaily\Connect\Smaily\RecEngine\IngestQueue;
 use Smaily\Connect\Tests\Integration\Support\EnvScrub;
 use Smaily\Connect\Tests\Integration\Support\PipelineFixture;
+use Smaily\Connect\Tests\Integration\Support\SmailyActionLog;
 
 /**
  * The REAL sync-back action, the REAL hooks (account, checkout, the
@@ -325,8 +326,12 @@ final class SmailyOptOutMemoryTest extends TestCase {
 	 */
 	private function read_smaily( array $rows ): void {
 		$fake = static function ( $pre, $args, $url ) use ( $rows ) {
-			$history = strpos( (string) $url, 'history' ) !== false;
-			return self::reply( $history ? $rows : array( 'code' => 101 ) );
+			if ( strpos( (string) $url, 'history' ) === false ) {
+				return self::reply( array( 'code' => 101 ) );
+			}
+			$query = array();
+			wp_parse_str( (string) wp_parse_url( (string) $url, PHP_URL_QUERY ), $query );
+			return self::reply( SmailyActionLog::answer( $query, $rows ) );
 		};
 
 		add_filter( 'pre_http_request', $fake, 10, 3 );

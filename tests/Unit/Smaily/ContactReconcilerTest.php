@@ -12,6 +12,7 @@ namespace Smaily\Connect\Tests\Unit\Smaily;
 use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
+use Smaily\Connect\Smaily\ApiException;
 use Smaily\Connect\Smaily\Client;
 use Smaily\Connect\Smaily\ContactReconciler;
 use Smaily\Connect\Smaily\ContactSyncMode;
@@ -232,6 +233,66 @@ final class ContactReconcilerTest extends TestCase {
 		$this->reconciler( $client )->reconcile();
 
 		self::assertSame( 105, $this->options[ ContactReconciler::OPTION_CURSOR ] );
+	}
+
+	/**
+	 * CON-522: Smaily answers every action type where the filter it got names
+	 * none it knows. An action outside the reconcile set is ignored — never an
+	 * opt-out, never remembered, and it does not undo an opt-in in the same
+	 * page — while the cursor still moves past it. In every mode.
+	 */
+	public function test_an_action_outside_the_reconcile_set_changes_nothing_but_the_cursor(): void {
+		foreach ( array( ContactSyncMode::MODE_CONSENT, ContactSyncMode::MODE_LEGITIMATE_INTEREST ) as $mode ) {
+			$this->options     = array(
+				ContactSyncMode::OPTION_MODE       => $mode,
+				ContactReconciler::OPTION_CURSOR => 3,
+			);
+			$this->user_meta   = array();
+			$this->meta_writes = array();
+			$this->user( 'a@x.test', 10, 1 );
+			$this->user( 'c@x.test', 12, 1 );
+			OptOutMemory::record( array( 'c@x.test' => true ) );
+
+			$rows = array();
+			$seq  = 10;
+			foreach ( array( 'send', 'view', 'click', 'bounce', 'create', 'modify', 'unknown_type' ) as $action ) {
+				$rows[] = array( 'seq_id' => ++$seq, 'email' => 'a@x.test', 'action' => $action );
+				$rows[] = array( 'seq_id' => ++$seq, 'email' => 'guest@x.test', 'action' => $action );
+			}
+			// An opt-in the shopper gave in Smaily, then a click on the same page.
+			$rows[] = array( 'seq_id' => ++$seq, 'email' => 'c@x.test', 'action' => 'optin' );
+			$rows[] = array( 'seq_id' => ++$seq, 'email' => 'c@x.test', 'action' => 'click' );
+
+			$client = $this->createMock( Client::class );
+			$client->method( 'get_action_log' )->willReturn( $rows );
+
+			$this->reconciler( $client )->reconcile();
+
+			self::assertSame( 1, $this->user_meta['10:user_newsletter'], $mode );
+			self::assertSame( 0, OptOutMemory::remembered_at( 'a@x.test' ), $mode );
+			self::assertSame( 0, OptOutMemory::remembered_at( 'guest@x.test' ), $mode );
+			self::assertSame( 0, OptOutMemory::remembered_at( 'c@x.test' ), $mode . ': the opt-in still forgets.' );
+			self::assertSame( array(), array_filter( $this->meta_writes, static fn ( array $w ): bool => $w['value'] !== 1 && $w['key'] === 'user_newsletter' ), $mode );
+			self::assertSame( $seq, $this->options[ ContactReconciler::OPTION_CURSOR ], $mode . ': the cursor moves past the page.' );
+		}
+	}
+
+	/** CON-522: a refused read is not an empty log — it throws and the cursor stays. */
+	public function test_a_refused_read_throws_and_keeps_the_cursor(): void {
+		$this->consent_mode();
+		$this->options[ ContactReconciler::OPTION_CURSOR ] = 100;
+
+		$client = $this->createMock( Client::class );
+		$client->method( 'get_action_log' )->willThrowException( new ApiException( 'Smaily API refused the action log read with code 203', 200, null, 203 ) );
+
+		try {
+			$this->reconciler( $client )->reconcile();
+			self::fail( 'A refused read must reach the caller.' );
+		} catch ( ApiException $e ) {
+			self::assertSame( 203, $e->smaily_code() );
+		}
+
+		self::assertSame( 100, $this->options[ ContactReconciler::OPTION_CURSOR ] );
 	}
 
 	public function test_a_language_account_keeps_its_own_cursor(): void {

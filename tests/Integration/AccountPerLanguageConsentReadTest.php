@@ -22,6 +22,7 @@ use Smaily\Connect\Smaily\ContactSyncMode;
 use Smaily\Connect\Smaily\EventQueue;
 use Smaily\Connect\Support\ContactLanguageResolver;
 use Smaily\Connect\Tests\Integration\Support\EnvScrub;
+use Smaily\Connect\Tests\Integration\Support\SmailyActionLog;
 
 /**
  * The unsubscribe sync-back runs through its REAL 15-minute action on its
@@ -384,7 +385,7 @@ final class AccountPerLanguageConsentReadTest extends TestCase {
 			if ( strpos( $path, 'history' ) !== false ) {
 				$log    = $logs[ $account ] ?? array();
 				$status = is_int( $log ) ? $log : 200;
-				$answer = is_int( $log ) ? array( 'code' => 0 ) : $log;
+				$answer = is_int( $log ) ? array( 'code' => 0 ) : SmailyActionLog::answer( $query, $log );
 			} elseif ( $method === 'GET' && strpos( $path, 'contact' ) !== false ) {
 				$answer = $contacts[ $account ] ?? array(
 					'code'    => 206,

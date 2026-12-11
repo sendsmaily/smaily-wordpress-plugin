@@ -238,10 +238,18 @@ class Client {
 	 * Poll the subscriber action log (`GET /api/history.php`) for events newer
 	 * than $since_seq_id. Smaily is pull-only (no webhooks); the caller tracks
 	 * the max seq_id as a durable cursor and loops while a full page returns.
-	 * Returns ONE page of action rows (each `{seq_id, email, action, time, …}`);
-	 * an error/status payload comes back as an empty list.
+	 * Returns ONE page of action rows (each `{seq_id, email, action, time, …}`).
+	 *
+	 * The action types go as ONE comma-separated value without spaces
+	 * (`actions=optin,optout`), the form Smaily accepts and Nocode sends —
+	 * never as separate values (`actions[0]=…`, CON-522). A reply with a
+	 * `{code}` body is a refused read, never an empty log: request()
+	 * announces it as `history_refused_<code>` and it is thrown here, so the
+	 * caller keeps its cursor and reads again next time.
 	 *
 	 * @param array<int, string> $actions Action types to filter (optin/optout/delete/complaint/…).
+	 *
+	 * @throws ApiException When Smaily cannot be read or refuses the read.
 	 *
 	 * @return array<int, array<string, mixed>>
 	 */
@@ -251,12 +259,23 @@ class Client {
 			'limit'        => $limit,
 		);
 		if ( $actions !== array() ) {
-			$params['actions'] = array_values( $actions );
+			$params['actions'] = implode( ',', $actions );
 		}
 
 		$body = $this->request( 'GET', 'history', $params );
 
-		if ( ! is_array( $body ) || isset( $body['code'] ) ) {
+		$refused = self::history_refusal( $body );
+		if ( $refused !== null ) {
+			// The plugin's own words and Smaily's code — never its message (CON-301).
+			throw new ApiException(
+				sprintf( 'Smaily API refused the action log read with code %d', $refused ), // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- an integer in the plugin's own text, never rendered as HTML.
+				(int) ( $this->last_exchange['response']['http'] ?? 200 ),
+				null,
+				$refused
+			);
+		}
+
+		if ( ! is_array( $body ) ) {
 			return array();
 		}
 
@@ -420,9 +439,43 @@ class Client {
 			throw $exception;
 		}
 
-		$this->announce_result( $method === 'POST' ? self::refused_write_code( $this->last_exchange ) : '', $method, $endpoint );
+		$this->announce_result(
+			$method === 'POST' ? self::refused_write_code( $this->last_exchange ) : self::refused_read_code( $endpoint, $body ),
+			$method,
+			$endpoint
+		);
 
 		return $body;
+	}
+
+	/**
+	 * The code a 2xx reply to a read announces: '' except for an action log
+	 * read whose `{code}` body refuses it — `history_refused_<code>`
+	 * (CON-522). Every other GET's body code is an answer (206 = no such
+	 * contact), as before.
+	 *
+	 * @param mixed $body The decoded reply.
+	 */
+	private static function refused_read_code( string $endpoint, $body ): string {
+		$refused = $endpoint === 'history' ? self::history_refusal( $body ) : null;
+
+		return $refused === null ? '' : 'history_refused_' . $refused;
+	}
+
+	/**
+	 * The code of an action log reply that refuses the read, else null. A
+	 * page of rows is a list; a reply holding a `code` key is Smaily's
+	 * `{code, message}` envelope (203 = an invalid request). A code that is
+	 * not a number reads as 0.
+	 *
+	 * @param mixed $body The decoded reply.
+	 */
+	private static function history_refusal( $body ): ?int {
+		if ( ! is_array( $body ) || ! array_key_exists( 'code', $body ) ) {
+			return null;
+		}
+
+		return is_numeric( $body['code'] ) ? (int) $body['code'] : 0;
 	}
 
 	/**
