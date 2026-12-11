@@ -272,6 +272,10 @@ final class CatalogPayloadBuilderTest extends TestCase {
 			/** @var array<int, float> */
 			public array $entered = array();
 
+			public function differs(): bool {
+				return true;
+			}
+
 			public function shown( \WC_Product $product, float $price ): float {
 				$this->entered[] = $price;
 				return round( $price * 1.24, 2 );
