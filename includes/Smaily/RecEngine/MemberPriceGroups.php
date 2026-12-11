@@ -93,17 +93,17 @@ class MemberPriceGroups {
 	 * into the one the row sends (CON-518), for the public price and each
 	 * group price alike.
 	 *
-	 * @param callable(float): float|null $shown
+	 * @param callable(float): float $shown
 	 * @return array<string, float> Group key => price.
 	 */
-	public function product_prices( \WC_Product $unit, float $price, ?callable $shown = null ): array {
+	public function product_prices( \WC_Product $unit, float $price, callable $shown ): array {
 		if ( ! $this->available() ) {
 			return array();
 		}
 		try {
 			// A cart with items is a shopper's request: Memberships would read
 			// it for the plans the representative does not hold.
-			return $this->request_has_cart_items() ? array() : $this->prices_for( $unit, $price, $shown ?? static fn ( float $amount ): float => $amount );
+			return $this->request_has_cart_items() ? array() : $this->prices_for( $unit, $price, $shown );
 		} catch ( \Throwable $e ) {
 			DebugLog::write( '[smaily-connect price-groups] group prices not read: ' . DebugLog::where( $e ) );
 			return array();
