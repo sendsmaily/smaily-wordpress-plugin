@@ -24,8 +24,11 @@ use WP_REST_Response;
  *       decides when it returns.
  *     → 400 `unknown_key` for a key the admin bundle does not close.
  *
- * Only the Campaign Intelligence banner on top of Settings is closed here;
- * the PHP-rendered notices keep their admin-post link.
+ * Only the Campaign Intelligence banner on top of Settings and the AI
+ * assistant invitation on the Dashboard are closed here; the PHP-rendered
+ * notices keep their admin-post link. The AI assistant invitation is
+ * closed for the signed-in user only, for good (CON-389), in user meta
+ * (NotificationManager::USER_META_DISMISSED).
  *
  * Auth: a signed-in user, a valid `wp_rest` nonce in `X-WP-Nonce` (checked
  * here too, not left to cookie auth alone) and `manage_options`.
@@ -37,7 +40,7 @@ class NoticesEndpoint {
 	public const ROUTE = '/notices/dismiss';
 
 	/** The keys this route may stamp. */
-	private const KEYS = array( NotificationManager::CI_BANNER_KEY );
+	private const KEYS = array( NotificationManager::CI_BANNER_KEY, NotificationManager::MCP_BANNER_KEY );
 
 	public function register(): void {
 		register_rest_route(
@@ -62,7 +65,11 @@ class NoticesEndpoint {
 			return new WP_REST_Response( array( 'error' => 'unknown_key' ), 400 );
 		}
 
-		NotificationManager::record_dismissal( $key );
+		if ( $key === NotificationManager::MCP_BANNER_KEY ) {
+			NotificationManager::record_user_dismissal( $key );
+		} else {
+			NotificationManager::record_dismissal( $key );
+		}
 
 		return new WP_REST_Response( array( 'dismissed' => true ), 200 );
 	}

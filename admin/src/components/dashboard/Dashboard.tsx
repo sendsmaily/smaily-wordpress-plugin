@@ -16,6 +16,7 @@ import {
   bannerBoot,
   CampaignIntelligenceBanner,
   campaignIntelligenceBannerVariant,
+  McpInvitationBanner,
   SmailyInvitationBanner,
 } from '../banners';
 import { Banner, Card, Pill, type PillTone } from '../primitives';
@@ -75,6 +76,13 @@ export function Dashboard({ state }: DashboardProps): React.JSX.Element {
     // A failed request only means the banner returns on the next load.
     dismissNotice('ci_invitation').catch(() => undefined);
   }, []);
+  // The AI assistant invitation (CON-389) closes for this user for good.
+  const [mcpBannerClosed, setMcpBannerClosed] = useState(banners.mcpBannerDismissed !== false);
+  const handleCloseMcpBanner = useCallback((): void => {
+    setMcpBannerClosed(true);
+    // A failed request only means the banner returns on the next load.
+    dismissNotice('mcp_invitation').catch(() => undefined);
+  }, []);
 
   const main = mainAccount(state);
   const engineConnected = state.recEngineConnection.kind === 'success';
@@ -117,6 +125,7 @@ export function Dashboard({ state }: DashboardProps): React.JSX.Element {
             }}
           />
         )}
+        {banners.smailyAccountConnected && !mcpBannerClosed && <McpInvitationBanner onClose={handleCloseMcpBanner} />}
 
         {showWarnings && dashboard !== null && dashboard.failed_24h > 0 && (
           <Banner

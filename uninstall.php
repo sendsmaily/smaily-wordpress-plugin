@@ -206,6 +206,8 @@ foreach ( $tables as $suffix ) {
 delete_metadata( 'user', 0, '_smaily_synced_at', '', true );
 // The price group the engine last stored per customer (CON-382).
 delete_metadata( 'user', 0, '_smly_rec_price_group', '', true );
+// The banners each admin closed (CON-389, NotificationManager::USER_META_DISMISSED).
+delete_metadata( 'user', 0, 'smly_dismissed_banners', '', true );
 
 // The orders-import index a legacy-storage store got on the posts table
 // (CON-259, DB\LegacyOrderDateIndex): dropped when it exists, never another

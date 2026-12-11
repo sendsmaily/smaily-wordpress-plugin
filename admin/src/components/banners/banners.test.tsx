@@ -1,13 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { getOnboardingStatus } from '../../api/onboarding';
 import { wizardInitialState } from '../../state/wizard-reducer';
 import { Step1Connect } from '../steps/Step1Connect';
-import { _resetBannerBoot, _resetCiStartStatus, bannerBoot, CampaignIntelligenceBanner } from '.';
+import { _resetBannerBoot, _resetCiStartStatus, bannerBoot, CampaignIntelligenceBanner, McpInvitationBanner } from '.';
 
 vi.mock('../../api/onboarding', () => ({
   getOnboardingStatus: vi.fn(),
@@ -137,5 +137,51 @@ describe('Smaily invitation on the Connect step (CON-351)', () => {
 
   it('reads as connected without a boot payload, so nothing shows by accident', () => {
     expect(bannerBoot().smailyAccountConnected).toBe(true);
+  });
+});
+
+describe('AI assistant invitation (CON-389)', () => {
+  const TITLE = 'Ask your AI assistant how your shop and campaigns are doing';
+  const BODY = 'Connect it to the Smaily MCP by signing in with Google. It reads your figures and changes nothing in your shop.';
+
+  it('opens the Smaily MCP introduction in a new tab and sends the store nothing', () => {
+    render(<McpInvitationBanner onClose={vi.fn()} />);
+
+    const banner = screen.getByRole('region', { name: 'AI assistant' });
+    expect(banner).toHaveTextContent(TITLE);
+    expect(banner).toHaveTextContent(BODY);
+    const connect = screen.getByRole('link', { name: 'Connect' });
+    expect(connect).toHaveAttribute('href', 'https://mcp.smaily.com/');
+    expect(connect).toHaveAttribute('target', '_blank');
+    expect(connect).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+
+  it('closes on Not now', () => {
+    const onClose = vi.fn();
+    render(<McpInvitationBanner onClose={onClose} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes after Connect has opened the page, not before', async () => {
+    const onClose = vi.fn();
+    render(<McpInvitationBanner onClose={onClose} />);
+
+    fireEvent.click(screen.getByRole('link', { name: 'Connect' }));
+
+    expect(onClose).not.toHaveBeenCalled();
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+
+  it('has Estonian for every text', () => {
+    for (const source of [TITLE, BODY, 'AI assistant', 'Connect', 'Not now']) {
+      expect(estonianFor(source), source).not.toBe('');
+    }
+  });
+
+  it('reads as closed without a boot payload, so nothing shows by accident', () => {
+    expect(bannerBoot().mcpBannerDismissed).toBe(true);
   });
 });

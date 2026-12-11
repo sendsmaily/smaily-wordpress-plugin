@@ -31,7 +31,8 @@ export interface PromoBannerProps {
   pill?: string;
   /** When given, a Dismiss control closes the banner. */
   onDismiss?: () => void;
-  panel: {
+  /** The decorative panel on the right; without it the banner has none. */
+  panel?: {
     label: string;
     heading?: string;
     rows: Array<{ icon: PromoIcon; text: string }>;
@@ -78,38 +79,40 @@ export function PromoBanner({
         {note !== undefined && <p className="mt-3 text-[13px] leading-snug text-[#6b6577]">{note}</p>}
       </div>
 
-      <div
-        aria-hidden="true"
-        className={cn(
-          'hidden min-w-0 flex-1 lg:block',
-          '-mb-7 -mr-7 mt-2 rounded-tl-[16px] border border-r-0 border-b-0 border-[#ebe3f3] bg-white/60 py-5 pl-5',
-          '[mask-image:linear-gradient(to_bottom,#000_45%,transparent)]',
-        )}
-      >
-        <span className="inline-flex items-center gap-2 rounded-lg border border-[#e7e1ee] bg-white px-3 py-1.5 text-[13px] font-medium">
-          <LogoGlyph logo={logo} />
-          {panel.label}
-        </span>
-        {panel.heading !== undefined && (
-          <p className="mt-5 text-[14px] text-[#8a8494]">{panel.heading}</p>
-        )}
-        {panel.rows.map((row, index) => (
-          <div
-            key={row.text}
-            className={cn(
-              'mt-3 flex w-max min-w-full items-center gap-3 whitespace-nowrap rounded-l-[10px] border border-r-0 border-[#ece8f1] bg-white px-3.5 py-3 text-[14px] font-medium',
-              index === 1 && 'opacity-60',
-              index >= 2 && 'opacity-30',
-            )}
-          >
-            <RowIcon icon={row.icon} />
-            <span className="flex-1">{row.text}</span>
-            <span className="shrink-0 rounded-md bg-[#f1eef5] px-2.5 py-1 text-[12px] text-[#8a8494]">
-              {panel.chip}
-            </span>
-          </div>
-        ))}
-      </div>
+      {panel !== undefined && (
+        <div
+          aria-hidden="true"
+          className={cn(
+            'hidden min-w-0 flex-1 lg:block',
+            '-mb-7 -mr-7 mt-2 rounded-tl-[16px] border border-r-0 border-b-0 border-[#ebe3f3] bg-white/60 py-5 pl-5',
+            '[mask-image:linear-gradient(to_bottom,#000_45%,transparent)]',
+          )}
+        >
+          <span className="inline-flex items-center gap-2 rounded-lg border border-[#e7e1ee] bg-white px-3 py-1.5 text-[13px] font-medium">
+            <LogoGlyph logo={logo} />
+            {panel.label}
+          </span>
+          {panel.heading !== undefined && (
+            <p className="mt-5 text-[14px] text-[#8a8494]">{panel.heading}</p>
+          )}
+          {panel.rows.map((row, index) => (
+            <div
+              key={row.text}
+              className={cn(
+                'mt-3 flex w-max min-w-full items-center gap-3 whitespace-nowrap rounded-l-[10px] border border-r-0 border-[#ece8f1] bg-white px-3.5 py-3 text-[14px] font-medium',
+                index === 1 && 'opacity-60',
+                index >= 2 && 'opacity-30',
+              )}
+            >
+              <RowIcon icon={row.icon} />
+              <span className="flex-1">{row.text}</span>
+              <span className="shrink-0 rounded-md bg-[#f1eef5] px-2.5 py-1 text-[12px] text-[#8a8494]">
+                {panel.chip}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
 
       {(pill !== undefined || onDismiss !== undefined) && (
         <div className="absolute right-4 top-3 flex items-center gap-3">
