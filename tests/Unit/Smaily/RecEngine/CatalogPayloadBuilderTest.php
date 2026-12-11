@@ -17,6 +17,7 @@ use PHPUnit\Framework\TestCase;
 use Smaily\Connect\Multilingual\DetectorFactory;
 use Smaily\Connect\Multilingual\DetectorInterface;
 use Smaily\Connect\Smaily\RecEngine\CatalogPayloadBuilder;
+use Smaily\Connect\Smaily\RecEngine\ShopPriceBasis;
 use Smaily\Connect\Tests\Unit\Support\PlayedMemberships;
 use Smaily\Connect\Tests\Unit\Support\StubsConnectionPrefix;
 
@@ -259,6 +260,38 @@ final class CatalogPayloadBuilderTest extends TestCase {
 			( new CatalogPayloadBuilder( null, $groups ) )->build( $product, 'u' ),
 			'No group whose price differs: the field is left out, which clears it in the engine.'
 		);
+	}
+
+	/**
+	 * CON-518: the prices are read as entered and sent as the shop shows
+	 * them; Memberships discounts the entered price, and each group price
+	 * is shown on the same basis.
+	 */
+	public function test_price_compare_price_and_group_prices_are_sent_as_the_shop_shows_them(): void {
+		$basis                = new class() extends ShopPriceBasis {
+			/** @var array<int, float> */
+			public array $entered = array();
+
+			public function shown( \WC_Product $product, float $price ): float {
+				$this->entered[] = $price;
+				return round( $price * 1.24, 2 );
+			}
+		};
+		$groups               = new class() extends PlayedMemberships {
+			protected function discounted_price( float $price, \WC_Product $unit, int $user_id ): ?float {
+				return $price * 0.9;
+			}
+		};
+		$groups->plans        = array( 12 );
+		$groups->memberships  = array( 3 => array( 12 ) );
+		$product              = $this->fake_product( array( 'id' => 101, 'price' => '18.00', 'regular_price' => '20.00' ) );
+
+		$payload = ( new CatalogPayloadBuilder( null, $groups, $basis ) )->build( $product, 'u' );
+
+		self::assertSame( 22.32, $payload['price'] );
+		self::assertSame( 24.8, $payload['compare_price'] );
+		self::assertSame( array( 'wcm-12' => 20.09 ), $payload['group_prices'], '18.00 × 0.9, then shown.' );
+		self::assertContains( 16.2, $basis->entered, 'Memberships discounted the entered price.' );
 	}
 
 	public function test_on_sale_until_serialised_iso8601_with_z_suffix(): void {

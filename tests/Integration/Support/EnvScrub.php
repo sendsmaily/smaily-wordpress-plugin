@@ -213,6 +213,10 @@ final class EnvScrub {
 			\Smaily\Connect\Migration\FormWorkflowAdoption::OPTION_DONE,
 			\Smaily\Connect\Migration\FormWorkflowAdoption::OPTION_NOTICE,
 			\Smaily\Connect\Migration\FormWorkflowAdoption::OPTION_ATTEMPTS,
+			// Same class again (CON-518): the one-time products import
+			// marker is autoload=false and asserted on by
+			// RecEngineCatalogPriceBasisTest.
+			\Smaily\Connect\Activation::OPTION_PRICE_BASIS_CHECKED,
 		) );
 		foreach ( $keys_to_flush as $key ) {
 			wp_cache_delete( (string) $key, 'options' );

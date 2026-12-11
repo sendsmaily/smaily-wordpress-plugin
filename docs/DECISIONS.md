@@ -13921,7 +13921,9 @@ reads Memberships for the engine.
   checks Memberships' own price filter makes first:
   `is_product_excluded_from_member_discounts( unit )` and
   `user_has_member_discount( unit, representative )`. The base is the row's
-  public `price` (CON-513), so the tax basis is the same. Variations are
+  public `price` (CON-513), so the tax basis is the same (since CON-518
+  the entered price, each group price then shown on the shop's tax basis
+  as `price` is). Variations are
   asked per variation row (Memberships applies the parent's and the
   category's rules to a variation). The representative's id never leaves
   the store and is never logged; the debug line carries counts.
@@ -14156,3 +14158,75 @@ request ran out when it was answered.
 **Relationships:** CON-360 (rule 8, the own copy). Pinned by
 `tests/Unit/Smaily/RecEngine/StockAlertsTest.php` and
 `tests/Integration/RecEngineStockAlertsTest.php`.
+
+### CON-518 — A catalogue price reaches the engine on the tax basis the shop shows a guest (2026-12-11)
+
+**Context:** `CatalogPayloadBuilder` sent `price` and `compare_price` as
+entered (`get_price()`, `get_regular_price()`), and `MemberPriceGroups`
+discounted the same entered price for `group_prices`. A store that enters
+prices without VAT (`woocommerce_prices_include_tax` = no) and shows them
+with VAT (`woocommerce_tax_display_shop` = incl) sent prices 24 % below
+what a shopper sees, and the engine's emails and storefront slots showed
+the lower price; the opposite settings sent prices above it. Contract §3
+asks group prices on "the same tax display as `price`", as the store shows
+prices. Erkki decided on 2026-12-11 that the catalogue price follows what
+the shop shows a guest. This supersedes the implicit as-entered basis every
+earlier catalogue decision (F3-16, CON-382, CON-513) took for granted.
+**Decision:**
+- **One converter, `RecEngine\ShopPriceBasis`.** `differs()` is true when
+  taxes are on (`wc_tax_enabled()`) and the entered basis
+  (`wc_prices_include_tax()`) is not the shown one
+  (`woocommerce_tax_display_shop` = incl). `shown( product, price )`
+  returns the price unchanged when the bases match, taxes are off or the
+  product is not taxable; else it calls WooCommerce's
+  `wc_get_price_including_tax()` (entered without VAT) or
+  `wc_get_price_excluding_tax()` (entered with VAT) with that price and
+  quantity 1, rounded to the store's price decimals. No rate of our own.
+- **The store's base location, whoever the current customer is.** Rows are
+  built in Action Scheduler — WP-Cron with no shopper, or an async run that
+  carries a shopper's cookies, where `WC()->customer` is that shopper. Both
+  WooCommerce functions read the current customer (its VAT exemption, its
+  taxable address). `shown()` sets `WC()->customer` to null and pins the
+  `woocommerce_get_tax_location` filter (priority `PHP_INT_MAX`) to the
+  base country, state, postcode and city for the call, and restores both in
+  `finally`. Without the pin a store taxing by the customer's address with
+  no shopper would match no country rate at all.
+- **Read as entered, shown on send.** `public_prices()` still reads both
+  prices with Memberships' adjustments off (CON-513) and returns them as
+  entered; `build()` shows `price` and `compare_price` (the sale check runs
+  on the entered prices — the conversion keeps their order).
+- **Group prices: discount, then show.** `MemberPriceGroups::
+  product_prices()` takes the entered price and a `$shown` callable; it
+  asks Memberships' `get_discounted_price()` for the entered price and
+  shows the public price and each group price before it rounds and
+  compares them. Memberships discounts the price as entered (it filters the
+  price getters, and WooCommerce shows the filtered price on the shop's
+  basis), so a fixed-amount discount is on the entered basis; discounting
+  the shown price would apply that amount to the wrong basis.
+- **One-time resend.** The nightly manifest sends no prices, so rows
+  already in the engine keep the old ones. `Activation::
+  resend_prices_on_shop_basis()` runs in the upgrade (after the
+  migrations, behind `UpgradeLock`, on `admin_init` or an Action Scheduler
+  queue run — never a shopper request): on a connected store whose bases
+  differ it restarts the products import through
+  `Bootstrap::restart_rec_import()` (now returns whether it started), once
+  — marker `smly_rec_price_basis_checked` (autoload=false; uninstall sweeps
+  `smly_rec_*`). An import that does not start leaves the marker unset, so
+  the next update tries again. Not a migration (no schema change), not the
+  hourly recurring-jobs check (it runs on `init`, in shopper requests). A
+  store that is not connected needs none: connecting starts the import.
+**Rationale:** the engine copies the price into emails and storefront
+slots; the price a shopper sees in the shop is the only one that reads
+right there. The base location is what WooCommerce shows a guest with no
+address, and it is the same for every row whatever process builds it.
+**Alternatives:** shopper-location prices (the engine has one price per
+row); computing the tax ourselves from `WC_Tax` (WooCommerce's functions
+already round and filter the way the shop does).
+**Out of scope:** order money stays gross (contract §5); YITH rules
+(CON-514).
+**Relationships:** CON-513 (the public price), CON-382 (group prices),
+PRO-3859 (the manifest sends no price). Pinned by
+`tests/Unit/Smaily/RecEngine/CatalogPayloadBuilderTest.php` and
+`tests/Integration/RecEngineCatalogPriceBasisTest.php` (real WooCommerce
+tax rates for the base and another country, a Finnish and a VAT-exempt
+shopper, the upgrade restart).

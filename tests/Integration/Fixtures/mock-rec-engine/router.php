@@ -798,6 +798,17 @@ if ( $method === 'POST' && $path === '/api/v1/ingest/catalog' ) {
 		}
 	}
 	$state['last_catalog_group_prices'] = $group_prices_by_sku;
+	// Record price and compare_price per sku as sent (an absent
+	// compare_price is left out), so a test can assert which tax basis the
+	// prices reached the wire on (CON-518).
+	$prices_by_sku = array();
+	foreach ( $products as $product ) {
+		$sku = isset( $product['sku'] ) ? (string) $product['sku'] : '';
+		if ( $sku !== '' ) {
+			$prices_by_sku[ $sku ] = array_intersect_key( $product, array_flip( array( 'price', 'compare_price' ) ) );
+		}
+	}
+	$state['last_catalog_prices'] = $prices_by_sku;
 	// Accumulate sku → tags.product_id across requests so the §3b
 	// catalog/remove route can compute removed vs not_found against what was
 	// actually ingested (the live engine matches removal on the exact string

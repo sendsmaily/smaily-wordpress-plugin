@@ -1446,17 +1446,20 @@ final class Bootstrap {
 	 * Restart a Campaign Intelligence import as the card's "Import now"
 	 * does — the state row from the start, its waiting batch replaced by
 	 * one that runs now, none added beside one that runs (CON-285). Used
-	 * when WooCommerce Memberships' discounts change (CON-382).
+	 * when WooCommerce Memberships' discounts change (CON-382) and once on
+	 * the update that sends prices on the shop's tax basis (CON-518).
+	 * Whether the import started.
 	 */
-	public function restart_rec_import( string $job_type ): void {
+	public function restart_rec_import( string $job_type ): bool {
 		$job = $this->make_backfill_job( $job_type );
 		if ( ! $job instanceof AbstractBackfillJob || Migrator::schema_failed() || ! function_exists( 'as_enqueue_async_action' ) || ! function_exists( 'as_has_scheduled_action' ) || ! function_exists( 'as_unschedule_all_actions' ) ) {
-			return;
+			return false;
 		}
 		if ( $job->start() === 0 ) {
-			return;
+			return false;
 		}
 		AbstractBackfillJob::replace_tick_chain( $job_type );
+		return true;
 	}
 
 	public function catalog_payload_builder(): CatalogPayloadBuilder {
