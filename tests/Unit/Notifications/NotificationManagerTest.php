@@ -239,4 +239,48 @@ final class NotificationManagerTest extends TestCase {
 
 		self::assertStringContainsString( self::INVITE_TEXT, $html );
 	}
+
+	// --- the AI assistant invitation (CON-389) ------------------------------
+
+	public function test_closing_the_ai_assistant_invitation_stamps_the_signed_in_user_only(): void {
+		Functions\when( 'get_current_user_id' )->justReturn( 7 );
+		Functions\when( 'get_user_meta' )->justReturn( '' );
+		$captured = array();
+		Functions\when( 'update_user_meta' )->alias(
+			static function ( int $user_id, string $key, $value ) use ( &$captured ): bool {
+				$captured = array( $user_id, $key, $value );
+				return true;
+			}
+		);
+		Functions\expect( 'update_option' )->never();
+
+		NotificationManager::record_user_dismissal( NotificationManager::MCP_BANNER_KEY );
+
+		self::assertSame( 7, $captured[0] );
+		self::assertSame( NotificationManager::USER_META_DISMISSED, $captured[1] );
+		self::assertIsInt( $captured[2][ NotificationManager::MCP_BANNER_KEY ] ?? null );
+	}
+
+	public function test_the_ai_assistant_invitation_stays_closed_for_the_user_who_closed_it(): void {
+		Functions\when( 'get_current_user_id' )->justReturn( 7 );
+		Functions\when( 'get_user_meta' )->alias(
+			static fn ( int $user_id, string $key ) => $user_id === 7 && $key === NotificationManager::USER_META_DISMISSED
+				? array( NotificationManager::MCP_BANNER_KEY => 1 )
+				: ''
+		);
+
+		self::assertTrue( NotificationManager::user_dismissed( NotificationManager::MCP_BANNER_KEY ) );
+
+		Functions\when( 'get_current_user_id' )->justReturn( 8 );
+		self::assertFalse( NotificationManager::user_dismissed( NotificationManager::MCP_BANNER_KEY ) );
+	}
+
+	public function test_no_signed_in_user_closes_nothing(): void {
+		Functions\when( 'get_current_user_id' )->justReturn( 0 );
+		Functions\expect( 'update_user_meta' )->never();
+
+		NotificationManager::record_user_dismissal( NotificationManager::MCP_BANNER_KEY );
+
+		self::assertFalse( NotificationManager::user_dismissed( NotificationManager::MCP_BANNER_KEY ) );
+	}
 }

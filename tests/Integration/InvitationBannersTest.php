@@ -213,6 +213,7 @@ final class InvitationBannersTest extends TestCase {
 				'smailyPlanBlocked'      => false,
 				'smailyLoginUrl'         => '',
 				'ciBannerDismissed'      => false,
+				'mcpBannerDismissed'     => false,
 			),
 			NotificationManager::banner_boot()
 		);
@@ -274,5 +275,26 @@ final class InvitationBannersTest extends TestCase {
 
 		self::assertSame( 400, $response->get_status() );
 		self::assertSame( array(), get_option( NotificationManager::OPTION_DISMISSED, array() ) );
+	}
+
+	// --- closing the AI assistant invitation on the Dashboard (CON-389) -----
+
+	public function test_closing_the_ai_assistant_invitation_closes_it_for_that_user_only_for_good(): void {
+		$this->sign_in( 'administrator' );
+
+		self::assertSame( 200, $this->close( NotificationManager::MCP_BANNER_KEY )->get_status() );
+
+		self::assertTrue( NotificationManager::banner_boot()['mcpBannerDismissed'] );
+		self::assertSame( array(), get_option( NotificationManager::OPTION_DISMISSED, array() ), 'Not a store-wide dismissal.' );
+
+		$this->sign_in( 'administrator' );
+		self::assertFalse( NotificationManager::banner_boot()['mcpBannerDismissed'], 'Another admin is still invited.' );
+	}
+
+	public function test_closing_the_ai_assistant_invitation_needs_the_capability(): void {
+		$this->sign_in( 'editor' );
+
+		self::assertSame( 403, $this->close( NotificationManager::MCP_BANNER_KEY )->get_status() );
+		self::assertFalse( NotificationManager::banner_boot()['mcpBannerDismissed'] );
 	}
 }

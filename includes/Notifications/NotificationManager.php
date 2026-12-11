@@ -100,6 +100,16 @@ final class NotificationManager {
 	/** A closed Campaign Intelligence banner returns after this (CON-350). */
 	public const CI_BANNER_DISMISS_COOLDOWN = 30 * DAY_IN_SECONDS;
 
+	/**
+	 * Banner key: the AI assistant invitation on the plugin's Dashboard
+	 * (CON-389). Closed per user and for good — "Connect" and "Not now"
+	 * both close it; the "AI assistant" menu item stays.
+	 */
+	public const MCP_BANNER_KEY = 'mcp_invitation';
+
+	/** User meta: the banners this user closed, key => when (CON-389). */
+	public const USER_META_DISMISSED = 'smly_dismissed_banners';
+
 	/** The stylesheet of the Smaily invitation banner on the Dashboard (CON-351). */
 	public const BANNER_STYLE_HANDLE = 'smaily-connect-banner';
 
@@ -610,9 +620,11 @@ final class NotificationManager {
 	 *     its package has no API access (ConnectionHealth's stored code);
 	 *   - smailyLoginUrl: the account's own Smaily address, '' without one;
 	 *   - ciBannerDismissed: the Settings-top Campaign Intelligence banner
-	 *     was closed in the last 30 days.
+	 *     was closed in the last 30 days;
+	 *   - mcpBannerDismissed: the signed-in user closed the AI assistant
+	 *     invitation (CON-389).
 	 *
-	 * @return array{smailyAccountConnected: bool, smailyPlanBlocked: bool, smailyLoginUrl: string, ciBannerDismissed: bool}
+	 * @return array{smailyAccountConnected: bool, smailyPlanBlocked: bool, smailyLoginUrl: string, ciBannerDismissed: bool, mcpBannerDismissed: bool}
 	 */
 	public static function banner_boot( ?ReportBuilder $report_builder = null, ?ConnectionHealth $health = null ): array {
 		$main      = ( $report_builder ?? new ReportBuilder() )->main_credentials();
@@ -627,6 +639,7 @@ final class NotificationManager {
 			'smailyPlanBlocked'      => $code === RefusalReason::PLAN_BLOCKED,
 			'smailyLoginUrl'         => $subdomain !== '' ? 'https://' . $subdomain . '.sendsmaily.net/' : '',
 			'ciBannerDismissed'      => self::was_dismissed( self::CI_BANNER_KEY, $dismissed, time(), self::CI_BANNER_DISMISS_COOLDOWN ),
+			'mcpBannerDismissed'     => self::user_dismissed( self::MCP_BANNER_KEY ),
 		);
 	}
 
@@ -868,6 +881,31 @@ final class NotificationManager {
 		$dismissed         = (array) get_option( self::OPTION_DISMISSED, array() );
 		$dismissed[ $key ] = time();
 		update_option( self::OPTION_DISMISSED, $dismissed, false );
+	}
+
+	/**
+	 * Stamp a banner closed for the signed-in user only (CON-389) — the REST
+	 * route lands here. Nothing without a signed-in user.
+	 */
+	public static function record_user_dismissal( string $key ): void {
+		$user_id = get_current_user_id();
+		if ( $key === '' || $user_id <= 0 ) {
+			return;
+		}
+		$dismissed         = get_user_meta( $user_id, self::USER_META_DISMISSED, true );
+		$dismissed         = is_array( $dismissed ) ? $dismissed : array();
+		$dismissed[ $key ] = time();
+		update_user_meta( $user_id, self::USER_META_DISMISSED, $dismissed );
+	}
+
+	/** Whether the signed-in user closed this banner (CON-389); it stays closed. */
+	public static function user_dismissed( string $key ): bool {
+		$user_id = get_current_user_id();
+		if ( $user_id <= 0 ) {
+			return false;
+		}
+		$dismissed = get_user_meta( $user_id, self::USER_META_DISMISSED, true );
+		return is_array( $dismissed ) && isset( $dismissed[ $key ] );
 	}
 
 	/** @param array<string, mixed> $notice */

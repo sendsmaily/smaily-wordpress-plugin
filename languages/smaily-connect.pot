@@ -78,6 +78,24 @@ msgstr ""
 msgid "Log"
 msgstr ""
 
+#: admin/wizard.php:102
+#: admin/wizard.php:103
+#: admin/src/components/banners/McpInvitationBanner.tsx:17
+msgid "AI assistant"
+msgstr ""
+
+#: admin/src/components/banners/McpInvitationBanner.tsx:18
+msgid "Ask your AI assistant how your shop and campaigns are doing"
+msgstr ""
+
+#: admin/src/components/banners/McpInvitationBanner.tsx:19
+msgid "Connect it to the Smaily MCP by signing in with Google. It reads your figures and changes nothing in your shop."
+msgstr ""
+
+#: admin/src/components/banners/McpInvitationBanner.tsx:37
+msgid "Not now"
+msgstr ""
+
 #: admin/wizard.php:122
 #: admin/wizard.php:133
 #: admin/wizard.php:144
@@ -3147,6 +3165,7 @@ msgid "Setup URL"
 msgstr ""
 
 #: admin/src/components/steps/Step4Recommendations.tsx:134
+#: admin/src/components/banners/McpInvitationBanner.tsx:34
 msgid "Connect"
 msgstr ""
 

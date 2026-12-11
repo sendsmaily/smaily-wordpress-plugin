@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import * as automationsApi from '../../api/automations';
@@ -9,6 +9,7 @@ import { ApiError } from '../../api/client';
 import * as dashboardApi from '../../api/dashboard';
 import { type DashboardState } from '../../api/dashboard';
 import * as eventsApi from '../../api/events';
+import * as noticesApi from '../../api/notices';
 import { type EventRow } from '../../api/events';
 import { type BannerBoot } from '../../state/hydrate';
 import { buildSettingsInitialState } from '../../state/settings-reducer';
@@ -355,6 +356,58 @@ describe('Dashboard', () => {
       'admin.php?page=smaily-connect-settings#connection',
     );
     expect(await screen.findByText('All systems normal')).toBeInTheDocument();
+  });
+
+  it('invites a store with a Smaily account to connect its AI assistant, until the user closes it', async () => {
+    setBoot({ mcpBannerDismissed: false });
+    _resetBannerBoot();
+    serve();
+    serveEngineEmails();
+    const dismiss = vi.spyOn(noticesApi, 'dismissNotice').mockResolvedValue({ dismissed: true });
+
+    render(<Dashboard state={connectedState()} />);
+
+    const banner = screen.getByRole('region', { name: 'AI assistant' });
+    expect(within(banner).getByRole('link', { name: 'Connect' })).toHaveAttribute('href', 'https://mcp.smaily.com/');
+
+    fireEvent.click(within(banner).getByRole('button', { name: 'Not now' }));
+
+    expect(screen.queryByRole('region', { name: 'AI assistant' })).not.toBeInTheDocument();
+    expect(dismiss).toHaveBeenCalledWith('mcp_invitation');
+    expect(await screen.findByText('All systems normal')).toBeInTheDocument();
+  });
+
+  it('hides the AI assistant invitation once Connect has opened the page', async () => {
+    setBoot({ mcpBannerDismissed: false });
+    _resetBannerBoot();
+    serve();
+    serveEngineEmails();
+    const dismiss = vi.spyOn(noticesApi, 'dismissNotice').mockResolvedValue({ dismissed: true });
+
+    render(<Dashboard state={connectedState()} />);
+    fireEvent.click(screen.getByRole('link', { name: 'Connect' }));
+
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'AI assistant' })).not.toBeInTheDocument());
+    expect(dismiss).toHaveBeenCalledWith('mcp_invitation');
+  });
+
+  it('does not invite to the AI assistant without a Smaily account, or once the user closed it', async () => {
+    for (const banners of [
+      { smailyAccountConnected: false, mcpBannerDismissed: false },
+      { smailyAccountConnected: true, mcpBannerDismissed: true },
+    ]) {
+      setBoot(banners);
+      _resetBannerBoot();
+      serve();
+      serveEngineEmails();
+
+      const { unmount } = render(<Dashboard state={connectedState()} />);
+
+      expect(screen.queryByRole('region', { name: 'AI assistant' })).not.toBeInTheDocument();
+      expect(await screen.findByText('All systems normal')).toBeInTheDocument();
+      unmount();
+      vi.restoreAllMocks();
+    }
   });
 
   it('has every Dashboard text in Estonian', () => {

@@ -14310,3 +14310,41 @@ unchanged), CON-395 (`StaleSubscription`, asked before this rule), PRO-3609
 `tests/Integration/SmailyOptOutMemoryTest.php` (criteria 1–6 through the real
 action, hooks, Flusher, import and privacy tools) and
 `tests/Integration/ContactReconcileScheduleTest.php` (every mode reads).
+
+### CON-389 — A merchant connects the Smaily MCP from the plugin: a link, nothing more (Erkki, 2026-11-21 / 2026-11-24 / 2026-12-11)
+
+**Context:** Smaily runs one MCP, `https://mcp.smaily.com/`, which signs a
+person in with Google and reads the Smaily services they reach. Merchants
+needed a way to find it from the WooCommerce admin. `docs/WP7_COMPAT.md`
+had planned to expose the plugin's own Abilities through WordPress's MCP
+Adapter instead.
+**Decision:** every Smaily product invites its people the same way, and
+this plugin does it with two entries, both shown only while a Smaily
+marketing account is connected (`ReportBuilder::main_credentials()`, the
+rule the invitation banners use; a transactional account alone does not
+count):
+- an **AI assistant** item at the end of the plugin's menu, always there
+  while the account is;
+- an invitation banner on the plugin's own Dashboard, with **Connect** and
+  **Not now**.
+Both open the MCP's introduction page in a new tab with
+`rel="noopener noreferrer"` (`Constants::MCP_URL`; the root URL, as no
+more specific introduction path is named anywhere). The plugin hands over
+no credentials, makes no pairing call and sends no store data. **Connect**
+and **Not now** close the banner for that user for good: user meta
+`smly_dismissed_banners` (key => time), written by `POST /notices/dismiss`
+with key `mcp_invitation` — per user because each person connects their
+own assistant. The banner has no copy on the WordPress Dashboard: the
+CON-351 PHP copy exists for the no-account invitation only. The WordPress
+MCP Adapter plan is dropped.
+**Rationale:** one MCP for all Smaily products keeps sign-in, permissions
+and answers in one place; the plugin has nothing to add to it but the way
+in. A per-user dismissal fits an invitation one person acts on for
+themselves; the store-wide, time-limited dismissal of the other banners
+fits invitations about the store.
+**Alternatives:** an MCP the plugin runs itself, or the WordPress MCP
+Adapter over the plugin's Abilities (dropped — a second MCP per store);
+handing the MCP the store's Smaily credentials (rejected — the MCP signs
+the person in itself). Pinned by `admin/src/components/banners/
+banners.test.tsx`, `Dashboard.test.tsx`, `NotificationManagerTest` and the
+integration tests `AdminMenuTest` / `InvitationBannersTest`.

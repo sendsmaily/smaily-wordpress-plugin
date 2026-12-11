@@ -73,7 +73,7 @@ WP7_COMPAT Phase-4 + three audit-only gaps that were tracked nowhere)._
 
 | What | Status | Doc location |
 |---|---|---|
-| **WP 7.0 AI-catalog registration** | **Planned, NOT built.** Smaily Connect offers AI-based recommendations, so it should register into WP 7.0 "Armstrong"'s AI infrastructure. Three opportunities, all experimental in WP 7 → wait for stable contracts: **(1)** Smaily + rec-engine as **Connectors** (centralised credential storage); **(2) Abilities API ⭐** — register typed actions AI agents can discover (the marketing win: first Estonian/Nordic email platform with Abilities support); **(3) MCP Adapter** — auto-exposes the Abilities to MCP tools. P5 touched only version-floors, so no AI-feature code exists yet to preserve. | `docs/WP7_COMPAT.md` §Strategic-opportunity (Opp 1/2/3, L67–125, roadmap L147–152) |
+| **WP 7.0 AI-catalog registration** | **Planned, NOT built.** Smaily Connect offers AI-based recommendations, so it should register into WP 7.0 "Armstrong"'s AI infrastructure. Three opportunities, all experimental in WP 7 → wait for stable contracts: **(1)** Smaily + rec-engine as **Connectors** (centralised credential storage); **(2) Abilities API ⭐** — register typed actions AI agents can discover (the marketing win: first Estonian/Nordic email platform with Abilities support); **(3) MCP Adapter** — DROPPED (CON-389): the plugin links to Smaily's own MCP at mcp.smaily.com instead. P5 touched only version-floors, so no AI-feature code exists yet to preserve. | `docs/WP7_COMPAT.md` §Strategic-opportunity (Opp 1/2/3, L67–125, roadmap L147–152) |
 
 ---
 

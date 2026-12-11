@@ -8,6 +8,7 @@ export {
   type CampaignIntelligenceBannerVariant,
 } from './CampaignIntelligenceBanner';
 export { SmailyInvitationBanner } from './SmailyInvitationBanner';
+export { McpInvitationBanner } from './McpInvitationBanner';
 
 let boot: BannerBoot | null = null;
 
@@ -15,8 +16,8 @@ let boot: BannerBoot | null = null;
  * The boot payload's `banners` (CON-350, CON-351), read once per page load:
  * the payload does not change while the page is open. Without one — a boot
  * blob written before it, or a test — no Smaily invitation shows (the
- * account reads as connected) and the Campaign Intelligence banner follows
- * the screen's own state alone.
+ * account reads as connected), no AI assistant invitation shows, and the
+ * Campaign Intelligence banner follows the screen's own state alone.
  */
 export function bannerBoot(): BannerBoot {
   if (boot === null) {
@@ -26,6 +27,7 @@ export function bannerBoot(): BannerBoot {
       smailyPlanBlocked: banners?.smailyPlanBlocked ?? false,
       smailyLoginUrl: banners?.smailyLoginUrl ?? '',
       ciBannerDismissed: banners?.ciBannerDismissed ?? false,
+      mcpBannerDismissed: banners?.mcpBannerDismissed ?? true,
     };
   }
   return boot;
