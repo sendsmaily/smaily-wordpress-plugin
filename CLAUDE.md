@@ -1365,6 +1365,14 @@ WRONG for this, so use **`bin/build-i18n.sh`** (it needs the wp-env container):
   header, every line reference (≈5,000 changed lines for one new string).
   From such a worktree, add the new entries to both files by hand and leave the
   full regeneration to a run in the container.
+- **The container run now rewrites the catalogs too — WP-CLI 3.0.1** (3.31.0
+  gate, 2026-12-11): the rebuilt `wordpress:cli` image carries WP-CLI 3.0.1, and
+  its `bin/build-i18n.sh` run rewrote the committed `.pot`/`-et.po` wholesale
+  (header order, every line reference, three obsolete legacy autoresponder
+  msgids dropped — 915 against 918). Until it is decided (pin WP-CLI 2.x for the
+  script, or accept one regeneration commit — STATUS handoff): keep the
+  committed `.pot`/`-et.po` (`git checkout` them after the run) and ship only
+  the rebuilt `*.mo`/`*.json`, as the 3.31.0 gate did.
 
 ### Cutting a release ZIP + GH release (official repo; local build = the reference)
 **A release is cut in the official repository `sendsmaily/smaily-wordpress-plugin`
