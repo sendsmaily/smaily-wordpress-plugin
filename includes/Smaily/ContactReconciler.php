@@ -1,6 +1,6 @@
 <?php
 /**
- * Mirrors Smaily's marketing-consent state back into WP (consent mode only).
+ * Mirrors Smaily's marketing-consent state back into WP.
  *
  * @package Smaily\Connect\Smaily
  */
@@ -14,10 +14,13 @@ defined( 'ABSPATH' ) || exit;
 use Smaily\Connect\Settings\Credentials;
 
 /**
- * Smaily → WP marketing-consent sync-back (F3-48, preset "Subscribers only").
- * Keeps the WP `user_newsletter` opt-in flag a faithful mirror of Smaily, so a
- * customer who unsubscribes (or re-subscribes) in Smaily leaves (or re-enters)
- * the consent-mode audience and the checkout/account checkbox reflects reality.
+ * Smaily → WP marketing-consent sync-back (F3-48). Keeps the WP
+ * `user_newsletter` opt-in flag a mirror of Smaily, so a customer who
+ * unsubscribes (or, in "Subscribers only", re-subscribes) in Smaily leaves
+ * (or re-enters) the consent-mode audience and the checkout/account checkbox
+ * reflects reality. Every `optout`, `delete` and `complaint` is also
+ * remembered (OptOutMemory, CON-520), so the store never creates or
+ * subscribes that contact again until the person opts in in the store.
  *
  * Marketing only — NEVER touches profiling consent (`smaily_rec_profiling`); a
  * marketing unsubscribe is not an Art-21 profiling objection
@@ -31,8 +34,10 @@ use Smaily\Connect\Settings\Credentials;
  * action-log's ~30-day retention). Pull-only: Smaily has no webhooks
  * (re/docs/smaily-api/reference/action-log.md).
  *
- * Only runs in consent mode (`ContactSyncMode::reconciles()`); legitimate
- * interest doesn't filter by consent and checkout-only has no accounts.
+ * Runs in every contact sync mode (CON-520). An `optin` is mirrored into
+ * the flag only in consent mode (`ContactSyncMode::reconciles()`): in the
+ * other modes the store's own sync creates contacts subscribed, so an
+ * `optin` there is no sign of the shopper's consent.
  *
  * Runs every 15 minutes on its own recurring action (HOOK, CON-511), as
  * in the other Smaily connectors — no longer inside the daily contact
@@ -98,10 +103,6 @@ final class ContactReconciler {
 	 * @return int Number of WP users whose opt-in flag changed.
 	 */
 	public function reconcile(): int {
-		if ( ! $this->mode->reconciles() ) {
-			return 0;
-		}
-
 		$cursor  = $this->cursor();
 		$changed = 0;
 		$pages   = 0;
@@ -112,6 +113,7 @@ final class ContactReconciler {
 				break;
 			}
 
+			$opted_out = array();
 			foreach ( $rows as $row ) {
 				$seq = isset( $row['seq_id'] ) ? (int) $row['seq_id'] : 0;
 				if ( $seq > $cursor ) {
@@ -122,8 +124,12 @@ final class ContactReconciler {
 				$action = isset( $row['action'] ) ? (string) $row['action'] : '';
 				if ( $email !== '' && $action !== '' ) {
 					$changed += $this->apply( $email, $action );
+					if ( $action !== 'optin' ) {
+						$opted_out[] = $email;
+					}
 				}
 			}
+			OptOutMemory::remember( $opted_out );
 
 			++$pages;
 			$full_page = count( $rows ) >= 10000;
@@ -175,12 +181,13 @@ final class ContactReconciler {
 
 	/**
 	 * Mirror one Smaily action onto a matching WP user's opt-in flag. `optin` →
-	 * subscribed (1); everything else (optout/delete/complaint) → 0. Returns 1
-	 * when the flag actually changed, 0 otherwise (idempotent — no write when
-	 * already correct, no write for a non-WP / engine-only contact).
+	 * subscribed (1), in consent mode only; everything else
+	 * (optout/delete/complaint) → 0, in every mode. Returns 1 when the flag
+	 * actually changed, 0 otherwise (idempotent — no write when already
+	 * correct, no write for a non-WP / engine-only contact).
 	 */
 	private function apply( string $email, string $action ): int {
-		if ( ! function_exists( 'get_user_by' ) ) {
+		if ( ! function_exists( 'get_user_by' ) || ( $action === 'optin' && ! $this->mode->reconciles() ) ) {
 			return 0;
 		}
 

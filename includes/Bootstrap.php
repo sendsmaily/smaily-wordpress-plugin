@@ -694,9 +694,10 @@ final class Bootstrap {
 	 * pull the Smaily action-log deltas and mirror opt-in/opt-out into WP,
 	 * from every account contact sync keeps contacts in — in the
 	 * account-per-language mode each language's account too (CON-471).
-	 * Reads nothing before setup is finished, while both contact sync and
-	 * the welcome are switched off, outside the "Subscribers only" mode, or
-	 * while another run of it is still in progress. With contact sync off
+	 * Every contact sync mode reads it: an unsubscribe or delete in Smaily
+	 * is remembered in each one (OptOutMemory, CON-520). Reads nothing
+	 * before setup is finished, while both contact sync and the welcome are
+	 * switched off, or while another run of it is still in progress. With contact sync off
 	 * and the welcome on, a newsletter tick still subscribes the shopper in
 	 * Smaily (CON-510), so an unsubscribe there must clear the store's
 	 * record, or the shopper could not subscribe from the store again
@@ -710,10 +711,11 @@ final class Bootstrap {
 			return;
 		}
 
-		$mode = new ContactSyncMode();
-		if ( ! $mode->reconciles() || $this->contact_reconcile_overlaps() ) {
+		if ( $this->contact_reconcile_overlaps() ) {
 			return;
 		}
+
+		$mode = new ContactSyncMode();
 
 		foreach ( ( new ContactAccount() )->distinct_accounts() as $account_key ) {
 			try {

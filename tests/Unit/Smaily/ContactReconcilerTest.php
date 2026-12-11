@@ -15,6 +15,7 @@ use PHPUnit\Framework\TestCase;
 use Smaily\Connect\Smaily\Client;
 use Smaily\Connect\Smaily\ContactReconciler;
 use Smaily\Connect\Smaily\ContactSyncMode;
+use Smaily\Connect\Smaily\OptOutMemory;
 
 final class ContactReconcilerTest extends TestCase {
 
@@ -67,6 +68,8 @@ final class ContactReconcilerTest extends TestCase {
 			}
 		);
 
+		Functions\when( 'wp_hash' )->alias( static fn ( string $data ): string => 'keyed:' . $data );
+
 		$by_email =& $this->users_by_email;
 		Functions\when( 'get_user_by' )->alias(
 			static function ( string $field, $value ) use ( &$by_email ) {
@@ -91,13 +94,52 @@ final class ContactReconcilerTest extends TestCase {
 		$this->meta_writes    = array();
 	}
 
-	public function test_reconcile_is_a_noop_outside_consent_mode(): void {
-		$this->options[ ContactSyncMode::OPTION_MODE ] = ContactSyncMode::MODE_LEGITIMATE_INTEREST;
+	/**
+	 * CON-520: every mode reads Smaily. An unsubscribe and a delete clear the
+	 * flag and are remembered; an opt-in moves nothing outside consent mode.
+	 */
+	public function test_outside_consent_mode_an_unsubscribe_and_a_delete_are_mirrored_and_remembered(): void {
+		foreach ( array( ContactSyncMode::MODE_LEGITIMATE_INTEREST, ContactSyncMode::MODE_CHECKOUT_OPTIN ) as $mode ) {
+			$this->options     = array( ContactSyncMode::OPTION_MODE => $mode );
+			$this->user_meta   = array();
+			$this->meta_writes = array();
+			$this->user( 'a@x.test', 10, 1 );
+			$this->user( 'b@x.test', 11, 0 );
+
+			$client = $this->createMock( Client::class );
+			$client->method( 'get_action_log' )->willReturn(
+				array(
+					array( 'seq_id' => 5, 'email' => 'a@x.test', 'action' => 'optout' ),
+					array( 'seq_id' => 6, 'email' => 'b@x.test', 'action' => 'optin' ),
+					array( 'seq_id' => 7, 'email' => 'guest@x.test', 'action' => 'delete' ),
+				)
+			);
+
+			self::assertSame( 1, $this->reconciler( $client )->reconcile(), $mode );
+			self::assertSame( 0, $this->user_meta['10:user_newsletter'], $mode );
+			self::assertSame( 0, $this->user_meta['11:user_newsletter'], $mode . ': an opt-in in Smaily is not consent here.' );
+			self::assertGreaterThan( 0, OptOutMemory::remembered_at( 'a@x.test' ), $mode );
+			self::assertGreaterThan( 0, OptOutMemory::remembered_at( 'guest@x.test' ), $mode );
+			self::assertSame( 0, OptOutMemory::remembered_at( 'b@x.test' ), $mode );
+		}
+	}
+
+	public function test_an_optin_in_smaily_does_not_forget_an_unsubscribe(): void {
+		$this->consent_mode();
+		$this->user( 'a@x.test', 10, 1 );
 
 		$client = $this->createMock( Client::class );
-		$client->expects( $this->never() )->method( 'get_action_log' );
+		$client->method( 'get_action_log' )->willReturn(
+			array(
+				array( 'seq_id' => 5, 'email' => 'a@x.test', 'action' => 'optout' ),
+				array( 'seq_id' => 6, 'email' => 'a@x.test', 'action' => 'optin' ),
+			)
+		);
 
-		self::assertSame( 0, $this->reconciler( $client )->reconcile() );
+		$this->reconciler( $client )->reconcile();
+
+		self::assertSame( 1, $this->user_meta['10:user_newsletter'], 'Consent mode mirrors the return.' );
+		self::assertGreaterThan( 0, OptOutMemory::remembered_at( 'a@x.test' ), 'Only an opt-in in the store forgets it.' );
 	}
 
 	public function test_reconcile_optout_clears_wp_newsletter_flag(): void {
@@ -139,7 +181,7 @@ final class ContactReconcilerTest extends TestCase {
 		);
 
 		self::assertSame( 0, $this->reconciler( $client )->reconcile() );
-		self::assertSame( array(), $this->meta_writes );
+		self::assertSame( array(), $this->newsletter_writes() );
 	}
 
 	public function test_reconcile_skips_emails_with_no_wp_user(): void {
@@ -152,6 +194,7 @@ final class ContactReconcilerTest extends TestCase {
 
 		self::assertSame( 0, $this->reconciler( $client )->reconcile() );
 		self::assertSame( array(), $this->meta_writes );
+		self::assertGreaterThan( 0, OptOutMemory::remembered_at( 'stranger@x.test' ), 'The address is remembered (CON-520).' );
 		self::assertSame( 7, $this->options[ ContactReconciler::OPTION_CURSOR ], 'Cursor still advances past a non-WP contact.' );
 	}
 
@@ -233,7 +276,9 @@ final class ContactReconcilerTest extends TestCase {
 		$meta                  =& $this->user_meta;
 		Functions\when( 'update_user_meta' )->alias(
 			static function ( int $id, string $key, $value ) use ( &$applying_during_write, &$meta ): bool {
-				$applying_during_write          = ContactReconciler::is_applying();
+				if ( $key === 'user_newsletter' ) {
+					$applying_during_write = ContactReconciler::is_applying();
+				}
 				$meta[ $id . ':' . $key ] = $value;
 				return true;
 			}
@@ -248,6 +293,15 @@ final class ContactReconcilerTest extends TestCase {
 
 		self::assertTrue( $applying_during_write, 'Reconciler writes run with the echo-suppression flag set.' );
 		self::assertFalse( ContactReconciler::is_applying(), 'Flag is reset after the write.' );
+	}
+
+	/**
+	 * The writes of the newsletter flag only.
+	 *
+	 * @return array<int, array{id:int, key:string, value:mixed}>
+	 */
+	private function newsletter_writes(): array {
+		return array_values( array_filter( $this->meta_writes, static fn ( array $write ): bool => $write['key'] === 'user_newsletter' ) );
 	}
 
 	private function reconciler( Client $client ): ContactReconciler {
