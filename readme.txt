@@ -6,7 +6,7 @@ Requires at least: 6.6
 Tested up to: 7.2
 WC requires at least: 6.9
 WC tested up to: 10.7
-Stable tag: 3.30.0
+Stable tag: 3.31.0
 License: GPLv3 or later
 
 Connect WordPress and WooCommerce to Smaily to collect subscribers, automate emails and add optional personalized product recommendations.
@@ -199,6 +199,15 @@ Use the [Smaily Connect documentation](https://smaily.com/connect-woo/) for setu
 
 The latest releases are listed here. Earlier releases are listed at https://github.com/sendsmaily/smaily-wordpress-plugin/releases
 
+= 3.31.0 =
+* Changed: Campaign Intelligence receives each product's price as your shop shows it to a guest — with VAT or without, as WooCommerce → Settings → Tax → "Display prices in the shop" says — whichever way you enter prices. If the two differ on your store, the update imports your products once more, and the next product sync updates their prices in Campaign Intelligence. A later change of these tax settings imports the products again.
+* Changed: the store remembers an unsubscribe, a deletion or a spam complaint made in Smaily, in every contact sync mode. Until that person opts in again in the store (the checkout box, registration, My Account or a newsletter form), the store does not add them to Smaily or subscribe them again, and sends them no first-order email or cart reminder; the Event Log shows such a contact sync as skipped. After a personal-data erasure, the store keeps only a keyed fingerprint of the address, so it stays held back.
+* Fixed: the store reads the unsubscribes made in Smaily in the form Smaily accepts. Earlier versions may not have read them back into the store at all. The store now acts only on opt-ins, unsubscribes, deletions and complaints, and ignores the other actions in Smaily's log; a read that Smaily refuses is reported in the connection health and tried again 15 minutes later, instead of being taken as "nothing new".
+* New: while a Smaily marketing account is connected, the Smaily Connect menu ends with "AI assistant", and the plugin's Dashboard invites you to connect the Smaily MCP, so you can ask your AI assistant how your shop and campaigns are doing. Both open https://mcp.smaily.com/ in a new tab, where you sign in with Google; the plugin hands over nothing. "Connect" or "Not now" closes the invitation for you for good.
+* New: each weekly contact refresh and each contact import leaves one summary row in the Event Log: when it ran, how many contacts it sent, how many Smaily refused, how many could not be read and how many an unsubscribe in Smaily held back. The Event Log heading now says how long events are kept (sent 30 days, failed 90 days) instead of "last 7 days".
+* Improved (pre-release review): uninstalling the plugin also deletes the remembered Smaily unsubscribes; an unsubscribe stays remembered when its WordPress user is deleted or changes email address.
+* Docs: the merchant guide describes the product prices, the remembered unsubscribes, the AI assistant and the Event Log summary rows.
+
 = 3.30.0 =
 * New: a "Notify me when it's back" button for stores connected to Campaign Intelligence. It is off by default: switch it on in Smaily Connect → Settings → Campaign Intelligence. Shoppers see it on an out-of-stock product only while your back-in-stock email is live in Campaign Intelligence. A logged-in shopper who gave newsletter consent asks with one click and finds their requests under My Account → Stock alerts; a guest types an email address. Change the texts in WooCommerce → Settings → Products → Inventory, and place the button with the new block or the [smaily_stock_alert] shortcode. If your firewall filters requests, let /wp-json/smaily-connect/v1/stock-alert through. The update refreshes the store's permalinks once so the new My Account page opens.
 * New: a stock alert closes in My Account once the product can be ordered again.
@@ -333,6 +342,9 @@ The latest releases are listed here. Earlier releases are listed at https://gith
 * Updated to the Smaily Campaign Intelligence API contract v1.29.0.
 
 == Upgrade Notice ==
+
+= 3.31.0 =
+Campaign Intelligence gets prices as your shop shows them (one products import may run). Unsubscribes made in Smaily are read correctly and remembered in every contact sync mode, and an AI assistant link is added.
 
 = 3.30.0 =
 Adds an optional "Notify me when it's back" button for Campaign Intelligence stores (off by default), member prices for WooCommerce Memberships stores, and orders sent in the store's default currency.

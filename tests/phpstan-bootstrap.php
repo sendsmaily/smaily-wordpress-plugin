@@ -20,7 +20,7 @@ if ( ! defined( 'SMAILY_CONNECT_PLUGIN_FILE' ) ) {
 	define( 'SMAILY_CONNECT_PLUGIN_FILE', __DIR__ . '/../smaily-connect.php' );
 }
 if ( ! defined( 'SMAILY_CONNECT_VERSION' ) ) {
-	define( 'SMAILY_CONNECT_VERSION', '3.30.0' );
+	define( 'SMAILY_CONNECT_VERSION', '3.31.0' );
 }
 
 if ( ! function_exists( 'wc_memberships' ) ) {
