@@ -35,7 +35,8 @@ use Smaily\Connect\Tests\Unit\Support\PlayedMemberships;
  * for a Finnish shopper, or with no shopper and no address, would differ
  * from a guest's — the rows must carry the store-base price whoever
  * `WC()->customer` is. Each product goes through the real hook, queue and
- * flusher to the mock engine, which records the prices it received.
+ * flusher to the mock engine, which records the prices it received (a
+ * whole price comes back from its JSON as an int, hence assertEquals).
  */
 final class RecEngineCatalogPriceBasisTest extends TestCase {
 
@@ -125,7 +126,7 @@ final class RecEngineCatalogPriceBasisTest extends TestCase {
 		$this->basis( 'no', 'incl' );
 		$sku = $this->product( '18.00', '20.00' );
 
-		self::assertSame( array( 'price' => 22.32, 'compare_price' => 24.8 ), $this->sent( $sku ) );
+		self::assertEquals( array( 'price' => 22.32, 'compare_price' => 24.8 ), $this->sent( $sku ) );
 	}
 
 	/** Criterion 2: entered with VAT, shown without VAT. */
@@ -133,28 +134,28 @@ final class RecEngineCatalogPriceBasisTest extends TestCase {
 		$this->basis( 'yes', 'excl' );
 		$sku = $this->product( '24.80', '31.00' );
 
-		self::assertSame( array( 'price' => 20.0, 'compare_price' => 25.0 ), $this->sent( $sku ) );
+		self::assertEquals( array( 'price' => 20.0, 'compare_price' => 25.0 ), $this->sent( $sku ) );
 	}
 
 	/** Criterion 3: the same basis on both sides sends the price as entered. */
 	public function test_the_same_basis_sends_the_price_as_entered(): void {
 		$this->basis( 'no', 'excl' );
 		$sku = $this->product( '18.00', '20.00' );
-		self::assertSame( array( 'price' => 18.0, 'compare_price' => 20.0 ), $this->sent( $sku ) );
+		self::assertEquals( array( 'price' => 18.0, 'compare_price' => 20.0 ), $this->sent( $sku ) );
 
 		$this->basis( 'yes', 'incl' );
 		$sku = $this->product( '24.80' );
-		self::assertSame( array( 'price' => 24.8 ), $this->sent( $sku ) );
+		self::assertEquals( array( 'price' => 24.8 ), $this->sent( $sku ) );
 	}
 
 	public function test_a_product_that_is_not_taxed_or_a_store_without_taxes_sends_the_price_as_entered(): void {
 		$this->basis( 'no', 'incl' );
 		$sku = $this->product( '18.00', '', 'none' );
-		self::assertSame( array( 'price' => 18.0 ), $this->sent( $sku ), 'Not taxable.' );
+		self::assertEquals( array( 'price' => 18.0 ), $this->sent( $sku ), 'Not taxable.' );
 
 		update_option( 'woocommerce_calc_taxes', 'no' );
 		$sku = $this->product( '18.00' );
-		self::assertSame( array( 'price' => 18.0 ), $this->sent( $sku ), 'Taxes off.' );
+		self::assertEquals( array( 'price' => 18.0 ), $this->sent( $sku ), 'Taxes off.' );
 	}
 
 	/**
@@ -172,14 +173,14 @@ final class RecEngineCatalogPriceBasisTest extends TestCase {
 		self::assertInstanceOf( \WC_Product::class, $product );
 		self::assertSame( 22.59, (float) wc_get_price_including_tax( $product ), 'WooCommerce alone would read the Finnish rate.' );
 
-		self::assertSame( array( 'price' => 22.32 ), $this->sent( 'woo-' . $product_id ), 'Finnish shopper.' );
+		self::assertEquals( array( 'price' => 22.32 ), $this->sent( 'woo-' . $product_id ), 'Finnish shopper.' );
 		self::assertSame( $shopper, WC()->customer, 'The shopper is back after the build.' );
 
 		$shopper->set_is_vat_exempt( true );
-		self::assertSame( array( 'price' => 22.32 ), $this->sent( 'woo-' . $product_id ), 'Exempt shopper.' );
+		self::assertEquals( array( 'price' => 22.32 ), $this->sent( 'woo-' . $product_id ), 'Exempt shopper.' );
 
 		WC()->customer = null;
-		self::assertSame( array( 'price' => 22.32 ), $this->sent( 'woo-' . $product_id ), 'No shopper.' );
+		self::assertEquals( array( 'price' => 22.32 ), $this->sent( 'woo-' . $product_id ), 'No shopper.' );
 	}
 
 	/**
@@ -201,7 +202,7 @@ final class RecEngineCatalogPriceBasisTest extends TestCase {
 		$this->flush( $product_id, $groups );
 
 		$state = self::$engine->state();
-		self::assertSame( array( 'price' => 22.32 ), $state['last_catalog_prices'][ 'woo-' . $product_id ] );
+		self::assertEquals( array( 'price' => 22.32 ), $state['last_catalog_prices'][ 'woo-' . $product_id ] );
 		self::assertEquals( array( 'wcm-12' => 20.09 ), $state['last_catalog_group_prices'][ 'woo-' . $product_id ] );
 	}
 
