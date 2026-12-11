@@ -14348,3 +14348,58 @@ handing the MCP the store's Smaily credentials (rejected — the MCP signs
 the person in itself). Pinned by `admin/src/components/banners/
 banners.test.tsx`, `Dashboard.test.tsx`, `NotificationManagerTest` and the
 integration tests `AdminMenuTest` / `InvitationBannersTest`.
+
+### CON-521 — A contact refresh or import leaves one Event Log summary; the log says how long it keeps events (2026-12-11)
+
+**Context:** in a support case nobody could tell whether contacts reached
+Smaily through the weekly contact refresh nine days earlier.
+`Smaily\BackfillJob` (the daily `smly_plus_contact_sync` tick's refresh, and
+Settings → Contacts → Start import) calls `Client::upsert_subscribers()`
+directly and writes no queue row; its job row keeps only the last run, and
+Action Scheduler history goes after 7 days. The Event Log heading said "last
+7 days of events" while the janitor keeps sent rows 30 days and failed rows
+90 (filterable).
+**Decision:**
+- **One summary row per run, in the Smaily EventQueue.** Event type
+  `contact.refresh.summary` (`start( false )`) or `contact.import.summary`
+  (`start()`), written straight as `sent` with `last_response`
+  `{outcome: "summary", result, started_at, ended_at, sent, refused,
+  unreadable, held_back}` (`EventQueue::record_summary()`,
+  `run_summary()`). `sent` is terminal: `pending()` never drains it, Retry
+  and Retry all failed revive only `failed` rows, and the janitor prunes it
+  on the sent retention. Entity id `''`, payload `[]` — no contact, counts
+  and times only. The Dashboard counts `contact.sync` only, so a summary is
+  never a contact sync there.
+- **When it is written:** `BackfillJob::record_summary( result )` — a batch
+  whose progress write completes the walk (`completed`), an empty audience
+  in `start()` (`completed`), a `record_error()` that applied (`failed`),
+  the cancel route on the contact import (`cancelled`), and `start()` over a
+  run `AbstractBackfillJob::is_stalled()` finds stalled (`stalled`). A
+  restart of a run that is still driven leaves none.
+- **The counts:** the run's own option `smly_plus_contact_import_run`
+  (`kind`, `started_at`, `sent`, `held_back` — CON-520's held-back
+  contacts), written by `start()` after the state row, added to after each
+  page, deleted by the summary — so a run leaves one summary, a page that
+  lands after a cancel adds nothing, and a run started before this version
+  leaves none. `refused` / `unreadable` are the counts of `OPTION_REFUSED` /
+  `OPTION_UNREADABLE`. `sent` is the contacts this run POSTed (a refresh
+  skips the ones synced within 7 days; the job row's `synced_count` still
+  counts those).
+- **Retention in the heading:** `GET /events` answers `retention:
+  {sent_days, failed_days}` from `QueueJanitor::sent_retention_days()` /
+  `failed_retention_days()`, so a filtered value shows as it is.
+- **The row reads its result:** the pill says completed / stopped with an
+  error / cancelled / stopped running (not `sent`), the reason cell the
+  counts, Details the start and end time.
+**Rationale:** the Event Log is where support looks; a normal sent row gets
+every existing list, filter, Details and janitor rule for free, and one row
+per run keeps the table small.
+**Alternatives:** one row per contact (out of scope — a refresh can send
+thousands); keeping Action Scheduler history longer (out of scope); a
+`failed` status for a failed run (Retry all failed would revive it into a
+flusher's drain).
+**Relationships:** CON-431 (the refused contact's own row), CON-305,
+PRO-3988, CON-520, PRO-3981. Pinned by `BackfillJobTest`,
+`BackfillEndpointTest`, `EventQueueTest`, `EventLog.test.tsx`,
+`tests/Integration/RecEngineEventsTest.php` and
+`tests/Integration/ContactBackfillAudienceTest.php`.
