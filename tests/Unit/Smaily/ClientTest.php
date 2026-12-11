@@ -367,20 +367,48 @@ final class ClientTest extends TestCase {
 
 		$rows = ( new Client( 'demo', 'alice', 's3cret' ) )->get_action_log( 0, array( 'optin', 'optout' ) );
 
-		self::assertIsString( $captured_url );
-		self::assertStringContainsString( '/api/history.php', $captured_url );
-		self::assertStringContainsString( 'since_seq_id=0', $captured_url );
+		// CON-522: the action types go as ONE comma-separated value without
+		// spaces, as Nocode sends them — never `actions[0]=…&actions[1]=…`.
+		self::assertSame(
+			'https://demo.sendsmaily.net/api/history.php?since_seq_id=0&limit=10000&actions=optin%2Coptout',
+			$captured_url
+		);
 		self::assertCount( 1, $rows );
 		self::assertSame( 'optout', $rows[0]['action'] );
 	}
 
-	public function test_get_action_log_returns_empty_on_status_payload(): void {
+	public function test_an_empty_action_log_is_an_empty_list_and_a_healthy_read(): void {
 		Functions\when( 'wp_remote_get' )->justReturn( array() );
 		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( 200 );
-		Functions\when( 'wp_remote_retrieve_body' )->justReturn( '{"code":223,"message":"missing date"}' );
+		Functions\when( 'wp_remote_retrieve_body' )->justReturn( '[]' );
 		Functions\when( 'is_wp_error' )->justReturn( false );
+		Actions\expectDone( Client::RESULT_HOOK )->once()->with( 'demo', '', 'GET', 'history' );
 
-		self::assertSame( array(), ( new Client( 'demo', 'u', 'p' ) )->get_action_log( 0 ) );
+		self::assertSame( array(), ( new Client( 'demo', 'u', 'p' ) )->get_action_log( 0, array( 'optout' ) ) );
+	}
+
+	/**
+	 * CON-522: Smaily answers an invalid action log read with HTTP 200 and a
+	 * `{code}` body (203). That is a refused read, not an empty log: it is
+	 * thrown with Smaily's code and the plugin's own words (never Smaily's
+	 * message, CON-301), and the installation report hears the code.
+	 */
+	public function test_an_action_log_read_refused_in_a_200_body_throws_and_is_announced(): void {
+		Functions\when( 'wp_remote_get' )->justReturn( array() );
+		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( 200 );
+		Functions\when( 'wp_remote_retrieve_body' )->justReturn( '{"code":203,"message":"Invalid actions for jane@example.com"}' );
+		Functions\when( 'is_wp_error' )->justReturn( false );
+		Actions\expectDone( Client::RESULT_HOOK )->once()->with( 'demo', 'history_refused_203', 'GET', 'history' );
+
+		try {
+			( new Client( 'demo', 'u', 'p' ) )->get_action_log( 0, array( 'optout' ) );
+			self::fail( 'A refused read must not come back as an empty log.' );
+		} catch ( ApiException $e ) {
+			self::assertSame( 203, $e->smaily_code() );
+			self::assertSame( 200, $e->getCode() );
+			self::assertStringNotContainsString( 'jane@example.com', $e->getMessage() );
+			self::assertStringNotContainsString( 'Invalid', $e->getMessage() );
+		}
 	}
 
 	public function test_list_contacts_hits_list_1_endpoint(): void {

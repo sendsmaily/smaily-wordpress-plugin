@@ -12,6 +12,7 @@ namespace Smaily\Connect\Tests\Unit\Smaily;
 use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
+use Smaily\Connect\Smaily\ApiException;
 use Smaily\Connect\Smaily\Client;
 use Smaily\Connect\Smaily\ContactReconciler;
 use Smaily\Connect\Smaily\ContactSyncMode;
@@ -232,6 +233,24 @@ final class ContactReconcilerTest extends TestCase {
 		$this->reconciler( $client )->reconcile();
 
 		self::assertSame( 105, $this->options[ ContactReconciler::OPTION_CURSOR ] );
+	}
+
+	/** CON-522: a refused read is not an empty log — it throws and the cursor stays. */
+	public function test_a_refused_read_throws_and_keeps_the_cursor(): void {
+		$this->consent_mode();
+		$this->options[ ContactReconciler::OPTION_CURSOR ] = 100;
+
+		$client = $this->createMock( Client::class );
+		$client->method( 'get_action_log' )->willThrowException( new ApiException( 'Smaily API refused the action log read with code 203', 200, null, 203 ) );
+
+		try {
+			$this->reconciler( $client )->reconcile();
+			self::fail( 'A refused read must reach the caller.' );
+		} catch ( ApiException $e ) {
+			self::assertSame( 203, $e->smaily_code() );
+		}
+
+		self::assertSame( 100, $this->options[ ContactReconciler::OPTION_CURSOR ] );
 	}
 
 	public function test_a_language_account_keeps_its_own_cursor(): void {
