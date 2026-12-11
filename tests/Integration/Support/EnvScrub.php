@@ -211,6 +211,7 @@ final class EnvScrub {
 			// unsubscribed or deleted in Smaily are autoload=false and
 			// asserted on by SmailyOptOutMemoryTest.
 			\Smaily\Connect\Smaily\OptOutMemory::OPTION,
+			\Smaily\Connect\Smaily\OptOutMemory::OPTION_SUPPRESSED,
 			// Same class again (CON-478): the forms' workflow step and its
 			// notice are autoload=false and asserted on by
 			// FormWorkflowAdoptionTest.

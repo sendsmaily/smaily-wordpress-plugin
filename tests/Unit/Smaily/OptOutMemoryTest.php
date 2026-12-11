@@ -84,7 +84,7 @@ final class OptOutMemoryTest extends TestCase {
 	public function test_a_registered_customer_is_remembered_on_the_account(): void {
 		$this->users['ann@example.test'] = 7;
 
-		OptOutMemory::remember( array( 'ann@example.test' ) );
+		OptOutMemory::record( array( 'ann@example.test' => true ) );
 
 		self::assertGreaterThan( 0, (int) $this->user_meta[ '7:' . OptOutMemory::USER_META ] );
 		self::assertArrayNotHasKey( OptOutMemory::OPTION, $this->options, 'No address record beside the account.' );
@@ -92,7 +92,7 @@ final class OptOutMemoryTest extends TestCase {
 	}
 
 	public function test_a_guest_address_is_remembered_by_a_keyed_hash_only(): void {
-		OptOutMemory::remember( array( ' Guest@Example.test ' ) );
+		OptOutMemory::record( array( ' Guest@Example.test ' => true ) );
 
 		$stored = var_export( $this->options[ OptOutMemory::OPTION ], true ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_var_export
 		self::assertStringNotContainsStringIgnoringCase( 'guest@example.test', $stored, 'The address is never stored.' );
@@ -101,7 +101,7 @@ final class OptOutMemoryTest extends TestCase {
 	}
 
 	public function test_a_contact_sync_of_a_remembered_address_is_held_back_unless_it_unsubscribes(): void {
-		OptOutMemory::remember( array( 'guest@example.test' ) );
+		OptOutMemory::record( array( 'guest@example.test' => true ) );
 
 		self::assertTrue( OptOutMemory::holds_back( array( 'email' => 'guest@example.test' ) ), 'Without a status Smaily would create it subscribed.' );
 		self::assertTrue( OptOutMemory::holds_back( array( 'email' => 'guest@example.test', 'is_unsubscribed' => 0 ) ), 'Not subscribed again.' );
@@ -110,9 +110,9 @@ final class OptOutMemoryTest extends TestCase {
 	}
 
 	public function test_forget_clears_the_address_and_the_account(): void {
-		OptOutMemory::remember( array( 'guest@example.test' ) );
+		OptOutMemory::record( array( 'guest@example.test' => true ) );
 		$this->users['ann@example.test'] = 7;
-		OptOutMemory::remember( array( 'ann@example.test' ) );
+		OptOutMemory::record( array( 'ann@example.test' => true ) );
 
 		self::assertTrue( OptOutMemory::forget( 'guest@example.test' ) );
 		self::assertTrue( OptOutMemory::forget( 'ann@example.test' ) );
@@ -124,10 +124,83 @@ final class OptOutMemoryTest extends TestCase {
 
 	public function test_forget_clears_the_account_of_a_customer_whose_address_differs(): void {
 		$this->users['ann@example.test'] = 7;
-		OptOutMemory::remember( array( 'ann@example.test' ) );
+		OptOutMemory::record( array( 'ann@example.test' => true ) );
 
 		self::assertTrue( OptOutMemory::forget( 'billing@example.test', 7 ) );
 		self::assertArrayNotHasKey( '7:' . OptOutMemory::USER_META, $this->user_meta );
+	}
+
+	/** An `optin` in Smaily is the person's own new consent: it forgets (Erkki, 2026-12-11). */
+	public function test_an_optin_in_smaily_forgets_the_address_and_the_account(): void {
+		$this->users['ann@example.test'] = 7;
+		OptOutMemory::record(
+			array(
+				'ann@example.test'   => true,
+				'guest@example.test' => true,
+			)
+		);
+
+		OptOutMemory::record(
+			array(
+				'ann@example.test'   => false,
+				'guest@example.test' => false,
+			)
+		);
+
+		self::assertFalse( OptOutMemory::remembers( 'ann@example.test' ) );
+		self::assertFalse( OptOutMemory::remembers( 'guest@example.test' ) );
+		self::assertArrayNotHasKey( '7:' . OptOutMemory::USER_META, $this->user_meta );
+	}
+
+	/**
+	 * An erasure removes the dated record and keeps only the keyed hash on
+	 * the suppression list — the address is still held back.
+	 */
+	public function test_an_erasure_keeps_only_the_keyed_hash_on_the_suppression_list(): void {
+		$this->users['ann@example.test'] = 7;
+		OptOutMemory::record(
+			array(
+				'ann@example.test'   => true,
+				'guest@example.test' => true,
+			)
+		);
+
+		self::assertTrue( OptOutMemory::erase( 'guest@example.test' ) );
+		self::assertTrue( OptOutMemory::erase( 'ann@example.test', 7 ) );
+		self::assertFalse( OptOutMemory::erase( 'ann@example.test', 7 ), 'No dated record is left to erase.' );
+
+		self::assertSame( 0, OptOutMemory::remembered_at( 'guest@example.test' ) );
+		self::assertSame( 0, OptOutMemory::remembered_at( 'ann@example.test' ) );
+		self::assertSame( array(), $this->options[ OptOutMemory::OPTION ], 'No date is kept.' );
+		self::assertArrayNotHasKey( '7:' . OptOutMemory::USER_META, $this->user_meta );
+		self::assertSame(
+			array(
+				md5( 'keyed:guest@example.test' ) => true,
+				md5( 'keyed:ann@example.test' )   => true,
+			),
+			$this->options[ OptOutMemory::OPTION_SUPPRESSED ],
+			'Only the keyed hashes, nothing else.'
+		);
+		self::assertTrue( OptOutMemory::holds_back( array( 'email' => 'guest@example.test' ) ) );
+		self::assertTrue( OptOutMemory::holds_back( array( 'email' => 'ann@example.test' ) ) );
+	}
+
+	public function test_an_erasure_of_an_address_never_remembered_suppresses_nothing(): void {
+		self::assertFalse( OptOutMemory::erase( 'new@example.test' ) );
+		self::assertArrayNotHasKey( OptOutMemory::OPTION_SUPPRESSED, $this->options );
+	}
+
+	public function test_a_new_consent_clears_the_suppression_list(): void {
+		OptOutMemory::record( array( 'guest@example.test' => true ) );
+		OptOutMemory::erase( 'guest@example.test' );
+
+		self::assertTrue( OptOutMemory::forget( 'guest@example.test' ), 'A store opt-in.' );
+		self::assertFalse( OptOutMemory::remembers( 'guest@example.test' ) );
+
+		OptOutMemory::record( array( 'guest@example.test' => true ) );
+		OptOutMemory::erase( 'guest@example.test' );
+		OptOutMemory::record( array( 'guest@example.test' => false ) );
+		self::assertFalse( OptOutMemory::remembers( 'guest@example.test' ), 'An optin in Smaily.' );
 	}
 }
 

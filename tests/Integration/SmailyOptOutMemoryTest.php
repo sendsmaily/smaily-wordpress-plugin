@@ -212,17 +212,57 @@ final class SmailyOptOutMemoryTest extends TestCase {
 		self::assertSame( OptOutMemory::REASON, $this->last_skip_reason( $user . ':consent' ) );
 	}
 
-	/** Criterion 6: the personal-data exporter lists it, the eraser erases it. */
-	public function test_a_personal_data_request_exports_and_erases_the_memory(): void {
+	/**
+	 * An `optin` in Smaily is the person's own new consent (Erkki,
+	 * 2026-12-11): the store forgets, and syncs the address again.
+	 */
+	public function test_an_optin_in_smaily_forgets(): void {
+		update_option( ContactSyncMode::OPTION_INCLUDE_GUESTS, '1' );
+		$this->forget_memos();
+		$email = 'back-' . strtolower( wp_generate_password( 6, false ) ) . '@example.test';
+		$this->read_smaily( array( $this->action( 11, $email, 'delete' ) ) );
+		self::assertTrue( OptOutMemory::remembers( $email ) );
+
+		$this->read_smaily( array( $this->action( 12, $email, 'optin' ) ) );
+
+		self::assertFalse( OptOutMemory::remembers( $email ) );
+		$this->checkout( $email, false );
+		self::assertCount( 1, $this->contacts_sent( $this->flush(), $email ), 'Synced again.' );
+	}
+
+	/**
+	 * Criterion 6: the exporter lists the record; the eraser removes it and
+	 * keeps only the keyed hash on the suppression list, so the address is
+	 * still not created again — until the person's own new consent.
+	 */
+	public function test_a_personal_data_erasure_keeps_the_address_on_the_suppression_list(): void {
+		update_option( ContactSyncMode::OPTION_INCLUDE_GUESTS, '1' );
+		$this->forget_memos();
 		$email = 'erase-' . strtolower( wp_generate_password( 6, false ) ) . '@example.test';
 		$this->read_smaily( array( $this->action( 9, $email, 'delete' ) ) );
 
 		$export = $this->privacy( 'exporters', $email );
-		self::assertContains( 'Smaily unsubscribe', array_column( $export['data'], 'group_label' ) );
+		self::assertContains( 'smaily-connect-rec-engine-smaily-opt-out', array_column( $export['data'], 'item_id' ) );
 
 		$erased = $this->privacy( 'erasers', $email );
 		self::assertTrue( $erased['items_removed'] );
-		self::assertSame( 0, OptOutMemory::remembered_at( $email ) );
+		self::assertSame( 0, OptOutMemory::remembered_at( $email ), 'No date is kept.' );
+		self::assertSame( array(), get_option( OptOutMemory::OPTION ) );
+		self::assertTrue( OptOutMemory::suppressed( $email ) );
+		self::assertSame( array( true ), array_values( (array) get_option( OptOutMemory::OPTION_SUPPRESSED ) ), 'Only the keyed hash.' );
+
+		$export = $this->privacy( 'exporters', $email );
+		$items  = array_column( $export['data'], 'item_id' );
+		self::assertContains( 'smaily-connect-rec-engine-smaily-suppressed', $items, 'The export says the address is on the suppression list.' );
+		self::assertNotContains( 'smaily-connect-rec-engine-smaily-opt-out', $items );
+
+		$order = $this->checkout( $email, false );
+		self::assertSame( array(), $this->contacts_sent( $this->flush(), $email ), 'Still not created.' );
+		self::assertSame( OptOutMemory::REASON, $this->last_skip_reason( 'order:' . $order ) );
+
+		$this->checkout( $email, true );
+		self::assertFalse( OptOutMemory::remembers( $email ), 'The tick clears the suppression list.' );
+		self::assertSame( array( 0 ), array_column( $this->contacts_sent( $this->flush(), $email ), 'is_unsubscribed' ) );
 	}
 
 	// --- helpers -------------------------------------------------------------

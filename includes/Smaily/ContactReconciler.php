@@ -20,7 +20,8 @@ use Smaily\Connect\Settings\Credentials;
  * (or re-enters) the consent-mode audience and the checkout/account checkbox
  * reflects reality. Every `optout`, `delete` and `complaint` is also
  * remembered (OptOutMemory, CON-520), so the store never creates or
- * subscribes that contact again until the person opts in in the store.
+ * subscribes that contact again until the person's own new consent — an
+ * opt-in in the store, or an `optin` here, which forgets it in every mode.
  *
  * Marketing only — NEVER touches profiling consent (`smaily_rec_profiling`); a
  * marketing unsubscribe is not an Art-21 profiling objection
@@ -113,7 +114,7 @@ final class ContactReconciler {
 				break;
 			}
 
-			$opted_out = array();
+			$latest = array();
 			foreach ( $rows as $row ) {
 				$seq = isset( $row['seq_id'] ) ? (int) $row['seq_id'] : 0;
 				if ( $seq > $cursor ) {
@@ -124,12 +125,11 @@ final class ContactReconciler {
 				$action = isset( $row['action'] ) ? (string) $row['action'] : '';
 				if ( $email !== '' && $action !== '' ) {
 					$changed += $this->apply( $email, $action );
-					if ( $action !== 'optin' ) {
-						$opted_out[] = $email;
-					}
+					// The last action of the address in the page wins.
+					$latest[ strtolower( trim( $email ) ) ] = $action !== 'optin';
 				}
 			}
-			OptOutMemory::remember( $opted_out );
+			OptOutMemory::record( $latest );
 
 			++$pages;
 			$full_page = count( $rows ) >= 10000;

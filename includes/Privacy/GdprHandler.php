@@ -262,8 +262,9 @@ class GdprHandler {
 	 * nothing sends the customer to the engine again after it (PRO-3906,
 	 * CON-275); then the engine
 	 * call, the identity marker, the cart sessions, both queues, the refused
-	 * list, the Smaily unsubscribe the store remembers (CON-520), the
-	 * discount codes and the messages.
+	 * list, the Smaily unsubscribe the store remembers (CON-520; its keyed
+	 * hash stays on the suppression list), the discount codes and the
+	 * messages.
 	 *
 	 * @return array{items_removed: bool, items_retained: bool, messages: array<int, string>, done: bool}
 	 */
@@ -309,8 +310,9 @@ class GdprHandler {
 				$removed = true;
 			}
 		}
-		// What the store remembers of an unsubscribe or delete in Smaily (CON-520).
-		if ( OptOutMemory::forget( $email, $user_id ) ) {
+		// What the store remembers of an unsubscribe or delete in Smaily
+		// (CON-520): only the keyed hash stays, on the suppression list.
+		if ( OptOutMemory::erase( $email, $user_id ) ) {
 			$removed = true;
 		}
 		$codes = AutomationDiscount::erase_for_address( $email );
@@ -574,23 +576,32 @@ class GdprHandler {
 
 	/**
 	 * When the store read an unsubscribe or delete of this address in
-	 * Smaily, which keeps the store from syncing it (CON-520). Store time.
+	 * Smaily, and whether an erasure left the address on the store's
+	 * suppression list — either keeps the store from syncing it (CON-520).
+	 * Store time.
 	 *
 	 * @return array<int, array<string, mixed>>
 	 */
 	private function opt_out_export_items( string $email ): array {
-		$at = OptOutMemory::remembered_at( $email );
-		if ( $at <= 0 ) {
-			return array();
-		}
+		$items = array();
 
-		return array(
-			$this->group_item(
+		$at = OptOutMemory::remembered_at( $email );
+		if ( $at > 0 ) {
+			$items[] = $this->group_item(
 				'Smaily unsubscribe',
 				'smaily-opt-out',
 				array( 'Unsubscribed or deleted in Smaily, read by the store' => wp_date( 'Y-m-d H:i', $at ) )
-			),
-		);
+			);
+		}
+		if ( OptOutMemory::suppressed( $email ) ) {
+			$items[] = $this->group_item(
+				'Smaily unsubscribe',
+				'smaily-suppressed',
+				array( 'On the store\'s suppression list' => 'Yes' )
+			);
+		}
+
+		return $items;
 	}
 
 	// --- erase internals ---------------------------------------------------

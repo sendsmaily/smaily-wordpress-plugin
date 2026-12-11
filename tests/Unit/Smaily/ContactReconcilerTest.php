@@ -69,6 +69,12 @@ final class ContactReconcilerTest extends TestCase {
 		);
 
 		Functions\when( 'wp_hash' )->alias( static fn ( string $data ): string => 'keyed:' . $data );
+		Functions\when( 'delete_user_meta' )->alias(
+			static function ( int $user_id, string $key ) use ( &$meta ): bool {
+				unset( $meta[ $user_id . ':' . $key ] );
+				return true;
+			}
+		);
 
 		$by_email =& $this->users_by_email;
 		Functions\when( 'get_user_by' )->alias(
@@ -124,22 +130,36 @@ final class ContactReconcilerTest extends TestCase {
 		}
 	}
 
-	public function test_an_optin_in_smaily_does_not_forget_an_unsubscribe(): void {
-		$this->consent_mode();
-		$this->user( 'a@x.test', 10, 1 );
+	/**
+	 * An `optin` in Smaily is the person's own new consent: it forgets the
+	 * unsubscribe in every mode (Erkki, 2026-12-11); the last action of an
+	 * address wins.
+	 */
+	public function test_an_optin_in_smaily_forgets_an_earlier_unsubscribe_in_every_mode(): void {
+		foreach ( array( ContactSyncMode::MODE_CONSENT, ContactSyncMode::MODE_LEGITIMATE_INTEREST ) as $mode ) {
+			$this->options   = array( ContactSyncMode::OPTION_MODE => $mode );
+			$this->user_meta = array();
+			$this->user( 'a@x.test', 10, 1 );
 
-		$client = $this->createMock( Client::class );
-		$client->method( 'get_action_log' )->willReturn(
-			array(
-				array( 'seq_id' => 5, 'email' => 'a@x.test', 'action' => 'optout' ),
-				array( 'seq_id' => 6, 'email' => 'a@x.test', 'action' => 'optin' ),
-			)
-		);
+			$client = $this->createMock( Client::class );
+			$client->method( 'get_action_log' )->willReturn(
+				array(
+					array( 'seq_id' => 5, 'email' => 'a@x.test', 'action' => 'optout' ),
+					array( 'seq_id' => 6, 'email' => 'guest@x.test', 'action' => 'optout' ),
+					array( 'seq_id' => 7, 'email' => 'a@x.test', 'action' => 'optin' ),
+					array( 'seq_id' => 8, 'email' => 'Guest@x.test', 'action' => 'optin' ),
+					array( 'seq_id' => 9, 'email' => 'late@x.test', 'action' => 'optin' ),
+					array( 'seq_id' => 10, 'email' => 'late@x.test', 'action' => 'delete' ),
+				)
+			);
 
-		$this->reconciler( $client )->reconcile();
+			$this->reconciler( $client )->reconcile();
 
-		self::assertSame( 1, $this->user_meta['10:user_newsletter'], 'Consent mode mirrors the return.' );
-		self::assertGreaterThan( 0, OptOutMemory::remembered_at( 'a@x.test' ), 'Only an opt-in in the store forgets it.' );
+			self::assertSame( 0, OptOutMemory::remembered_at( 'a@x.test' ), $mode );
+			self::assertSame( 0, OptOutMemory::remembered_at( 'guest@x.test' ), $mode );
+			self::assertGreaterThan( 0, OptOutMemory::remembered_at( 'late@x.test' ), $mode . ': the delete came last.' );
+			self::assertSame( $mode === ContactSyncMode::MODE_CONSENT ? 1 : 0, $this->user_meta['10:user_newsletter'], $mode . ': only consent mode raises the flag.' );
+		}
 	}
 
 	public function test_reconcile_optout_clears_wp_newsletter_flag(): void {

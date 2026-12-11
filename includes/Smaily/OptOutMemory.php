@@ -25,10 +25,14 @@ defined( 'ABSPATH' ) || exit;
  * Smaily only when it unsubscribes the contact (`is_unsubscribed` 1):
  * holds_back() is the one rule the Flusher and the contact import ask.
  *
- * Only the person's own opt-in in the store — the checkout, registration or
- * My Account box, or a newsletter form — forgets it (HookHandler). A staff
- * edit, an import or an `optin` in Smaily does not. The personal-data
- * eraser forgets it, and the exporter lists it (GdprHandler).
+ * The person's own new consent forgets it: an opt-in in the store — the
+ * checkout, registration or My Account box, or a newsletter form
+ * (HookHandler) — or an `optin` in Smaily's action log. A staff edit or an
+ * import does not. The personal-data eraser removes the dated record and
+ * keeps only the keyed hash of the address, without a date, in a
+ * suppression list (OPTION_SUPPRESSED), so the store still never creates or
+ * subscribes the address; the same new consent clears that too. The
+ * exporter lists both (GdprHandler).
  */
 final class OptOutMemory {
 
@@ -38,66 +42,89 @@ final class OptOutMemory {
 	/** The addresses without a WP user: keyed hash => Unix time. Autoload off. */
 	public const OPTION = 'smly_plus_smaily_opt_outs';
 
+	/** The suppression list an erasure leaves: keyed hash => true, nothing else. Autoload off. */
+	public const OPTION_SUPPRESSED = 'smly_plus_smaily_suppressed';
+
 	/** The skip reason of a contact sync held back (the Event Log words it). */
 	public const REASON = 'smaily_opt_out';
 
 	/**
-	 * Remember these addresses — one option write for all of them.
+	 * Record what Smaily's action log said last of each address — one write
+	 * per option for all of them.
 	 *
-	 * @param array<int, string> $emails
+	 * @param array<string, bool> $latest Address => true to remember (an
+	 *                                    unsubscribe, delete or complaint),
+	 *                                    false to forget (an opt-in).
 	 */
-	public static function remember( array $emails ): void {
-		$map     = self::map();
-		$changed = false;
-		$now     = time();
+	public static function record( array $latest ): void {
+		$map        = self::map( self::OPTION );
+		$suppressed = self::map( self::OPTION_SUPPRESSED );
+		$before     = array( $map, $suppressed );
+		$now        = time();
 
-		foreach ( $emails as $email ) {
-			$user = get_user_by( 'email', $email );
-			if ( $user instanceof \WP_User ) {
-				if ( (string) get_user_meta( (int) $user->ID, self::USER_META, true ) === '' ) {
-					update_user_meta( (int) $user->ID, self::USER_META, $now );
-				}
+		foreach ( $latest as $email => $remember ) {
+			$email = (string) $email;
+			$key   = self::key( $email );
+			$user  = get_user_by( 'email', $email );
+			$id    = $user instanceof \WP_User ? (int) $user->ID : 0;
+
+			if ( ! $remember ) {
+				unset( $map[ $key ], $suppressed[ $key ] );
+				self::delete_user_record( $id );
 				continue;
 			}
 
-			$key = self::key( $email );
-			if ( ! isset( $map[ $key ] ) ) {
+			if ( $id > 0 ) {
+				if ( (string) get_user_meta( $id, self::USER_META, true ) === '' ) {
+					update_user_meta( $id, self::USER_META, $now );
+				}
+			} elseif ( ! isset( $map[ $key ] ) ) {
 				$map[ $key ] = $now;
-				$changed     = true;
 			}
 		}
 
-		if ( $changed ) {
-			update_option( self::OPTION, $map, false );
-		}
+		self::save( self::OPTION, $map, $before[0] );
+		self::save( self::OPTION_SUPPRESSED, $suppressed, $before[1] );
 	}
 
 	/**
-	 * Forget the address and the user: the address's own record, the WP
-	 * user with the address, and user $user_id (0: none).
+	 * The person's own new consent in the store: forget the address and the
+	 * user — the address's record and suppression entry, the WP user with
+	 * the address, and user $user_id (0: none).
 	 *
 	 * @return bool Whether anything was remembered.
 	 */
 	public static function forget( string $email, int $user_id = 0 ): bool {
-		$forgot = false;
-
-		$map = self::map();
-		$key = self::key( $email );
-		if ( isset( $map[ $key ] ) ) {
-			unset( $map[ $key ] );
-			update_option( self::OPTION, $map, false );
+		$forgot     = self::forget_dated( $email, $user_id );
+		$suppressed = self::map( self::OPTION_SUPPRESSED );
+		$key        = self::key( $email );
+		if ( isset( $suppressed[ $key ] ) ) {
+			unset( $suppressed[ $key ] );
+			update_option( self::OPTION_SUPPRESSED, $suppressed, false );
 			$forgot = true;
 		}
 
-		$user = $email !== '' ? get_user_by( 'email', $email ) : false;
-		foreach ( array_unique( array( $user_id, $user instanceof \WP_User ? (int) $user->ID : 0 ) ) as $id ) {
-			if ( $id > 0 && (string) get_user_meta( $id, self::USER_META, true ) !== '' ) {
-				delete_user_meta( $id, self::USER_META );
-				$forgot = true;
-			}
+		return $forgot;
+	}
+
+	/**
+	 * A personal-data erasure: remove the dated record (the address's and
+	 * the users' as forget() finds them) and keep only the keyed hash of the
+	 * address in the suppression list.
+	 *
+	 * @return bool Whether a dated record was removed.
+	 */
+	public static function erase( string $email, int $user_id = 0 ): bool {
+		if ( ! self::forget_dated( $email, $user_id ) ) {
+			return false;
 		}
 
-		return $forgot;
+		$suppressed = self::map( self::OPTION_SUPPRESSED );
+
+		$suppressed[ self::key( $email ) ] = true;
+		update_option( self::OPTION_SUPPRESSED, $suppressed, false );
+
+		return true;
 	}
 
 	/** When the store read the unsubscribe or delete of this address; 0 when it remembers none. */
@@ -106,7 +133,7 @@ final class OptOutMemory {
 			return 0;
 		}
 
-		$map = self::map();
+		$map = self::map( self::OPTION );
 		$key = self::key( $email );
 		if ( isset( $map[ $key ] ) ) {
 			return (int) $map[ $key ];
@@ -115,6 +142,16 @@ final class OptOutMemory {
 		$user = get_user_by( 'email', $email );
 
 		return $user instanceof \WP_User ? (int) get_user_meta( (int) $user->ID, self::USER_META, true ) : 0;
+	}
+
+	/** Whether an erasure left the address on the suppression list. */
+	public static function suppressed( string $email ): bool {
+		return $email !== '' && isset( self::map( self::OPTION_SUPPRESSED )[ self::key( $email ) ] );
+	}
+
+	/** Whether the store keeps this address out of Smaily: a record, or the suppression list. */
+	public static function remembers( string $email ): bool {
+		return self::remembered_at( $email ) > 0 || self::suppressed( $email );
 	}
 
 	/**
@@ -128,19 +165,66 @@ final class OptOutMemory {
 			return false;
 		}
 
-		return self::remembered_at( is_string( $payload['email'] ?? null ) ? $payload['email'] : '' ) > 0;
+		return self::remembers( is_string( $payload['email'] ?? null ) ? $payload['email'] : '' );
 	}
 
 	/**
-	 * @return array<string, int>
+	 * Remove the dated record: the address's entry, and the user meta of the
+	 * WP user with the address and of user $user_id.
+	 *
+	 * @return bool Whether there was one.
 	 */
-	private static function map(): array {
-		$map = get_option( self::OPTION, array() );
+	private static function forget_dated( string $email, int $user_id ): bool {
+		$forgot = false;
+
+		$map = self::map( self::OPTION );
+		$key = self::key( $email );
+		if ( isset( $map[ $key ] ) ) {
+			unset( $map[ $key ] );
+			update_option( self::OPTION, $map, false );
+			$forgot = true;
+		}
+
+		$user = $email !== '' ? get_user_by( 'email', $email ) : false;
+		foreach ( array_unique( array( $user_id, $user instanceof \WP_User ? (int) $user->ID : 0 ) ) as $id ) {
+			if ( self::delete_user_record( $id ) ) {
+				$forgot = true;
+			}
+		}
+
+		return $forgot;
+	}
+
+	private static function delete_user_record( int $user_id ): bool {
+		if ( $user_id <= 0 || (string) get_user_meta( $user_id, self::USER_META, true ) === '' ) {
+			return false;
+		}
+
+		delete_user_meta( $user_id, self::USER_META );
+
+		return true;
+	}
+
+	/**
+	 * @return array<string, int|bool>
+	 */
+	private static function map( string $option ): array {
+		$map = get_option( $option, array() );
 
 		return is_array( $map ) ? $map : array();
 	}
 
-	/** A keyed hash of the address, so the option never holds it in clear. */
+	/**
+	 * @param array<string, int|bool> $map
+	 * @param array<string, int|bool> $before
+	 */
+	private static function save( string $option, array $map, array $before ): void {
+		if ( $map !== $before ) {
+			update_option( $option, $map, false );
+		}
+	}
+
+	/** A keyed hash of the address, so neither option ever holds it in clear. */
 	private static function key( string $email ): string {
 		return md5( wp_hash( strtolower( trim( $email ) ) ) );
 	}
