@@ -3699,7 +3699,7 @@ msgstr "Paranda andmed ja käivita import uuesti:"
 
 #: admin/src/lib/transactional-reasons.ts:61
 msgid "The shopper unsubscribed or was deleted in Smaily and has not subscribed again since, so the store does not create or subscribe them again."
-msgstr "Ostleja loobus Smailys turunduskirjadest või kustutati Smailyst ega ole vahepeal uuesti liitunud, seetõttu pood teda Smailysse uuesti ei lisa ega liida."
+msgstr "Ostleja loobus Smailys turunduskirjadest või kustutati Smailyst ega ole vahepeal uuesti liitunud, seetõttu ei lisa pood teda Smailysse uuesti ega tee temast tellijat."
 
 #: admin/src/lib/transactional-reasons.ts:63
 msgid "Smaily refused this contact in the contact import, so it was not imported. The details show Smaily’s answer code."
