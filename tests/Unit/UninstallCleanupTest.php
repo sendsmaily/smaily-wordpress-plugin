@@ -186,4 +186,20 @@ final class UninstallCleanupTest extends TestCase {
 		self::assertStringStartsWith( 'smly_plus_', LegacyCartDrain::DRAINED_OPTION );
 		self::assertStringContainsString( "esc_like( 'smly_plus_' )", $this->uninstall_source() );
 	}
+
+	/**
+	 * The per-user meta CON-520 (the Smaily opt-out a customer made) and
+	 * CON-389 (the banners an admin closed) write — pre-3.31.0 audit L1.
+	 */
+	public function test_deletes_the_opt_out_and_dismissed_banner_user_meta(): void {
+		$source = $this->uninstall_source();
+
+		foreach ( array( \Smaily\Connect\Smaily\OptOutMemory::USER_META, NotificationManager::USER_META_DISMISSED ) as $key ) {
+			self::assertStringContainsString(
+				"delete_metadata( 'user', 0, '{$key}', '', true );",
+				$source,
+				"uninstall.php must delete the user meta {$key}."
+			);
+		}
+	}
 }
