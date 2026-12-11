@@ -23,6 +23,7 @@ use Smaily\Connect\Integrations\WooCommerce\HookHandler as WooHookHandler;
 use Smaily\Connect\Integrations\WooCommerce\IdentityHookHandler;
 use Smaily\Connect\Integrations\WooCommerce\LandingCapture;
 use Smaily\Connect\Integrations\WooCommerce\MembershipsHookHandler;
+use Smaily\Connect\Integrations\WooCommerce\TaxSettingsHookHandler;
 use Smaily\Connect\Integrations\WooCommerce\OrderHookHandler;
 use Smaily\Connect\Integrations\WooCommerce\StockAlertAccount;
 use Smaily\Connect\Integrations\WooCommerce\StockAlertButton;
@@ -942,6 +943,14 @@ final class Bootstrap {
 		add_action( 'transition_post_status', array( $memberships, 'on_plan_status' ), 10, 3 );
 		add_action( 'before_delete_post', array( $memberships, 'on_plan_deleted' ), 10, 1 );
 		add_action( 'update_option_wc_memberships_exclude_on_sale_products_from_member_discounts', array( $memberships, 'on_exclude_on_sale_changed' ), 10, 0 );
+
+		// A change of how the shop enters or shows prices, or taxes switched
+		// on or off, re-sends every catalogue price on the new basis (CON-518,
+		// pre-3.31.0 audit CQ L2).
+		$tax_settings = new TaxSettingsHookHandler( $this->rec_engine_settings(), array( $this, 'restart_rec_import' ) );
+		foreach ( TaxSettingsHookHandler::OPTIONS as $tax_option ) {
+			add_action( 'update_option_' . $tax_option, array( $tax_settings, 'on_tax_option_updated' ), 10, 3 );
+		}
 
 		// Rec-engine order ingest (Phase 3.3-orders.3). Self-gates on
 		// is_connected(); enqueues on order-status changes whose mapped engine

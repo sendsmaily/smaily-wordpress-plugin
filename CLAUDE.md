@@ -368,7 +368,14 @@ price after it. A new catalogue price field goes through `shown()`. The
 update to this code restarts the products import once on a connected store
 whose bases differ (`Activation::resend_prices_on_shop_basis()`, marker
 `smly_rec_price_basis_checked`, in EnvScrub's flush list) — the nightly
-manifest sends no prices. `shown()` needs WooCommerce, so the unit suite
+manifest sends no prices. A later change of `woocommerce_calc_taxes`,
+`woocommerce_prices_include_tax` or `woocommerce_tax_display_shop` restarts it
+too (`TaxSettingsHookHandler`, pre-3.31.0 audit CQ L2): only when the change
+moves `ShopPriceBasis::conversion()`, only while connected, only for a user
+who can `manage_woocommerce` or WP-CLI, once per request. **Integration-test
+trap:** a test that changes those options while connected with such a user
+signed in starts the products import — unschedule its tick and call
+`TaxSettingsHookHandler::reset_restarted()` in tearDown. `shown()` needs WooCommerce, so the unit suite
 never converts (no `wc_tax_enabled()` there — don't stub it, `EnvDetector`
 checks it with `function_exists()`, CON-507); a unit test injects a
 `ShopPriceBasis` subclass, the real conversion is pinned by

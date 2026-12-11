@@ -39,6 +39,31 @@ class ShopPriceBasis {
 		return wc_prices_include_tax() !== ( 'incl' === get_option( 'woocommerce_tax_display_shop' ) );
 	}
 
+	/**
+	 * How a row's price is converted under these stored WooCommerce tax
+	 * settings — the rule differs() applies, read from the option values
+	 * themselves so a change can be compared before and after
+	 * (TaxSettingsHookHandler): `none` (sent as entered: taxes off, or the
+	 * same basis), `add` (entered without VAT, shown with it) or `remove`
+	 * (entered with VAT, shown without it).
+	 *
+	 * @param array<string, string> $settings `woocommerce_calc_taxes`,
+	 *        `woocommerce_prices_include_tax`, `woocommerce_tax_display_shop`
+	 *        => the stored value.
+	 */
+	public static function conversion( array $settings ): string {
+		if ( ( $settings['woocommerce_calc_taxes'] ?? '' ) !== 'yes' ) {
+			return 'none';
+		}
+		$entered_with_tax = ( $settings['woocommerce_prices_include_tax'] ?? '' ) === 'yes';
+		$shown_with_tax   = ( $settings['woocommerce_tax_display_shop'] ?? '' ) === 'incl';
+		if ( $entered_with_tax === $shown_with_tax ) {
+			return 'none';
+		}
+
+		return $entered_with_tax ? 'remove' : 'add';
+	}
+
 	/** A price of the unit as entered, as the shop shows it to a guest. */
 	public function shown( \WC_Product $product, float $price ): float {
 		if ( ! $this->differs() || ! $product->is_taxable() ) {

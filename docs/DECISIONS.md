@@ -14232,6 +14232,21 @@ PRO-3859 (the manifest sends no price). Pinned by
 tax rates for the base and another country, a Finnish and a VAT-exempt
 shopper, the upgrade restart).
 
+**Addendum — a later tax-setting change (pre-3.31.0 audit CQ L2, Erkki,
+2026-12-11): fixed.** The update restarted the products import once; a later
+change of "Enable taxes", "Prices entered with tax" or "Display prices in the
+shop" left every row the engine held on the old basis. Now
+`Integrations\WooCommerce\TaxSettingsHookHandler` on `update_option_<option>`
+of those three settings restarts the products import through
+`Bootstrap::restart_rec_import( 'products' )` — the Memberships pattern —
+when the change moves `ShopPriceBasis::conversion()` (`none` / `add` /
+`remove`, read from the stored values before and after), while Campaign
+Intelligence is connected, for a user who can `manage_woocommerce` or
+WP-CLI (never a shopper's request), at most once per request. WordPress
+fires the hook only for a value that changed. The docs site says a later
+change imports the products again (EN + ET). Pinned by
+`TaxSettingsHookHandlerTest` and `RecEngineCatalogPriceBasisTest`.
+
 ### CON-520 — The store remembers an unsubscribe or a delete made in Smaily, in every contact sync mode (Erkki, 2026-12-11)
 
 **Context:** the sync-back (`ContactReconciler`, CON-511) read Smaily's

@@ -13,6 +13,7 @@ namespace Smaily\Connect\Tests\Integration;
 use PHPUnit\Framework\TestCase;
 use Smaily\Connect\Activation;
 use Smaily\Connect\Integrations\WooCommerce\CatalogHookHandler;
+use Smaily\Connect\Integrations\WooCommerce\TaxSettingsHookHandler;
 use Smaily\Connect\Multilingual\SiteLocaleAdapter;
 use Smaily\Connect\Settings\RecEngineSettings;
 use Smaily\Connect\Smaily\BackfillJobInterface;
@@ -112,6 +113,8 @@ final class RecEngineCatalogPriceBasisTest extends TestCase {
 		foreach ( $this->products as $product_id ) {
 			wp_delete_post( $product_id, true );
 		}
+		wp_set_current_user( 0 );
+		TaxSettingsHookHandler::reset_restarted();
 		delete_option( Activation::OPTION_PRICE_BASIS_CHECKED );
 		as_unschedule_all_actions( BackfillJobInterface::TICK_HOOK, array( 'job_type' => 'products' ), EventQueue::AS_GROUP );
 		$this->truncate_queue();
@@ -237,6 +240,72 @@ final class RecEngineCatalogPriceBasisTest extends TestCase {
 		Activation::resend_prices_on_shop_basis();
 		self::assertNull( AbstractBackfillJob::read_state( 'products' ), 'Not connected.' );
 		self::assertSame( '1', get_option( Activation::OPTION_PRICE_BASIS_CHECKED ) );
+	}
+
+	/**
+	 * Pre-3.31.0 audit CQ L2: the store's staff switching the shop display to
+	 * "Including tax" re-sends every price — the products import restarts,
+	 * once for the whole settings save; a change that keeps the conversion
+	 * restarts nothing.
+	 */
+	public function test_a_tax_display_change_restarts_the_products_import(): void {
+		$this->basis( 'no', 'excl' );
+		$admin = $this->admin();
+		wp_set_current_user( $admin );
+		TaxSettingsHookHandler::reset_restarted();
+		self::assertNull( AbstractBackfillJob::read_state( 'products' ) );
+
+		// Taxes off and on again with the same basis: no price changes.
+		update_option( 'woocommerce_calc_taxes', 'no' );
+		update_option( 'woocommerce_calc_taxes', 'yes' );
+		self::assertNull( AbstractBackfillJob::read_state( 'products' ), 'The same conversion restarts nothing.' );
+
+		update_option( 'woocommerce_tax_display_shop', 'incl' );
+
+		$row = AbstractBackfillJob::read_state( 'products' );
+		self::assertIsArray( $row );
+		self::assertSame( BackfillJobInterface::STATUS_RUNNING, $row['status'] );
+		self::assertTrue( as_has_scheduled_action( BackfillJobInterface::TICK_HOOK, array( 'job_type' => 'products' ), EventQueue::AS_GROUP ) );
+
+		as_unschedule_all_actions( BackfillJobInterface::TICK_HOOK, array( 'job_type' => 'products' ), EventQueue::AS_GROUP );
+		update_option( 'woocommerce_prices_include_tax', 'yes' );
+		self::assertFalse( as_has_scheduled_action( BackfillJobInterface::TICK_HOOK, array( 'job_type' => 'products' ), EventQueue::AS_GROUP ), 'Once per request.' );
+
+		wp_delete_user( $admin );
+	}
+
+	public function test_a_tax_display_change_by_a_shopper_or_while_disconnected_restarts_nothing(): void {
+		$this->basis( 'no', 'excl' );
+		TaxSettingsHookHandler::reset_restarted();
+
+		update_option( 'woocommerce_tax_display_shop', 'incl' );
+		self::assertNull( AbstractBackfillJob::read_state( 'products' ), 'No one who manages the shop.' );
+
+		$admin = $this->admin();
+		wp_set_current_user( $admin );
+		EnvScrub::reset();
+		update_option( 'woocommerce_tax_display_shop', 'excl' );
+		self::assertNull( AbstractBackfillJob::read_state( 'products' ), 'Not connected.' );
+
+		wp_delete_user( $admin );
+	}
+
+	private function admin(): int {
+		if ( ! function_exists( 'wp_delete_user' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/user.php';
+		}
+		$user_id = wp_insert_user(
+			array(
+				'user_login' => 'smly_tax_' . wp_generate_password( 6, false ),
+				'user_email' => 'tax-' . strtolower( wp_generate_password( 6, false ) ) . '@example.test',
+				'user_pass'  => wp_generate_password( 20 ),
+				'role'       => 'administrator',
+			)
+		);
+		self::assertIsInt( $user_id );
+		self::assertTrue( user_can( $user_id, 'manage_woocommerce' ) );
+
+		return $user_id;
 	}
 
 	private function basis( string $entered_with_vat, string $shown ): void {
