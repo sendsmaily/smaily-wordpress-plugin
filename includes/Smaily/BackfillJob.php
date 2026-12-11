@@ -521,7 +521,7 @@ class BackfillJob implements BackfillJobInterface {
 			// An unsubscribe or delete in Smaily the store remembers
 			// (CON-520): this send carries no status, so Smaily would create
 			// the contact subscribed. Not synced, nor counted as synced.
-			if ( OptOutMemory::holds_back( array( 'email' => (string) $user->user_email ) ) ) {
+			if ( OptOutMemory::remembers( (string) $user->user_email ) ) {
 				++$opt_out_skips;
 				continue;
 			}
@@ -803,13 +803,12 @@ class BackfillJob implements BackfillJobInterface {
 		}
 
 		$stored   = get_option( $option );
-		$count    = is_array( $stored ) ? (int) ( $stored['count'] ?? 0 ) : 0;
 		$contacts = is_array( $stored ) && is_array( $stored['contacts'] ?? null ) ? $stored['contacts'] : array();
 
 		update_option(
 			$option,
 			array(
-				'count'    => $count + count( $skipped ),
+				'count'    => self::listed_count( $option ) + count( $skipped ),
 				'contacts' => array_slice( array_merge( $contacts, $skipped ), 0, self::MAX_LISTED_REFUSALS ),
 			),
 			false
@@ -874,6 +873,15 @@ class BackfillJob implements BackfillJobInterface {
 				'held_back'  => (int) ( $run['held_back'] ?? 0 ),
 			)
 		);
+	}
+
+	/**
+	 * The merchant cancelled the run (BackfillEndpoint): it leaves its one
+	 * Event Log summary (CON-521); a run that already ended has left it and
+	 * writes nothing.
+	 */
+	public function on_cancelled(): void {
+		$this->record_summary( self::STATUS_CANCELLED );
 	}
 
 	/** The run's total of one skip list (OPTION_REFUSED, OPTION_UNREADABLE). */

@@ -606,12 +606,11 @@ class BackfillEndpoint {
 			);
 		}
 
-		// The contact import leaves its one Event Log summary (CON-521); a
-		// run that already ended has left it and writes nothing.
+		// The contact import closes its cancelled run itself.
 		if ( $job_type === BackfillJob::BACKFILL_TYPE && is_int( $updated ) && $updated > 0 ) {
 			$job = ( $this->job_factory )( $job_type );
 			if ( $job instanceof BackfillJob ) {
-				$job->record_summary( BackfillJobInterface::STATUS_CANCELLED );
+				$job->on_cancelled();
 			}
 		}
 

@@ -1127,6 +1127,12 @@ Which banner shows comes from the boot payload's `banners`
 (`NotificationManager::banner_boot()`, read through `bannerBoot()`); with no
 boot (vitest) the Smaily invitation stays hidden. The Campaign Intelligence
 start button is behind `ciStartOpen()` (false until INT-298; CON-175).
+Whether a Smaily marketing account is connected is one rule,
+`NotificationManager::smaily_account_connected()` — the invitation, the boot
+`banners` and the "AI assistant" menu item ask it — read once per request.
+**Integration-test trap:** `EnvScrub::reset()` forgets that answer; a test
+that stores or removes credentials after it was asked calls
+`NotificationManager::forget_smaily_account()`.
 **The AI assistant invitation (CON-389) is the one exception to both
 rules:** React only (the plugin's Dashboard), and closed PER USER for good —
 user meta `smly_dismissed_banners` via `NotificationManager::

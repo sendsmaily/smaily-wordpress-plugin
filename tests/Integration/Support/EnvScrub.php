@@ -229,6 +229,10 @@ final class EnvScrub {
 			wp_cache_delete( (string) $key, 'options' );
 			wp_cache_delete( (string) $key, 'notoptions' );
 		}
+
+		// The Smaily account answer is kept for the request; the scrub has
+		// just deleted the credentials it was read from.
+		\Smaily\Connect\Notifications\NotificationManager::forget_smaily_account();
 	}
 
 	private function __construct() {

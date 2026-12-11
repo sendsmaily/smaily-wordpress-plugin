@@ -69,7 +69,7 @@ final class ContactSyncModeTest extends TestCase {
 
 		self::assertTrue( $mode->syncs_accounts() );
 		self::assertFalse( $mode->requires_optin() );
-		self::assertFalse( $mode->reconciles() );
+		self::assertFalse( $mode->mirrors_optins() );
 	}
 
 	public function test_consent_policy(): void {
@@ -78,7 +78,7 @@ final class ContactSyncModeTest extends TestCase {
 
 		self::assertTrue( $mode->syncs_accounts() );
 		self::assertTrue( $mode->requires_optin() );
-		self::assertTrue( $mode->reconciles() );
+		self::assertTrue( $mode->mirrors_optins() );
 	}
 
 	public function test_checkout_optin_policy(): void {
@@ -87,7 +87,7 @@ final class ContactSyncModeTest extends TestCase {
 
 		self::assertFalse( $mode->syncs_accounts() );
 		self::assertTrue( $mode->requires_optin() );
-		self::assertFalse( $mode->reconciles() );
+		self::assertFalse( $mode->mirrors_optins() );
 		self::assertFalse( $mode->include_guests(), 'Checkout-only sends only the tick (CON-439).' );
 	}
 

@@ -30,11 +30,8 @@ export interface BannerBoot {
   smailyLoginUrl: string;
   /** The Campaign Intelligence banner on top of Settings was closed in the last 30 days. */
   ciBannerDismissed: boolean;
-  /**
-   * The signed-in user closed the AI assistant invitation (CON-389). Absent
-   * from a boot blob written before it: read as closed.
-   */
-  mcpBannerDismissed?: boolean;
+  /** The signed-in user closed the AI assistant invitation (CON-389). */
+  mcpBannerDismissed: boolean;
 }
 
 /** See BootPayload.networkSites. */

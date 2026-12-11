@@ -57,10 +57,11 @@ final class OptOutMemory {
 	 *                                    false to forget (an opt-in).
 	 */
 	public static function record( array $latest ): void {
-		$map        = self::map( self::OPTION );
-		$suppressed = self::map( self::OPTION_SUPPRESSED );
-		$before     = array( $map, $suppressed );
-		$now        = time();
+		$map               = self::map( self::OPTION );
+		$suppressed        = self::map( self::OPTION_SUPPRESSED );
+		$before_map        = $map;
+		$before_suppressed = $suppressed;
+		$now               = time();
 
 		foreach ( $latest as $email => $remember ) {
 			$email = (string) $email;
@@ -83,8 +84,8 @@ final class OptOutMemory {
 			}
 		}
 
-		self::save( self::OPTION, $map, $before[0] );
-		self::save( self::OPTION_SUPPRESSED, $suppressed, $before[1] );
+		self::save( self::OPTION, $map, $before_map );
+		self::save( self::OPTION_SUPPRESSED, $suppressed, $before_suppressed );
 	}
 
 	/**
@@ -95,16 +96,14 @@ final class OptOutMemory {
 	 * @return bool Whether anything was remembered.
 	 */
 	public static function forget( string $email, int $user_id = 0 ): bool {
-		$forgot     = self::forget_dated( $email, $user_id );
-		$suppressed = self::map( self::OPTION_SUPPRESSED );
-		$key        = self::key( $email );
-		if ( isset( $suppressed[ $key ] ) ) {
-			unset( $suppressed[ $key ] );
-			update_option( self::OPTION_SUPPRESSED, $suppressed, false );
-			$forgot = true;
-		}
+		$key               = self::key( $email );
+		$forgot            = self::forget_dated( $email, $key, $user_id );
+		$suppressed        = self::map( self::OPTION_SUPPRESSED );
+		$before_suppressed = $suppressed;
+		unset( $suppressed[ $key ] );
+		self::save( self::OPTION_SUPPRESSED, $suppressed, $before_suppressed );
 
-		return $forgot;
+		return $forgot || $suppressed !== $before_suppressed;
 	}
 
 	/**
@@ -115,33 +114,23 @@ final class OptOutMemory {
 	 * @return bool Whether a dated record was removed.
 	 */
 	public static function erase( string $email, int $user_id = 0 ): bool {
-		if ( ! self::forget_dated( $email, $user_id ) ) {
+		$key = self::key( $email );
+		if ( ! self::forget_dated( $email, $key, $user_id ) ) {
 			return false;
 		}
 
-		$suppressed = self::map( self::OPTION_SUPPRESSED );
+		$suppressed        = self::map( self::OPTION_SUPPRESSED );
+		$before_suppressed = $suppressed;
 
-		$suppressed[ self::key( $email ) ] = true;
-		update_option( self::OPTION_SUPPRESSED, $suppressed, false );
+		$suppressed[ $key ] = true;
+		self::save( self::OPTION_SUPPRESSED, $suppressed, $before_suppressed );
 
 		return true;
 	}
 
 	/** When the store read the unsubscribe or delete of this address; 0 when it remembers none. */
 	public static function remembered_at( string $email ): int {
-		if ( $email === '' ) {
-			return 0;
-		}
-
-		$map = self::map( self::OPTION );
-		$key = self::key( $email );
-		if ( isset( $map[ $key ] ) ) {
-			return (int) $map[ $key ];
-		}
-
-		$user = get_user_by( 'email', $email );
-
-		return $user instanceof \WP_User ? (int) get_user_meta( (int) $user->ID, self::USER_META, true ) : 0;
+		return $email === '' ? 0 : self::dated( $email, self::key( $email ) );
 	}
 
 	/** Whether an erasure left the address on the suppression list. */
@@ -151,7 +140,13 @@ final class OptOutMemory {
 
 	/** Whether the store keeps this address out of Smaily: a record, or the suppression list. */
 	public static function remembers( string $email ): bool {
-		return self::remembered_at( $email ) > 0 || self::suppressed( $email );
+		if ( $email === '' ) {
+			return false;
+		}
+
+		$key = self::key( $email );
+
+		return self::dated( $email, $key ) > 0 || isset( self::map( self::OPTION_SUPPRESSED )[ $key ] );
 	}
 
 	/**
@@ -169,21 +164,18 @@ final class OptOutMemory {
 	}
 
 	/**
-	 * Remove the dated record: the address's entry, and the user meta of the
-	 * WP user with the address and of user $user_id.
+	 * Remove the dated record: the address's entry under $key (its keyed
+	 * hash), and the user meta of the WP user with the address and of user
+	 * $user_id.
 	 *
 	 * @return bool Whether there was one.
 	 */
-	private static function forget_dated( string $email, int $user_id ): bool {
-		$forgot = false;
-
-		$map = self::map( self::OPTION );
-		$key = self::key( $email );
-		if ( isset( $map[ $key ] ) ) {
-			unset( $map[ $key ] );
-			update_option( self::OPTION, $map, false );
-			$forgot = true;
-		}
+	private static function forget_dated( string $email, string $key, int $user_id ): bool {
+		$map        = self::map( self::OPTION );
+		$before_map = $map;
+		unset( $map[ $key ] );
+		self::save( self::OPTION, $map, $before_map );
+		$forgot = $map !== $before_map;
 
 		$user = $email !== '' ? get_user_by( 'email', $email ) : false;
 		foreach ( array_unique( array( $user_id, $user instanceof \WP_User ? (int) $user->ID : 0 ) ) as $id ) {
@@ -193,6 +185,18 @@ final class OptOutMemory {
 		}
 
 		return $forgot;
+	}
+
+	/** The address's dated record: its entry under $key, else the WP user's with the address; 0 when none. */
+	private static function dated( string $email, string $key ): int {
+		$map = self::map( self::OPTION );
+		if ( isset( $map[ $key ] ) ) {
+			return (int) $map[ $key ];
+		}
+
+		$user = get_user_by( 'email', $email );
+
+		return $user instanceof \WP_User ? (int) get_user_meta( (int) $user->ID, self::USER_META, true ) : 0;
 	}
 
 	private static function delete_user_record( int $user_id ): bool {
@@ -215,6 +219,8 @@ final class OptOutMemory {
 	}
 
 	/**
+	 * The one write of both options: non-autoloaded, and only on a change.
+	 *
 	 * @param array<string, int|bool> $map
 	 * @param array<string, int|bool> $before
 	 */

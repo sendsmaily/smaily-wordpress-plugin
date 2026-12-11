@@ -572,10 +572,6 @@ class HookHandler {
 		// Classic checkout carries the newsletter checkbox in $posted_data; block
 		// checkout uses on_checkout_block_optin instead.
 		$opted_in = isset( $posted_data['user_newsletter'] ) && (int) $posted_data['user_newsletter'] === 1;
-		if ( $opted_in ) {
-			// The tick is the shopper's opt-in in the store (CON-520).
-			OptOutMemory::forget( (string) $order->get_billing_email(), (int) $order->get_customer_id() );
-		}
 		$this->sync_order_contact( $order, $opted_in );
 		if ( $opted_in ) {
 			$this->maybe_welcome_checkout_optin( $order, self::SOURCE_CHECKOUT );
@@ -636,10 +632,6 @@ class HookHandler {
 		$this->maybe_enqueue_first_order( $order, $opted_in );
 		$this->maybe_mark_abandoned_cart_purchase( $order );
 
-		if ( $opted_in ) {
-			// The tick is the shopper's opt-in in the store (CON-520).
-			OptOutMemory::forget( (string) $order->get_billing_email(), (int) $order->get_customer_id() );
-		}
 		$this->sync_order_contact( $order, $opted_in );
 
 		if ( $opted_in ) {
@@ -827,8 +819,15 @@ class HookHandler {
 	 * interest that includes a registered buyer: the account hooks send that
 	 * contact without a status, so without this row a shopper who unsubscribed
 	 * earlier would stay unsubscribed despite the tick (CON-442).
+	 *
+	 * A tick is also the shopper's opt-in in the store: it ends what the store
+	 * remembers of an unsubscribe in Smaily (CON-520), before any gate below.
 	 */
 	private function sync_order_contact( \WC_Order $order, bool $opted_in ): void {
+		if ( $opted_in ) {
+			OptOutMemory::forget( (string) $order->get_billing_email(), (int) $order->get_customer_id() );
+		}
+
 		if ( $this->gate_closed() || ! ContactSyncMode::sync_enabled() ) {
 			return;
 		}
@@ -1101,6 +1100,7 @@ class HookHandler {
 		if ( $new_value === 1 ) {
 			$this->enqueue_consent_change( $user, 0 );
 			if ( $storefront !== null ) {
+				// Not forget_smaily_opt_out(): the subscribe above already goes out.
 				OptOutMemory::forget( (string) $user->user_email, (int) $user->ID );
 				$this->maybe_enqueue_welcome( $user, $storefront );
 			}

@@ -164,6 +164,7 @@ describe('Mode A after a reload (CON-446)', () => {
         smailyPlanBlocked: false,
         smailyLoginUrl: '',
         ciBannerDismissed: false,
+        mcpBannerDismissed: false,
       }),
     ).toBe('invite');
   });

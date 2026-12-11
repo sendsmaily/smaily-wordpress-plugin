@@ -554,11 +554,35 @@ class EventQueue {
 	 * Whether a stored `last_response` records a withdrawal rather than a send
 	 * (PRO-2372). The one place that knows the shape cancel() writes, so the
 	 * Event Log's read model doesn't have to.
+	 *
+	 * @param string|array<mixed> $last_response The stored JSON, or decode_response() of it.
 	 */
-	public static function is_cancelled_response( string $last_response ): bool {
+	public static function is_cancelled_response( string|array $last_response ): bool {
+		return self::response_with_outcome( $last_response, self::OUTCOME_CANCELLED ) !== null;
+	}
+
+	/**
+	 * A stored `last_response` decoded — [] when it is not a JSON object —
+	 * so a reader that asks several questions of one row decodes it once.
+	 *
+	 * @return array<mixed>
+	 */
+	public static function decode_response( string $last_response ): array {
 		$decoded = json_decode( $last_response, true );
 
-		return is_array( $decoded ) && ( $decoded['outcome'] ?? '' ) === self::OUTCOME_CANCELLED;
+		return is_array( $decoded ) ? $decoded : array();
+	}
+
+	/**
+	 * The stored response decoded, when its `outcome` is $outcome; null otherwise.
+	 *
+	 * @param string|array<mixed> $last_response The stored JSON, or decode_response() of it.
+	 * @return array<mixed>|null
+	 */
+	private static function response_with_outcome( string|array $last_response, string $outcome ): ?array {
+		$decoded = is_array( $last_response ) ? $last_response : self::decode_response( $last_response );
+
+		return ( $decoded['outcome'] ?? '' ) === $outcome ? $decoded : null;
 	}
 
 	/**
@@ -572,6 +596,30 @@ class EventQueue {
 	 * @return int|null Inserted row id, or null if the insert failed (silent, like enqueue()).
 	 */
 	public function record_skipped( string $event_type, string $entity_id, string $reason, string $note = '' ): ?int {
+		return $this->insert_finished( $event_type, $entity_id, self::skipped_response( $reason, $note ) );
+	}
+
+	/**
+	 * Record how a contact refresh or import ended, as one finished row
+	 * (CON-521): `sent` with a `summary` exchange, like record_skipped(), so
+	 * no flusher drains it, nothing revives it and the janitor keeps it as
+	 * long as any other sent row. Counts and times only — no contact.
+	 *
+	 * @param array<string, int|string> $summary result, started_at, ended_at and the counts.
+	 * @return int|null Inserted row id, or null if the insert failed (silent, like enqueue()).
+	 */
+	public function record_summary( string $event_type, array $summary ): ?int {
+		return $this->insert_finished( $event_type, '', (string) wp_json_encode( array( 'outcome' => self::OUTCOME_SUMMARY ) + $summary ) );
+	}
+
+	/**
+	 * Insert one finished row — `sent`, no payload, no sent_payload, the
+	 * given exchange — that no flusher drains (record_skipped(),
+	 * record_summary()).
+	 *
+	 * @return int|null Inserted row id, or null if the insert failed.
+	 */
+	private function insert_finished( string $event_type, string $entity_id, string $last_response ): ?int {
 		global $wpdb;
 
 		$inserted = $wpdb->insert(
@@ -585,38 +633,7 @@ class EventQueue {
 				'attempts'      => 0,
 				'status'        => self::STATUS_SENT,
 				'sent_payload'  => null,
-				'last_response' => self::skipped_response( $reason, $note ),
-			),
-			array( '%s', '%s', '%s', '%s', '%s', '%d', '%s', '%s', '%s' )
-		);
-
-		return $inserted === 1 ? (int) $wpdb->insert_id : null;
-	}
-
-	/**
-	 * Record how a contact refresh or import ended, as one finished row
-	 * (CON-521): `sent` with a `summary` exchange, like record_skipped(), so
-	 * no flusher drains it, nothing revives it and the janitor keeps it as
-	 * long as any other sent row. Counts and times only — no contact.
-	 *
-	 * @param array<string, int|string> $summary result, started_at, ended_at and the counts.
-	 * @return int|null Inserted row id, or null if the insert failed (silent, like enqueue()).
-	 */
-	public function record_summary( string $event_type, array $summary ): ?int {
-		global $wpdb;
-
-		$inserted = $wpdb->insert(
-			$this->table_name(),
-			array(
-				'event_type'    => $event_type,
-				'entity_id'     => '',
-				'payload'       => '[]',
-				'contact_key'   => null,
-				'created_at'    => current_time( 'mysql', true ),
-				'attempts'      => 0,
-				'status'        => self::STATUS_SENT,
-				'sent_payload'  => null,
-				'last_response' => (string) wp_json_encode( array( 'outcome' => self::OUTCOME_SUMMARY ) + $summary ),
+				'last_response' => $last_response,
 			),
 			array( '%s', '%s', '%s', '%s', '%s', '%d', '%s', '%s', '%s' )
 		);
@@ -628,12 +645,13 @@ class EventQueue {
 	 * The summary a record_summary() row carries, without its outcome, or
 	 * null for any other stored response.
 	 *
+	 * @param string|array<mixed> $last_response The stored JSON, or decode_response() of it.
 	 * @return array<string, mixed>|null
 	 */
-	public static function run_summary( string $last_response ): ?array {
-		$decoded = json_decode( $last_response, true );
+	public static function run_summary( string|array $last_response ): ?array {
+		$decoded = self::response_with_outcome( $last_response, self::OUTCOME_SUMMARY );
 
-		if ( ! is_array( $decoded ) || ( $decoded['outcome'] ?? '' ) !== self::OUTCOME_SUMMARY ) {
+		if ( $decoded === null ) {
 			return null;
 		}
 		unset( $decoded['outcome'] );
@@ -683,15 +701,13 @@ class EventQueue {
 	 * stored response — including the flushers' own terminal skips, which
 	 * record a note and, only when they name one, a reason (the order
 	 * flusher's no-email skip, CON-330). The one place that knows that shape.
+	 *
+	 * @param string|array<mixed> $last_response The stored JSON, or decode_response() of it.
 	 */
-	public static function skip_reason( string $last_response ): string {
-		$decoded = json_decode( $last_response, true );
+	public static function skip_reason( string|array $last_response ): string {
+		$decoded = self::response_with_outcome( $last_response, self::OUTCOME_SKIPPED );
 
-		if ( ! is_array( $decoded ) || ( $decoded['outcome'] ?? '' ) !== self::OUTCOME_SKIPPED ) {
-			return '';
-		}
-
-		return isset( $decoded['reason'] ) && is_string( $decoded['reason'] ) ? $decoded['reason'] : '';
+		return $decoded !== null && isset( $decoded['reason'] ) && is_string( $decoded['reason'] ) ? $decoded['reason'] : '';
 	}
 
 	/**

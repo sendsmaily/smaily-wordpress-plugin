@@ -126,7 +126,7 @@ final class ContactSyncMode {
 	 * The store mirrors a return (an opt-in) in Smaily back into WP — consent
 	 * only. An unsubscribe is mirrored in every mode (CON-520).
 	 */
-	public function reconciles(): bool {
+	public function mirrors_optins(): bool {
 		return $this->mode() === self::MODE_CONSENT;
 	}
 
