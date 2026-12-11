@@ -75,6 +75,9 @@ class EventQueue {
 	/** The outcome a flusher records for an ordinary "nothing to send" terminal skip. */
 	public const OUTCOME_SKIPPED = 'skipped';
 
+	/** The outcome of a contact refresh's or import's one summary row (CON-521). */
+	public const OUTCOME_SUMMARY = 'summary';
+
 	/** Why a row was withdrawn — the note the Event Log shows on a cancelled row. */
 	private const NOTE_CANCELLED = 'the shopper completed a purchase before the reminder was sent';
 
@@ -588,6 +591,54 @@ class EventQueue {
 		);
 
 		return $inserted === 1 ? (int) $wpdb->insert_id : null;
+	}
+
+	/**
+	 * Record how a contact refresh or import ended, as one finished row
+	 * (CON-521): `sent` with a `summary` exchange, like record_skipped(), so
+	 * no flusher drains it, nothing revives it and the janitor keeps it as
+	 * long as any other sent row. Counts and times only — no contact.
+	 *
+	 * @param array<string, int|string> $summary result, started_at, ended_at and the counts.
+	 * @return int|null Inserted row id, or null if the insert failed (silent, like enqueue()).
+	 */
+	public function record_summary( string $event_type, array $summary ): ?int {
+		global $wpdb;
+
+		$inserted = $wpdb->insert(
+			$this->table_name(),
+			array(
+				'event_type'    => $event_type,
+				'entity_id'     => '',
+				'payload'       => '[]',
+				'contact_key'   => null,
+				'created_at'    => current_time( 'mysql', true ),
+				'attempts'      => 0,
+				'status'        => self::STATUS_SENT,
+				'sent_payload'  => null,
+				'last_response' => (string) wp_json_encode( array( 'outcome' => self::OUTCOME_SUMMARY ) + $summary ),
+			),
+			array( '%s', '%s', '%s', '%s', '%s', '%d', '%s', '%s', '%s' )
+		);
+
+		return $inserted === 1 ? (int) $wpdb->insert_id : null;
+	}
+
+	/**
+	 * The summary a record_summary() row carries, without its outcome, or
+	 * null for any other stored response.
+	 *
+	 * @return array<string, mixed>|null
+	 */
+	public static function run_summary( string $last_response ): ?array {
+		$decoded = json_decode( $last_response, true );
+
+		if ( ! is_array( $decoded ) || ( $decoded['outcome'] ?? '' ) !== self::OUTCOME_SUMMARY ) {
+			return null;
+		}
+		unset( $decoded['outcome'] );
+
+		return $decoded;
 	}
 
 	/**

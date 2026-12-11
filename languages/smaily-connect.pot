@@ -2087,8 +2087,38 @@ msgstr ""
 msgid "Event log"
 msgstr ""
 
-#: admin/src/components/settings/EventLog.tsx:184
-msgid "Sync activity across the Smaily and recommendation-engine queues. Read-only — last 7 days of events."
+#: admin/src/components/settings/EventLog.tsx:297
+msgid "Sync activity across the Smaily and recommendation-engine queues. Read-only."
+msgstr ""
+
+#. translators: %1$d is the number of days sent events are kept, %2$d the number of days failed events are kept.
+#: admin/src/components/settings/EventLog.tsx:111
+#, js-format
+msgid "Sent events are kept for %1$d days and failed events for %2$d days."
+msgstr ""
+
+#. translators: %1$d contacts sent, %2$d refused by Smaily, %3$d whose data could not be read, %4$d held back.
+#: admin/src/components/settings/EventLog.tsx:94
+#, js-format
+msgid "%1$d sent, %2$d refused by Smaily, %3$d could not be read, %4$d held back because they unsubscribed or were deleted in Smaily."
+msgstr ""
+
+#. translators: %1$s is when the run started, %2$s when it ended.
+#: admin/src/components/settings/EventLog.tsx:599
+#, js-format
+msgid "Ran from %1$s to %2$s."
+msgstr ""
+
+#: admin/src/components/settings/EventLog.tsx:77
+msgid "completed"
+msgstr ""
+
+#: admin/src/components/settings/EventLog.tsx:79
+msgid "stopped with an error"
+msgstr ""
+
+#: admin/src/components/settings/EventLog.tsx:83
+msgid "stopped running"
 msgstr ""
 
 #: admin/src/components/settings/EventLog.tsx:193

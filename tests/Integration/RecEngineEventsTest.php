@@ -12,8 +12,10 @@ declare(strict_types=1);
 namespace Smaily\Connect\Tests\Integration;
 
 use PHPUnit\Framework\TestCase;
+use Smaily\Connect\DB\QueueJanitor;
 use Smaily\Connect\REST\BackfillEndpoint;
 use Smaily\Connect\REST\EventsEndpoint;
+use Smaily\Connect\Smaily\BackfillJob;
 use Smaily\Connect\Smaily\EventQueue;
 use Smaily\Connect\Smaily\RecEngine\IngestQueue;
 use Smaily\Connect\Tests\Integration\Support\EventsEndpointFactory;
@@ -250,6 +252,53 @@ final class RecEngineEventsTest extends TestCase {
 	public function test_failed_24h_counts_both_queues(): void {
 		$data = $this->list();
 		self::assertSame( 2, $data['failed_24h'] );
+	}
+
+	/**
+	 * CON-521: a contact refresh's summary is a finished `sent` row the
+	 * list shows with its counts, under Sent, and nothing retries it.
+	 */
+	public function test_a_contact_refresh_summary_is_listed_and_never_revived(): void {
+		$summary = array(
+			'result'     => 'failed',
+			'started_at' => '2026-12-01 03:00:00',
+			'ended_at'   => '2026-12-01 03:05:00',
+			'sent'       => 12,
+			'refused'    => 1,
+			'unreadable' => 0,
+			'held_back'  => 2,
+		);
+		( new EventQueue() )->record_summary( BackfillJob::EVENT_TYPE_REFRESH_SUMMARY, $summary );
+
+		$rows = $this->list( array( 'type' => BackfillJob::EVENT_TYPE_REFRESH_SUMMARY ) )['events'];
+		self::assertCount( 1, $rows );
+		self::assertSame( 'sent', $rows[0]['status'] );
+		self::assertSame( $summary, $rows[0]['summary'] );
+		self::assertFalse( $rows[0]['skipped'] );
+		self::assertNull( $this->list( array( 'source' => 'rec_engine' ) )['events'][0]['summary'] );
+		self::assertContains( BackfillJob::EVENT_TYPE_REFRESH_SUMMARY, array_column( $this->list( array( 'status' => 'sent' ) )['events'], 'event_type' ) );
+
+		$this->endpoint()->retry( new WP_REST_Request( 'POST', '/smaily-connect/v1/events/retry' ) );
+		self::assertSame( 'sent', $this->list( array( 'type' => BackfillJob::EVENT_TYPE_REFRESH_SUMMARY ) )['events'][0]['status'], 'Retry all failed leaves it as it is.' );
+	}
+
+	/** CON-521: the list says how long the janitor keeps sent and failed rows — filterable. */
+	public function test_list_carries_the_janitors_retention(): void {
+		self::assertSame(
+			array(
+				'sent_days'   => QueueJanitor::DEFAULT_SENT_RETENTION_DAYS,
+				'failed_days' => QueueJanitor::DEFAULT_FAILED_RETENTION_DAYS,
+			),
+			$this->list()['retention']
+		);
+
+		$days = static fn (): int => 14;
+		add_filter( 'smaily_connect_janitor_sent_retention_days', $days );
+		try {
+			self::assertSame( 14, $this->list()['retention']['sent_days'] );
+		} finally {
+			remove_filter( 'smaily_connect_janitor_sent_retention_days', $days );
+		}
 	}
 
 	public function test_detail_returns_the_full_payload(): void {

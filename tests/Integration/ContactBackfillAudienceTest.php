@@ -557,6 +557,22 @@ final class ContactBackfillAudienceTest extends TestCase {
 		self::assertStringContainsString( 'Smaily API returned code 204', (string) wp_json_encode( $detail->get_data() ), 'Details show Smaily\'s code.' );
 		self::assertStringNotContainsString( $email, (string) wp_json_encode( $detail->get_data() ), 'The row holds no address.' );
 
+		// CON-521: the run leaves one summary — its counts, no contact.
+		RestRequestHelper::login_as_admin();
+		$summaries = array_values(
+			array_filter(
+				RestRequestHelper::listed_smaily_events(),
+				static fn ( array $row ): bool => $row['event_type'] === BackfillJob::EVENT_TYPE_IMPORT_SUMMARY
+			)
+		);
+		wp_set_current_user( 0 );
+		self::assertCount( 1, $summaries, 'One summary per run.' );
+		self::assertSame( 'completed', $summaries[0]['summary']['result'] );
+		self::assertSame( $audience - 1, $summaries[0]['summary']['sent'] );
+		self::assertSame( 1, $summaries[0]['summary']['refused'] );
+		self::assertSame( 0, $summaries[0]['summary']['held_back'] );
+		self::assertStringNotContainsString( '@', (string) wp_json_encode( $summaries[0] ), 'The summary holds no address.' );
+
 		// A new run lists only its own refusals.
 		$job->start();
 		self::assertFalse( get_option( BackfillJob::OPTION_REFUSED ) );

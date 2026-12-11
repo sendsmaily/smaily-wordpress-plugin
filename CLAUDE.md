@@ -447,6 +447,14 @@ carries a status was delivered — `Smaily\StaleSubscription`, the one rule the
 Flusher (every attempt) and the Event Log's Retry (409) ask. A new writer of a
 subscription status must put it in the payload's `is_unsubscribed`, or the rule
 cannot see it.
+**A contact refresh or import leaves ONE summary row (CON-521):**
+`contact.refresh.summary` / `contact.import.summary`, written straight as
+`sent` with a `summary` outcome (`EventQueue::record_summary()`) — never
+`pending` or `failed`, which a flusher or Retry would pick up. Its counts
+come from the run's option `smly_plus_contact_import_run`, which the summary
+deletes (one per run); a new way a contact run ends calls
+`BackfillJob::record_summary()`. The log heading's retention is read from
+`QueueJanitor` (`GET /events` → `retention`), never written into the UI.
 
 ### Trashing a product fires NO catalog hook — it's kept as `in_stock=false`
 `before_delete_post` is **permanent-delete-only**; trashing routes through
