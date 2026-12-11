@@ -14348,3 +14348,70 @@ handing the MCP the store's Smaily credentials (rejected — the MCP signs
 the person in itself). Pinned by `admin/src/components/banners/
 banners.test.tsx`, `Dashboard.test.tsx`, `NotificationManagerTest` and the
 integration tests `AdminMenuTest` / `InvitationBannersTest`.
+
+### CON-522 — The store reads Smaily's action log in the form Smaily accepts, and a refused read is not an empty log (2026-12-11)
+
+**Context:** since F3-48 `Smaily\Client::get_action_log()` put the action
+filter into the query as an array, so `http_build_query()` sent
+`actions%5B0%5D=optin&actions%5B1%5D=optout&…`. Nocode reads the same
+endpoint in production with `actions` as ONE comma-separated value without
+spaces: `nocode/app/smaily-api.server.ts` (~:1591,
+`searchParams.set("actions", … .join(","))`) and the doc comment in
+`nocode/app/smaily-operation.ts` (~:333, "comma-separated without spaces");
+Prestashop's connector sends the same (`connect-presta`
+`tests/Integration/Contacts/ReconcilerTest.php`,
+`actions => 'optin,optout,delete,complaint'`). Nocode's Smaily reference
+summary (`nocode/docs/guide/smaily-answers.md`, "Read action log (GET
+history.php)") says Smaily answers every invalid action log request with
+code 203, drops an action type it does not know without a word, and answers
+every type where none is left. All three read at nocode `2837ffa5`. The
+plugin then took ANY `{code}` body as an empty page: no log line, `''` on
+RESULT_HOOK (so ConnectionHealth and the installation report showed the
+account healthy), and `ContactReconciler` stopped and saved its unchanged
+cursor. A refused read was silent for good — an unsubscribe made in Smaily
+would never have reached the store (CON-511, CON-520). Which answer the
+array form gets from live Smaily (203, or every action type) is not
+measured here; a later human probe decides how many stores were affected.
+The July F3-48 live walk (`bin/walk-f3-48-contact-sync.cjs`, 12/12 green,
+2026-07-01) counted its `action_log_shape` gate green on `$log ===
+array()`, and the client turned a 203 into exactly that, so the walk could
+not tell a refusal from an empty log. The integration fakes served rows
+whatever the query held.
+**Decision:**
+- **The comma form:** `get_action_log()` sends `actions` as
+  `implode( ',', $actions )` (on the wire `actions=optin%2Coptout…`, as
+  `URLSearchParams` encodes it). The unit test asserts the exact URL.
+- **A refused read throws:** a reply holding a `code` key (a page of rows
+  is a list) throws an `ApiException` built by the plugin ("Smaily API
+  refused the action log read with code <n>", the HTTP status, Smaily's
+  code in `smaily_code()`), never Smaily's message (CON-301). An empty
+  list stays an empty log. `ContactReconciler::reconcile()` needs no change:
+  the throw leaves before `save_cursor()`, and the per-account try/catch in
+  `Bootstrap::on_contact_reconcile()` (CON-471) logs it and goes on with
+  the other accounts; the next 15-minute run reads the same deltas again.
+  A refusal on a later page re-reads the earlier pages next time — applying
+  an action twice changes nothing.
+- **Visible to support:** the debug line now carries Smaily's code —
+  `skipped account <key>: ApiException code=200 at Client.php:<n>
+  smaily_code=203`. `Client::request()` announces a 2xx `history` reply
+  with a `{code}` body as `history_refused_<code>` on RESULT_HOOK, so
+  ConnectionHealth stores it as the account's last error code (the
+  contract's code pattern holds it) and the installation report says the
+  connection fails. Every other GET still announces `''` (206 = no such
+  contact is an answer, not a refusal).
+- **The stand-in refuses the old form:** the three integration fakes
+  answer through `Tests\Integration\Support\SmailyActionLog::answer()` —
+  `{"code":203}` for an `actions` that is not a non-empty string, else the
+  rows of the actions it names. With the array form put back, 16 of the 26
+  reconcile / opt-out-memory / per-language read tests fail.
+- **The walk gate:** `action_log_shape` is red when the raw reply holds a
+  `{code}` or the sent `actions` is not one string, and prints both.
+**Alternatives:** return `null` for a refused read (rejected — every caller
+would need a third case, and the reconciler's existing catch already keeps
+the cursor and logs); announce the code from `get_action_log()` after
+`request()` had announced `''` (rejected — two health writes per refused
+read). `list_contacts()` (the rebaseline) still reads a `{code}` body as an
+empty page; nothing calls `rebaseline()`, so it is left as it is.
+Pinned by `ClientTest` (exact URL, refused read thrown and announced, empty
+log healthy), `ContactReconcilerTest` and the integration test
+`ContactReconcileScheduleTest::test_a_read_smaily_refuses_keeps_the_cursor_is_reported_and_is_retried`.

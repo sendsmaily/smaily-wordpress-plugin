@@ -1192,6 +1192,26 @@ Rules:
 2. **Load the built blocks in a real editor and storefront** on the oldest and
    newest WordPress; the PHP render tests do not run the JavaScript.
 
+### 2.38 A read that answers "nothing" on an error hides the error for good (CON-522, Smaily action log, 2026-12-11)
+
+Since F3-48 the unsubscribe sync-back sent Smaily's action filter as
+`actions[0]=…&actions[1]=…`; Nocode reads the same endpoint with one
+comma-separated value, and Smaily answers an invalid read with code 203.
+Two things hid it for five months: the client turned any `{code}` body into
+`[]` — the same value as an empty log — with no log line and a healthy
+report; and every test stand-in served rows whatever the query held, so the
+wrong form and the right one passed alike. The July live walk counted `[]`
+as green. Rules:
+1. **A read must keep "refused" apart from "empty".** Throw (or return a
+   distinct value) on an error answer, log its code, and report it where
+   support looks — never fold it into the empty result.
+2. **A stand-in refuses the shapes the real service refuses.** Encode the
+   service's accepted request form in the fake (here: `actions` as one
+   string, else 203) and check that the tests go red on the old form.
+3. **A live gate that accepts "nothing came back" must also check that
+   nothing was refused** — read the raw reply, not only what the client
+   made of it.
+
 ---
 
 ## 4. Concrete checklist for the start of a new project

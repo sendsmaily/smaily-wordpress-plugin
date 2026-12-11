@@ -993,6 +993,10 @@ apply an older opt-in after a newer opt-out). Every mode reads (CON-520). The da
 call the reconciler from it again. **Integration-test trap:** a test of the
 sync-back fires `ContactReconciler::HOOK`, not `smly_plus_contact_sync`
 (`ContactReconcileScheduleTest`, `AccountPerLanguageConsentReadTest`).
+**The action log read (CON-522):** `actions` goes as ONE comma-separated value
+(`optin,optout,…`), as Nocode sends it — never `actions[0]=…`; a `{code}` reply
+(203) throws and announces `history_refused_<code>`, the cursor stays. A test
+fake of `history.php` answers through `Support\SmailyActionLog::answer()`.
 
 ### An unsubscribe or delete in Smaily is remembered — `OptOutMemory`, one rule (CON-520)
 The sync-back remembers every `optout`, `delete` and `complaint` in every
