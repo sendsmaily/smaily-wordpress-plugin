@@ -23,7 +23,7 @@ Three related APIs:
 - **Abilities API** — plugins register **typed actions** that AI agents can discover
   and call.
 - **MCP Adapter** — exposes the whole stack to Model Context Protocol tools (Claude
-  Code, Cursor, etc.).
+  Code, Cursor, etc.). **Not for this plugin** — see Opportunity 3 (dropped, CON-389).
 
 Note: Connectors, Abilities, and MCP are **experimental** in WP 7. The right strategy
 for plugin teams is **opt-in adoption**, not staking the whole product on the current
@@ -118,14 +118,20 @@ Nordic email platform with Abilities support**, that's a **head start to claim**
 (developer mindshare, "AI-ready" marketing positioning, MCP-tool compatibility).
 A Phase 4 strategic priority.
 
-### Opportunity 3 — MCP Adapter
+### Opportunity 3 — MCP Adapter — DROPPED (CON-389)
 
-An extension of the Abilities API to AI tools (Claude Code, Cursor, etc.) via the
-Model Context Protocol. **Depends on Abilities being in place** — once Abilities are
-registered, the MCP Adapter exposes them automatically to MCP tools. Small extra
-investment, large value (Claude/Cursor can call Smaily directly).
+**Dropped (Erkki, November 2026).** Smaily runs ONE MCP of its own at
+`https://mcp.smaily.com/`; a person connects their AI assistant there with
+their Google sign-in. The plugin does not run an MCP and does not register its
+Abilities into WordPress's MCP Adapter for that. Since CON-389 it only links to
+the Smaily MCP: an "AI assistant" item under the plugin's menu and an invitation
+banner on the plugin's Dashboard, both shown while a Smaily account is
+connected. The link hands over no credentials and sends no store data
+(DECISIONS "CON-389").
 
-**The automatic next step after Abilities (Opportunity 2).**
+The original idea, kept for the record: an extension of the Abilities API to AI
+tools via the Model Context Protocol, exposing registered Abilities to MCP tools
+automatically.
 
 ---
 
@@ -147,7 +153,7 @@ investment, large value (Claude/Cursor can call Smaily directly).
 |------|----------|------|
 | Alongside Phase 3 (now) | wp-env matrix WP 7 + visual audit + plugin header | ~1 day |
 | After Phase 3 ends | WC HPOS + WP 7 sanity check + block editor collab test | ~1 day |
-| **Phase 4 start** | **Abilities API + MCP Adapter strategic design** | ~1-2 weeks |
+| **Phase 4 start** | **Abilities API strategic design** (the MCP Adapter is dropped — CON-389) | ~1-2 weeks |
 | Phase 4 mid | Migrate to Connectors API once stable | ~1 week |
 
 **Phase 4 strategic priority:** the Abilities API. Not just technical compatibility,

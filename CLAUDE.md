@@ -1071,8 +1071,14 @@ The Dashboard's figures come from `GET /dashboard` (`REST\DashboardEndpoint`),
 local queries only; a new queue event type that is a contact sync or a
 catalog item must be added to its counts deliberately. "The WordPress
 Dashboard" below is WordPress's own start screen, not this page.
+A fifth item, **AI assistant** (CON-389), is no page: its slug is
+`Constants::MCP_URL`, added only while a Smaily marketing account is
+connected, and `smaily_connect_print_mcp_menu_script()` (on
+`admin_print_footer_scripts`) gives it `target="_blank"` — WordPress has no
+target for a menu item.
 **Integration-test trap:** `AdminMenuTest` registers the menu more than once
-per process — clear the `load-…` actions with the menu globals.
+per process — clear the `load-…` actions and the footer-script action with
+the menu globals.
 
 ### The invitation banners have two copies — the React one and the Dashboard's PHP one (CON-350, CON-351)
 `admin/src/components/banners/PromoBanner.tsx` draws the banner in the admin
@@ -1086,6 +1092,13 @@ Which banner shows comes from the boot payload's `banners`
 (`NotificationManager::banner_boot()`, read through `bannerBoot()`); with no
 boot (vitest) the Smaily invitation stays hidden. The Campaign Intelligence
 start button is behind `ciStartOpen()` (false until INT-298; CON-175).
+**The AI assistant invitation (CON-389) is the one exception to both
+rules:** React only (the plugin's Dashboard), and closed PER USER for good —
+user meta `smly_dismissed_banners` via `NotificationManager::
+record_user_dismissal()`, never the store-wide `smly_notice_dismissed`
+option. With no boot it stays hidden too (`mcpBannerDismissed` defaults to
+true). Its "Connect" link closes the banner on a `setTimeout`: a link taken
+out of the page inside its own click handler opens nothing.
 To screenshot a state the dev site is not in, patch `window.smailyConnectBoot`
 in the browser (Playwright `addInitScript` with a setter) and stop or answer
 the plugin's REST calls there — no option change needed.
