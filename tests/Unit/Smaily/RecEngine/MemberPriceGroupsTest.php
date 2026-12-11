@@ -35,7 +35,7 @@ final class MemberPriceGroupsTest extends TestCase {
 		$groups                = $this->store();
 		$groups->plugin_active = false;
 
-		self::assertSame( array(), $groups->product_prices( $this->product( 101 ), 18.0 ) );
+		self::assertSame( array(), $groups->product_prices( $this->product( 101 ), 18.0, fn ( float $a ): float => $a ) );
 		self::assertSame( '', $groups->customer_group( 3 ) );
 		self::assertSame( array(), $groups->asked, 'No member price is asked.' );
 	}
@@ -48,7 +48,7 @@ final class MemberPriceGroupsTest extends TestCase {
 				'wcm-12'    => 15.3,
 				'wcm-12.30' => 11.7,
 			),
-			$groups->product_prices( $this->product( 101 ), 18.0 )
+			$groups->product_prices( $this->product( 101 ), 18.0, fn ( float $a ): float => $a )
 		);
 		self::assertSame( 'wcm-12.30', $groups->customer_group( 9 ), 'Plan ids ascending, whatever order they were joined in.' );
 		self::assertSame( 'wcm-12', $groups->customer_group( 5 ) );
@@ -60,7 +60,7 @@ final class MemberPriceGroupsTest extends TestCase {
 		$this->stub_connection_prefix( 'c2-' );
 		$groups = $this->store();
 
-		self::assertSame( array( 'c2-wcm-12', 'c2-wcm-12.30' ), array_keys( $groups->product_prices( $this->product( 101 ), 18.0 ) ) );
+		self::assertSame( array( 'c2-wcm-12', 'c2-wcm-12.30' ), array_keys( $groups->product_prices( $this->product( 101 ), 18.0, fn ( float $a ): float => $a ) ) );
 		self::assertSame( 'c2-wcm-12.30', $groups->customer_group( 2 ) );
 	}
 
@@ -75,7 +75,7 @@ final class MemberPriceGroupsTest extends TestCase {
 			9 => array( 12, 30 ),
 		);
 
-		$prices = $groups->product_prices( $this->product( 101 ), 18.0 );
+		$prices = $groups->product_prices( $this->product( 101 ), 18.0, fn ( float $a ): float => $a );
 
 		self::assertSame( array( 5, 2 ), $groups->asked, 'One member per set, the lowest id confirmed.' );
 		self::assertSame( 16.2, $prices['wcm-12'] );
@@ -86,18 +86,18 @@ final class MemberPriceGroupsTest extends TestCase {
 		$groups->member_price[2] = 18.0;
 		unset( $groups->member_price[3] );
 
-		self::assertSame( array(), $groups->product_prices( $this->product( 101 ), 18.0 ), 'Equal to the price, or no discount: no group.' );
+		self::assertSame( array(), $groups->product_prices( $this->product( 101 ), 18.0, fn ( float $a ): float => $a ), 'Equal to the price, or no discount: no group.' );
 
 		$groups              = $this->store();
 		$groups->no_discount = array( 2 );
-		self::assertSame( array( 'wcm-12' ), array_keys( $groups->product_prices( $this->product( 101 ), 18.0 ) ) );
+		self::assertSame( array( 'wcm-12' ), array_keys( $groups->product_prices( $this->product( 101 ), 18.0, fn ( float $a ): float => $a ) ) );
 	}
 
 	public function test_a_product_memberships_excludes_carries_no_group_prices(): void {
 		$groups           = $this->store();
 		$groups->excluded = array( 101 );
 
-		self::assertSame( array(), $groups->product_prices( $this->product( 101 ), 18.0 ) );
+		self::assertSame( array(), $groups->product_prices( $this->product( 101 ), 18.0, fn ( float $a ): float => $a ) );
 		self::assertSame( array(), $groups->asked );
 	}
 
@@ -106,22 +106,22 @@ final class MemberPriceGroupsTest extends TestCase {
 
 		$groups       = $this->store();
 		$groups->yith = array( $this->yith_rule( 'specific_products', array( 200 ) ) );
-		self::assertSame( array(), $groups->product_prices( $variation, 18.0 ), 'A rule on the parent covers its variation.' );
+		self::assertSame( array(), $groups->product_prices( $variation, 18.0, fn ( float $a ): float => $a ), 'A rule on the parent covers its variation.' );
 
 		$groups        = $this->store();
 		$groups->yith  = array( $this->yith_rule( 'specific_categories', array( 40 ) ) );
 		$groups->terms = array( '200:product_cat' => array( 41, 40 ) );
-		self::assertSame( array(), $groups->product_prices( $variation, 18.0 ), "A rule on the parent's category." );
+		self::assertSame( array(), $groups->product_prices( $variation, 18.0, fn ( float $a ): float => $a ), "A rule on the parent's category." );
 
 		$groups        = $this->store();
 		$groups->yith  = array( $this->yith_rule( 'specific_tag', array( 50 ) ) );
 		$groups->terms = array( '200:product_tag' => array( 50 ) );
-		self::assertSame( array(), $groups->product_prices( $variation, 18.0 ), "A rule on the parent's tag." );
+		self::assertSame( array(), $groups->product_prices( $variation, 18.0, fn ( float $a ): float => $a ), "A rule on the parent's tag." );
 
 		$groups        = $this->store();
 		$groups->yith  = array( $this->yith_rule( 'specific_categories', array( 40 ) ), $this->yith_rule( 'specific_products', array( 999 ) ) );
 		$groups->terms = array( '200:product_cat' => array( 41 ) );
-		self::assertCount( 2, $groups->product_prices( $variation, 18.0 ), 'A product no rule targets keeps its group prices.' );
+		self::assertCount( 2, $groups->product_prices( $variation, 18.0, fn ( float $a ): float => $a ), 'A product no rule targets keeps its group prices.' );
 	}
 
 	public function test_yith_rules_for_every_product_or_unreadable_rules_send_no_group_prices_at_all(): void {
@@ -133,13 +133,13 @@ final class MemberPriceGroupsTest extends TestCase {
 		) as $case => $rules ) {
 			$groups       = $this->store();
 			$groups->yith = $rules;
-			self::assertSame( array(), $groups->product_prices( $this->product( 101 ), 18.0 ), $case );
+			self::assertSame( array(), $groups->product_prices( $this->product( 101 ), 18.0, fn ( float $a ): float => $a ), $case );
 		}
 
 		$groups        = $this->store();
 		$groups->yith  = array( $this->yith_rule( 'specific_categories', array( 40 ) ) );
 		$groups->terms = array( '101:product_cat' => null );
-		self::assertSame( array(), $groups->product_prices( $this->product( 101 ), 18.0 ), "Terms that cannot be read count as targeted." );
+		self::assertSame( array(), $groups->product_prices( $this->product( 101 ), 18.0, fn ( float $a ): float => $a ), "Terms that cannot be read count as targeted." );
 	}
 
 	public function test_at_most_fifty_groups_the_sets_with_most_members_first(): void {
@@ -155,7 +155,7 @@ final class MemberPriceGroupsTest extends TestCase {
 			}
 		}
 
-		$prices = $groups->product_prices( $this->product( 101 ), 18.0 );
+		$prices = $groups->product_prices( $this->product( 101 ), 18.0, fn ( float $a ): float => $a );
 
 		self::assertCount( MemberPriceGroups::MAX_GROUPS, $prices );
 		self::assertSame( 'wcm-60', array_key_first( $prices ), 'The set with most members comes first.' );
@@ -171,7 +171,7 @@ final class MemberPriceGroupsTest extends TestCase {
 		$groups->active[60]       = $long;
 		$groups->member_price[60] = 5.0;
 
-		self::assertSame( array( 'wcm-12', 'wcm-12.30' ), array_keys( $groups->product_prices( $this->product( 101 ), 18.0 ) ) );
+		self::assertSame( array( 'wcm-12', 'wcm-12.30' ), array_keys( $groups->product_prices( $this->product( 101 ), 18.0, fn ( float $a ): float => $a ) ) );
 		self::assertSame( '', $groups->customer_group( 60 ) );
 	}
 
@@ -179,7 +179,7 @@ final class MemberPriceGroupsTest extends TestCase {
 		$groups             = $this->store();
 		$groups->cart_items = true;
 
-		self::assertSame( array(), $groups->product_prices( $this->product( 101 ), 18.0 ) );
+		self::assertSame( array(), $groups->product_prices( $this->product( 101 ), 18.0, fn ( float $a ): float => $a ) );
 		self::assertSame( array(), $groups->asked );
 	}
 
@@ -192,7 +192,7 @@ final class MemberPriceGroupsTest extends TestCase {
 		$groups->plans       = array( 12 );
 		$groups->memberships = array( 3 => array( 12 ) );
 
-		self::assertSame( array(), $groups->product_prices( $this->product( 101 ), 18.0 ) );
+		self::assertSame( array(), $groups->product_prices( $this->product( 101 ), 18.0, fn ( float $a ): float => $a ) );
 	}
 
 	/**

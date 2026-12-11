@@ -138,10 +138,12 @@ class CatalogPayloadBuilder {
 		$category_path      = $this->primary_category_path( $product, $category_defaulted );
 
 		// Read as entered, sent as the shop shows them to a guest (CON-518).
+		// Whether the bases differ is decided once per row; where they do
+		// not, every amount is sent as entered.
 		list( $price, $compare_price ) = $this->public_prices( $product );
-		$shown                         = function ( float $amount ) use ( $product ): float {
-			return $this->price_basis->shown( $product, $amount );
-		};
+		$shown                         = $this->price_basis->differs()
+			? fn ( float $amount ): float => $this->price_basis->shown( $product, $amount )
+			: static fn ( float $amount ): float => $amount;
 
 		$payload = array(
 			// queue.event_uuid → wire body.event_id. The one rename that
