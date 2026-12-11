@@ -1225,9 +1225,39 @@ msgstr "Mõned kirjed ei jõudnud sihtkohta. Vaata need allpool üle."
 msgid "Event log"
 msgstr "Sündmuste logi"
 
-#: admin/src/components/settings/EventLog.tsx:184
-msgid "Sync activity across the Smaily and recommendation-engine queues. Read-only — last 7 days of events."
-msgstr "Sünkroonimistegevus Smaily ja soovitusmootori järjekordades. Ainult lugemiseks — viimase 7 päeva sündmused."
+#: admin/src/components/settings/EventLog.tsx:297
+msgid "Sync activity across the Smaily and recommendation-engine queues. Read-only."
+msgstr "Sünkroonimistegevus Smaily ja soovitusmootori järjekordades. Ainult lugemiseks."
+
+#. translators: %1$d is the number of days sent events are kept, %2$d the number of days failed events are kept.
+#: admin/src/components/settings/EventLog.tsx:111
+#, js-format
+msgid "Sent events are kept for %1$d days and failed events for %2$d days."
+msgstr "Saadetud sündmusi hoitakse %1$d päeva ja ebaõnnestunud sündmusi %2$d päeva."
+
+#. translators: %1$d contacts sent, %2$d refused by Smaily, %3$d whose data could not be read, %4$d held back.
+#: admin/src/components/settings/EventLog.tsx:94
+#, js-format
+msgid "%1$d sent, %2$d refused by Smaily, %3$d could not be read, %4$d held back because they unsubscribed or were deleted in Smaily."
+msgstr "%1$d saadetud, %2$d lükkas Smaily tagasi, %3$d andmeid ei õnnestunud lugeda, %4$d jäi saatmata, sest nad loobusid Smailys turunduskirjadest või kustutati Smailyst."
+
+#. translators: %1$s is when the run started, %2$s when it ended.
+#: admin/src/components/settings/EventLog.tsx:599
+#, js-format
+msgid "Ran from %1$s to %2$s."
+msgstr "Töötas %1$s kuni %2$s."
+
+#: admin/src/components/settings/EventLog.tsx:77
+msgid "completed"
+msgstr "lõpetatud"
+
+#: admin/src/components/settings/EventLog.tsx:79
+msgid "stopped with an error"
+msgstr "peatus veaga"
+
+#: admin/src/components/settings/EventLog.tsx:83
+msgid "stopped running"
+msgstr "jäi seisma"
 
 #: admin/src/components/settings/EventLog.tsx:193
 msgid "Filter by source"

@@ -9,6 +9,8 @@ import {
   type EventDetailResponse,
   type EventRow,
   type EventSource,
+  type EventsListResponse,
+  type RunSummary,
 } from '../../api/events';
 import { formatUtc } from '@admin/lib/format-utc';
 import { __, _n, sprintf } from '@admin/lib/i18n';
@@ -33,12 +35,26 @@ export function statusTone(status: string): PillTone {
 }
 
 /**
+ * The pill colour of a row: a run summary by how it ended (CON-521), a row
+ * that sent nothing neutral, every other row by its status.
+ */
+function rowTone(row: EventRow): PillTone {
+  if (row.summary !== null) {
+    return row.summary.result === 'completed' ? 'success' : 'warning';
+  }
+  return row.cancelled || row.skipped ? 'neutral' : statusTone(row.status);
+}
+
+/**
  * The status word a row shows — on its pill and in Details alike (CON-2).
  * A withdrawn abandoned-cart reminder (PRO-2372) and a row skipped for good
  * (PRO-4098) are stored `sent` (terminal, never retried) but nothing was
  * sent, so they read "cancelled" / "skipped" instead.
  */
 export function statusLabel(row: EventRow): string {
+  if (row.summary !== null) {
+    return summaryResultLabel(row.summary.result);
+  }
   if (row.cancelled) {
     return __('cancelled', 'smaily-connect');
   }
@@ -52,6 +68,53 @@ export function statusLabel(row: EventRow): string {
 }
 
 /**
+ * How a contact refresh or import ended (CON-521) — the word its summary
+ * row shows instead of `sent`, which is only how the row is stored.
+ */
+function summaryResultLabel(result: string): string {
+  switch (result) {
+    case 'completed':
+      return __('completed', 'smaily-connect');
+    case 'failed':
+      return __('stopped with an error', 'smaily-connect');
+    case 'cancelled':
+      return __('cancelled', 'smaily-connect');
+    case 'stalled':
+      return __('stopped running', 'smaily-connect');
+    default:
+      return result;
+  }
+}
+
+/** A summary row's counts in one sentence (CON-521). */
+function summaryCounts(summary: RunSummary): string {
+  return sprintf(
+    // translators: %1$d contacts sent, %2$d refused by Smaily, %3$d whose data could not be read, %4$d held back.
+    __(
+      '%1$d sent, %2$d refused by Smaily, %3$d could not be read, %4$d held back because they unsubscribed or were deleted in Smaily.',
+      'smaily-connect',
+    ),
+    summary.sent,
+    summary.refused,
+    summary.unreadable,
+    summary.held_back,
+  );
+}
+
+/** The heading's sentence on how long rows are kept (CON-521), '' before the list answers. */
+function retentionSentence(retention: EventsListResponse['retention']): string {
+  if (retention === undefined) {
+    return '';
+  }
+  return sprintf(
+    // translators: %1$d is the number of days sent events are kept, %2$d the number of days failed events are kept.
+    __('Sent events are kept for %1$d days and failed events for %2$d days.', 'smaily-connect'),
+    retention.sent_days,
+    retention.failed_days,
+  );
+}
+
+/**
  * Event Log (PLUGIN.md §13) — read-only diagnostic view over both durable
  * queues. The merchant answers "did X sync?" (status column) and the developer
  * "why not?" (last_error + the drill-down payload). Recovery (retry) is 3.10.1.
@@ -61,6 +124,7 @@ export function EventLog({ initialStatus = '' }: { initialStatus?: string }): Re
   const [rows, setRows] = useState<EventRow[]>([]);
   const [total, setTotal] = useState(0);
   const [failed24h, setFailed24h] = useState(0);
+  const [retention, setRetention] = useState<EventsListResponse['retention']>(undefined);
   const [page, setPage] = useState(1);
   const [source, setSource] = useState<EventSource | ''>('');
   const [status, setStatus] = useState(initialStatus);
@@ -79,6 +143,7 @@ export function EventLog({ initialStatus = '' }: { initialStatus?: string }): Re
         setRows(res.events);
         setTotal(res.total);
         setFailed24h(res.failed_24h);
+        setRetention(res.retention);
       } catch (e) {
         if (signal?.aborted) {
           return;
@@ -228,10 +293,12 @@ export function EventLog({ initialStatus = '' }: { initialStatus?: string }): Re
 
       <Card
         title={__('Event log', 'smaily-connect')}
-        description={__(
-          'Sync activity across the Smaily and recommendation-engine queues. Read-only — last 7 days of events.',
-          'smaily-connect',
-        )}
+        description={[
+          __('Sync activity across the Smaily and recommendation-engine queues. Read-only.', 'smaily-connect'),
+          retentionSentence(retention),
+        ]
+          .filter((part) => part !== '')
+          .join(' ')}
       >
         <div className="flex flex-wrap items-end gap-3">
           <Select
@@ -332,7 +399,7 @@ export function EventLog({ initialStatus = '' }: { initialStatus?: string }): Re
                   <td className="py-2 pr-3 font-mono text-text-secondary">{row.entity_id || '—'}</td>
                   <td className="py-2 pr-3">
                     {/* Said on the row itself, not only in Details (PRO-2372). */}
-                    <Pill tone={row.cancelled || row.skipped ? 'neutral' : statusTone(row.status)} dot>
+                    <Pill tone={rowTone(row)} dot>
                       {statusLabel(row)}
                     </Pill>
                   </td>
@@ -342,7 +409,12 @@ export function EventLog({ initialStatus = '' }: { initialStatus?: string }): Re
                   </td>
                   {/* A skipped confirmation (PRO-4091) has no error — the
                       cell says why nothing went out instead. */}
-                  {row.skip_reason !== '' ? (
+                  {row.summary !== null ? (
+                    // A contact refresh's or import's counts (CON-521).
+                    <td className="max-w-xs py-2 pr-3 text-text-secondary">
+                      {summaryCounts(row.summary)}
+                    </td>
+                  ) : row.skip_reason !== '' ? (
                     <td className="max-w-xs py-2 pr-3 text-text-secondary">
                       {transactionalReasonMessage(row.skip_reason)}
                     </td>
@@ -518,6 +590,17 @@ function EventDetailModal({
         {event.retry_refusal_message !== '' && (
           <Banner tone="info" className="mt-3">
             {event.retry_refusal_message}
+          </Banner>
+        )}
+        {event.summary !== null && (
+          <Banner tone="info" className="mt-3">
+            {sprintf(
+              // translators: %1$s is when the run started, %2$s when it ended.
+              __('Ran from %1$s to %2$s.', 'smaily-connect'),
+              formatUtc(event.summary.started_at),
+              formatUtc(event.summary.ended_at),
+            )}{' '}
+            {summaryCounts(event.summary)}
           </Banner>
         )}
         {event.last_error !== '' && (

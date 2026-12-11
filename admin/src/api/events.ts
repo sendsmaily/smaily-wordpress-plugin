@@ -64,6 +64,25 @@ export interface EventRow {
    * `pending`, so the list says "scheduled".
    */
   scheduled_for: string;
+  /**
+   * How a contact refresh or contact import ended (CON-521), null on every
+   * other row. The row is `sent` — terminal, never retried or drained.
+   */
+  summary: RunSummary | null;
+}
+
+/** The one Event Log row a contact refresh or import leaves (CON-521). Counts only. */
+export interface RunSummary {
+  /** 'completed' | 'failed' | 'cancelled' | 'stalled'. */
+  result: string;
+  /** UTC "Y-m-d H:i:s". */
+  started_at: string;
+  ended_at: string;
+  sent: number;
+  refused: number;
+  unreadable: number;
+  /** Held back by an opt-out in Smaily the store remembers (CON-520). */
+  held_back: number;
 }
 
 export interface EventsListResponse {
@@ -73,6 +92,11 @@ export interface EventsListResponse {
   per_page: number;
   /** Count of `failed` rows across both queues in the last 24h (banner). */
   failed_24h: number;
+  /**
+   * How many days the janitor keeps sent and failed rows (CON-521) — both
+   * filterable on the server. Without it the heading leaves the days out.
+   */
+  retention?: { sent_days: number; failed_days: number };
 }
 
 export interface EventDetailResponse {
