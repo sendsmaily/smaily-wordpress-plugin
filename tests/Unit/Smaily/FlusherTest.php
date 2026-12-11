@@ -21,6 +21,7 @@ use Smaily\Connect\Smaily\Client;
 use Smaily\Connect\Smaily\ContactSyncMode;
 use Smaily\Connect\Smaily\EventQueue;
 use Smaily\Connect\Smaily\Flusher;
+use Smaily\Connect\Smaily\OptOutMemory;
 use Smaily\Connect\Smaily\StaleSubscription;
 use Smaily\Connect\Smaily\WorkflowMatch;
 use Smaily\Connect\Smaily\WorkflowResolverInterface;
@@ -30,6 +31,10 @@ final class FlusherTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
+		// OptOutMemory (CON-520): no contact is remembered unless a test says so.
+		Monkey\Functions\when( 'wp_hash' )->returnArg();
+		Monkey\Functions\when( 'get_user_by' )->justReturn( false );
+		Monkey\Functions\when( 'get_option' )->alias( static fn ( string $key, $fallback = false ) => $fallback );
 	}
 
 	protected function tearDown(): void {
@@ -1153,6 +1158,42 @@ final class FlusherTest extends TestCase {
 		( new Flusher( $queue, $this->automation_router_returning_true(), static fn () => $client, $this->no_discounts() ) )->flush();
 
 		self::assertSame( array( 3 ), $queue->marked_sent );
+	}
+
+	/**
+	 * CON-520: a contact the store remembers as unsubscribed or deleted in
+	 * Smaily is neither created nor subscribed again — only an unsubscribe
+	 * of it goes. The row closes as skipped with its reason.
+	 */
+	public function test_a_contact_remembered_as_opted_out_in_smaily_is_sent_only_to_unsubscribe(): void {
+		Monkey\Functions\when( 'get_option' )->alias(
+			static fn ( string $key, $fallback = false ) => $key === OptOutMemory::OPTION ? array( md5( 'a@b.c' ) => 1700000000 ) : $fallback
+		);
+		$data_sync = array(
+			'id'         => 2,
+			'event_type' => HookHandler::EVENT_CONTACT_SYNC,
+			'payload'    => json_encode( array( 'email' => 'a@b.c', 'fields' => array() ) ),
+		);
+		$queue     = $this->fake_queue( array( $data_sync, $this->consent_event( 3, 0 ), $this->consent_event( 4, 1 ) ) );
+
+		$sent   = array();
+		$client = $this->createMock( Client::class );
+		$client->method( 'upsert_subscribers' )->willReturnCallback(
+			static function ( array $rows ) use ( &$sent ): array {
+				$sent[] = $rows[0];
+				return array( 'code' => 101 );
+			}
+		);
+
+		( new Flusher( $queue, $this->automation_router_returning_true(), static fn () => $client, $this->no_discounts() ) )->flush();
+
+		self::assertSame( array( 2, 3, 4 ), $queue->marked_sent );
+		self::assertCount( 1, $sent, 'Only the unsubscribe reached Smaily.' );
+		self::assertSame( 1, $sent[0]['is_unsubscribed'] );
+		foreach ( array( 2, 3 ) as $id ) {
+			self::assertNull( $queue->exchanges[ $id ]['sent'] );
+			self::assertSame( OptOutMemory::REASON, EventQueue::skip_reason( (string) $queue->exchanges[ $id ]['response'] ) );
+		}
 	}
 
 	/**
