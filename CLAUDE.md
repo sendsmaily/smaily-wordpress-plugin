@@ -963,13 +963,30 @@ on_contact_reconcile()` reads nothing before setup is finished, while contact
 sync AND the welcome are both switched off (`ContactSyncMode::sync_enabled()`
 / `HookHandler::automation_enabled( 'welcome' )` — with the welcome on, a
 tick still subscribes in Smaily (CON-510), so the store's record must follow
-an unsubscribe there; CON-511 addendum), outside "Subscribers only", or while a
+an unsubscribe there; CON-511 addendum), or while a
 second copy of the action is `in-progress` (two runs from one cursor could
-apply an older opt-in after a newer opt-out). The daily
+apply an older opt-in after a newer opt-out). Every mode reads (CON-520). The daily
 `smly_plus_contact_sync` tick only starts the contact refresh now — never
 call the reconciler from it again. **Integration-test trap:** a test of the
 sync-back fires `ContactReconciler::HOOK`, not `smly_plus_contact_sync`
 (`ContactReconcileScheduleTest`, `AccountPerLanguageConsentReadTest`).
+
+### An unsubscribe or delete in Smaily is remembered — `OptOutMemory`, one rule (CON-520)
+The sync-back remembers every `optout`, `delete` and `complaint` in every
+mode: user meta `_smaily_opted_out_at` on the WP user with the address, else
+`md5( wp_hash( address ) )` in the non-autoloaded option
+`smly_plus_smaily_opt_outs` (never the address). `OptOutMemory::holds_back()`
+is the one send rule — a remembered contact sync goes only when it
+unsubscribes: the Flusher closes the rest as skipped (`smaily_opt_out`), the
+contact import leaves it out, `AutomationConsent` refuses it as
+`unsubscribed`. A new path that sends a contact to Smaily asks it. Only the
+person's own opt-in in the store forgets it (the checkout tick,
+`run_as_storefront_optin()`, `record_newsletter_optin()`,
+`enqueue_form_signup()`) — never a staff edit, an import or an `optin` in
+Smaily; a new storefront opt-in path calls `OptOutMemory::forget()`. The
+eraser forgets it, the exporter lists it. **Unit-test trap:** it reads
+`get_option`, `wp_hash` and `get_user_by` on every contact sync — a unit test
+of a flusher, the import or `HookHandler` stubs them (`FlusherTest::setUp()`).
 
 ### Deactivation cancels our AS groups; the upgrade runs behind UpgradeLock; never `set_transient( …, 0 )` per entity (PRO-2433..2436)
 Three residues found on MiuMjau (2026-09-10, "deactivated the plugin, still

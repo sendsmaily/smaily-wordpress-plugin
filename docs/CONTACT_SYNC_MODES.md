@@ -49,12 +49,23 @@ sub-options; surfaced in the UI as **three named presets**:
 | Mass backfill / daily-refresh audience | **all** registered customers | only `user_newsletter=1` | none (event-only) |
 | Guests | checkout opt-in always; the rest optional (`include_guests`, default **off**) | guest checkout opt-in only (CON-439) | guest checkout opt-in (the point) |
 | `is_unsubscribed` sent on upsert | **never** (Smaily owns suppression) | `0` on opt-in; `1` on WP opt-out | `0` on checkbox |
-| Sync-back (Smaily → WP reconcile) | no | **yes** — leavers **and** returners | no |
+| Sync-back (Smaily → WP reconcile) | leavers, remembered (CON-520) | **yes** — leavers **and** returners; leavers remembered | leavers, remembered (CON-520) |
 | Automation `force_opt_in` | **`false`** (PRO-1716: the advanced toggle is retired) | **`false`** (trigger fires, consent untouched) | **`false`** |
 
 Client 1 = preset 1, Client 2 = preset 2, Client 3 = preset 3. Preset 3 is
-"consent, no accounts, no reconcile, guests" — a coherent bundle, not a fourth
-lawful basis.
+"consent, no accounts, guests" — a coherent bundle, not a fourth lawful
+basis.
+
+**In every preset the store remembers an unsubscribe, a delete and a
+complaint made in Smaily (CON-520, Erkki 2026-12-11).** The sync-back reads
+Smaily's action log every 15 minutes in every preset; each such action is
+remembered (`OptOutMemory`: user meta on the WP user with that address, else
+a keyed hash of the address in one non-autoloaded option). Until the person
+opts in again in the store — the checkout, registration or My Account box,
+or a newsletter form — no contact sync of that address goes to Smaily unless
+it unsubscribes (§ 5), and no marketing automation goes to it (§ 6.1). A
+staff edit, an import or an `optin` in Smaily does not end it; the
+personal-data eraser does.
 
 ## 3. Presets in detail
 
@@ -70,7 +81,10 @@ lawful basis.
   checkout box: classic or block, guest or registered, it is sent with
   `is_unsubscribed=0`, so a shopper who unsubscribed earlier becomes a
   subscriber again (CON-442, Erkki 2026-11-26).
-- **Sync-back:** none.
+- **Sync-back:** unsubscribes, deletes and complaints only (every 15 minutes,
+  CON-520): remembered, and the account's `user_newsletter` set to 0. An
+  opt-in in Smaily is not mirrored — the store's own sync creates contacts
+  subscribed, so it is no sign of the shopper's consent.
 - **Automations:** `force_opt_in=false` (resolved with Erkki) — even under
   legitimate interest an explicit unsubscribe is honoured (GDPR Art. 21: the
   right to object to direct marketing is absolute). The advanced override
@@ -87,9 +101,10 @@ lawful basis.
   (customer unticks in My Account) → send `is_unsubscribed=1` (bidirectional
   consent — Erkki).
 - **Mass:** backfill + daily refresh cover only `user_newsletter=1`.
-- **Sync-back (reconcile):** daily pull from Smaily — **both** directions
-  (Erkki): a Smaily unsubscribe → WP `user_newsletter=0`; a Smaily re-subscribe
-  → WP `user_newsletter=1`. Keeps WP a faithful mirror of Smaily.
+- **Sync-back (reconcile):** a pull from Smaily every 15 minutes (CON-511) —
+  **both** directions (Erkki): a Smaily unsubscribe → WP `user_newsletter=0`
+  (and remembered, CON-520); a Smaily re-subscribe → WP `user_newsletter=1`.
+  Keeps WP a faithful mirror of Smaily.
 - **Automations:** `force_opt_in=false` — the trigger fires but Smaily does not
   update the contact's consent, so an unsubscribed contact is not re-subscribed
   or mailed.
@@ -99,7 +114,8 @@ lawful basis.
   contact (guests included — the whole point).
 - **Live:** only the checkout checkbox → upsert + subscribe.
 - **Mass:** no backfill / refresh (event-only).
-- **Sync-back:** none.
+- **Sync-back:** unsubscribes, deletes and complaints only, as in preset 1
+  (CON-520).
 - **Automations:** `force_opt_in=false`.
 
 ## 4. Sub-options (orthogonal)
@@ -112,8 +128,9 @@ lawful basis.
 - ~~**"Force opt-in on automation triggers"** (bool, default **off**) — shown
   ONLY for preset 1 (legitimate interest).~~ **RETIRED (PRO-1716)** — every
   preset sends `force_opt_in=false`; there is nothing per-store to choose.
-- **Reconcile direction** is derived from the mode (consent → both directions),
-  not a user toggle, to keep presets coherent. Developer filters can narrow it.
+- **Reconcile direction** is derived from the mode (consent → both directions,
+  the other presets → unsubscribes only, CON-520), not a user toggle, to keep
+  presets coherent.
 - Everything else (segment/list routing, role filters) is a **filter**, not UI.
 
 ## 5. Consent / send semantics
@@ -123,6 +140,11 @@ Single policy object decides, per mode, what an upsert carries:
   (preset 2 opt-in → `0`, opt-out → `1`; a ticked checkout box → `0` in every
   preset, CON-442). Omission preserves Smaily's value;
   presets never silently flip consent.
+- A contact the store remembers as unsubscribed or deleted in Smaily
+  (CON-520) is sent only to unsubscribe it: the live sync's rows close as
+  skipped (reason `smaily_opt_out`, `Smaily\Flusher`), and the contact import
+  leaves it out (`BackfillJob`). Without this, Smaily would create a deleted
+  contact again as subscribed (the verified default below).
 - **VERIFIED (Erkki, 2026-10-02 — PRO-3609; raised as an assumption in
   PRO-3407):** a **brand-new** contact upserted WITHOUT `is_unsubscribed` (the
   omitted case above — e.g. `HookHandler`'s order path under legitimate
@@ -200,10 +222,17 @@ and before the trigger. It reads the contact from Smaily
   (Erkki: no on-load sync).
 - A Smaily read that fails takes the normal retry path — never a blind send.
 - Independent of the "Sync contacts to Smaily" switch (PRO-1678/PRO-1742).
-- Accepted limits: a contact deleted in Smaily reads as not found, so preset 1
-  enrols it again as subscribed; a guest's tick made before CON-439 in preset
-  2 with `include_guests` off never reached Smaily, so such a returning guest
-  is reminded only after ticking the box again at checkout.
+- A contact the store remembers as unsubscribed or deleted in Smaily
+  (CON-520) gets no reminder in any preset (skip reason `unsubscribed`,
+  without a read): a deleted contact reads as not found, and the trigger would
+  create it as subscribed.
+- Accepted limits: a contact deleted in Smaily that the store does not
+  remember — deleted before the store first read Smaily's action log after
+  CON-520, longer ago than the log reports (about 30 days) — reads as not
+  found, so preset 1 enrols it again as subscribed; a guest's tick made
+  before CON-439 in preset 2 with `include_guests` off never reached Smaily,
+  so such a returning guest is reminded only after ticking the box again at
+  checkout.
 
 ### 6.2 Who gets the first-order email (CON-386, Erkki 2026-11-20 via CON-381)
 
@@ -232,9 +261,10 @@ One decision core, consumed by every surface:
   `HookHandler` (per-event gate), `BackfillJob` (the `get_users` query filter),
   and the reconcile job.
 - **`ContactSyncPolicy`** — `is_unsubscribed` + `force_opt_in` decisions.
-- **`ContactReconciler`** — Smaily → WP sync-back (consent mode only). The old
-  unsubscribe-pull lives here, generalised to both directions. **Not dead code —
-  it is preset 2's feature.** **Delta-first (Erkki, resource concern):** the
+- **`ContactReconciler`** — Smaily → WP sync-back, every preset since
+  CON-520 (an opt-in is mirrored in consent mode only; every unsubscribe,
+  delete and complaint is remembered in `OptOutMemory`). The old
+  unsubscribe-pull lives here, generalised to both directions. **Delta-first (Erkki, resource concern):** the
   standing reconcile polls the Smaily **action-log** (`GET /api/history.php`,
   `since_seq_id` cursor) for only `optin`/`optout`/`delete`/`complaint` deltas —
   O(changes), a handful of requests, fine on shared hosting even for large bases.
@@ -254,8 +284,8 @@ One decision core, consumed by every surface:
   buggy legacy `Cron::smaily_sync_subscribers` mass-send is no longer fired in
   any mode.
 - `on_contact_reconcile` (its own Action Scheduler action every 15 minutes,
-  CON-511; it was part of the daily tick before) → (consent mode, contact sync
-  or the welcome on — CON-511 addendum) `ContactReconciler`.
+  CON-511; it was part of the daily tick before) → (every mode since CON-520,
+  contact sync or the welcome on — CON-511 addendum) `ContactReconciler`.
 - `AutomationRouter::trigger_automation` → `ContactSyncPolicy::force_opt_in()`.
 - `LegacyHookBridge` already strips the legacy live hooks post-wizard; unchanged.
 

@@ -697,11 +697,11 @@ final class Bootstrap {
 	 * Every contact sync mode reads it: an unsubscribe or delete in Smaily
 	 * is remembered in each one (OptOutMemory, CON-520). Reads nothing
 	 * before setup is finished, while both contact sync and the welcome are
-	 * switched off, or while another run of it is still in progress. With contact sync off
-	 * and the welcome on, a newsletter tick still subscribes the shopper in
-	 * Smaily (CON-510), so an unsubscribe there must clear the store's
-	 * record, or the shopper could not subscribe from the store again
-	 * (CON-511 addendum, Erkki's decision). Swallows API/credential errors per
+	 * switched off, or while another run of it is still in progress. With
+	 * contact sync off and the welcome on, a newsletter tick still
+	 * subscribes the shopper in Smaily (CON-510), so an unsubscribe there
+	 * must clear the store's record, or the shopper could not subscribe from
+	 * the store again (CON-511 addendum, Erkki's decision). Swallows API/credential errors per
 	 * account so neither the run nor the other accounts fail — a missing
 	 * connection just means "nothing to reconcile yet"; a failed account
 	 * keeps its cursor and is read again on the next run.
