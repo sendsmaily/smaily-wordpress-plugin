@@ -1114,6 +1114,12 @@ through `RetryPolicy` (`opt_out_read_failed`), the contact import stops
 failed like a failed Smaily read; nothing is sent. A new caller of
 `holds_back()` ends the same way, never in a send or a terminal skip
 (`SmailyOptOutReadFailureTest` breaks the read on the `query` filter).
+The privacy reads throw the same exception (CON-529): `erase()` throws
+before it changes anything, and `GdprHandler::erase()` answers
+`items_retained` true with a plugin-worded message (a rerun erases it);
+`remembered_at()` / `suppressed()` throw, and `GdprHandler::export()`
+page 1 answers a `WP_Error` (`opt_out_read_failed`) before the engine
+call, never an export without the record.
 **Integration-test trap:** `EnvScrub` TRUNCATEs
 the table and keeps the two option names in its flush list for the move
 test; a test that drops the table or moves the schema version restores both
@@ -2045,6 +2051,45 @@ counters are transients EnvScrub does not sweep, and the counters outlive a
 run — `RecEngineStockAlertsTest::forget_transients()`. The mock catalogue has
 no `back_in_stock`: `set_automation_setup( 'back_in_stock', … )` adds it to
 §12 `setup[]`.
+**Without the engine the store sends the email itself (CON-515).** The
+branch is `RecEngineSettings::is_connected()` — never `sending_allowed()`,
+so a refused engine never restarts the store's own emails — asked inside
+`StockAlerts` (`own()`), never at a call site. Not connected: `enabled()`
+is the own switch `smly_plus_stock_alert_own` ('1'/'') + a Smaily
+marketing account + a workflow mapped for trigger `stock_alert` (local
+reads, no remote call); `may_ask()` is `user_newsletter` = 1 + a workflow
+for the shopper's language, no `CustomerScope`; `request()`/`cancel()` touch
+only the store's copy; a guest sees nothing and `request_guest()` stores
+nothing (guests: CON-515's second change). A restock with the switch on
+schedules ONE `smly_plus_stock_alert_restock` action per product (group in
+`Deactivation::AS_GROUPS`) — never a send in the save or checkout request;
+`on_restock()` closes each request with `close_one_restocked()` and only
+that call queues its `automation.stock_alert` row (Smaily queue, main
+Flusher). The Flusher re-checks the product (`StockAlertEmail::product()`),
+a purchase since the request (`bought_since()`), then the stricter
+`AutomationConsent::subscribed_refusal()` — a new subscribed-only email
+asks it, never `refusal()`; a consent refusal deletes the request. The
+email's product fields come from `CartPayloadBuilder::product_slot()` as
+slot 1 — reuse it, never a copy of the cart's field logic.
+**Integration-test trap:** a restock in a test schedules a real AS action
+— run it with `do_action( StockAlertEmail::RESTOCK_HOOK, $id )` and
+unschedule the group in tearDown (`OwnStockAlertsTest`).
+**Integration-test trap (#498):** `StockAlerts` memoises whether a
+`stock_alert` workflow is chosen on the shared Bootstrap instance —
+`Bootstrap::instance()->stock_alerts()->forget_workflow_memo()` must follow
+any mapping change on it (a settings save in setUp, a test that clears the
+mappings) and run again in tearDown.
+**One card per email in Settings → WooCommerce (CON-530).** The button
+switch `smly_plus_rec_stock_alerts` sits on the ENGINE's `back_in_stock`
+card (`EngineAutomationsSection`, only while that card is open), state
+`stockAlertButtonEnabled`, saved by the WooCommerce tab POST — only when
+the payload carries the key, so a page loaded before the update cannot
+switch it off; the Campaign Intelligence tab no longer has a card or
+writes it. The store's own `stock_alert` email carries a discount code
+like welcome / first order / abandoned cart (`AutomationDiscount::FIELDS`
+names `stock_alert_coupon_code` / `…_expires_at`, gated by
+`StockAlerts::own_switch_on()`). A transactional email never gets one
+(DECISIONS "CON-530").
 
 ### An Elementor repeater row field needs an explicit `default` (PRO-3872)
 A repeater whose `fields` are raw arrays (not `Elementor\Repeater::add_control()`)
@@ -2478,6 +2523,14 @@ $order_id, array(), $order )`; `apply_filters( 'woocommerce_email_enabled_…',
 $enabled, $order, null )`) — check the real firing call site (`grep -n
 "do_action( '<hook>'"` in the WC/plugin source) before hand-rolling a
 shortened `do_action()`/`apply_filters()` in a test.
+
+### `REST_REQUEST` stays defined for the rest of the suite once a test uses `RestRequestHelper`
+Its `post()`/`put()`/`get()` define the constant, and a constant cannot be
+undefined — so every later test runs "inside" a REST request. A test that
+reads an admin-ajax answer from `wp_send_json()` then gets a `_doing_it_wrong`
+notice printed in front of the JSON (WP_DEBUG display is on): it passes alone
+and fails in the full suite. Silence that one notice in the test with the
+`doing_it_wrong_trigger_error` filter, as `NoticeDismissTest` does.
 
 ### Engine-side automations config is TENANT-scoped — walk residue is visible to real stores
 `/api/v1/automations/config` rows live per TENANT, not per store/connection —

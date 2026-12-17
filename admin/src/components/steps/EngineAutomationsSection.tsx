@@ -358,6 +358,14 @@ function LoadFailure({
 // Per-trigger card
 // ---------------------------------------------------------------------------
 
+/**
+ * The engine's back-in-stock email (§6c, CON-360). Its card also carries the
+ * store's "Notify me when it's back" button switch (CON-530): one card for
+ * the email and the button. The switch is a store option saved with the
+ * WooCommerce tab, not part of the engine row.
+ */
+const BACK_IN_STOCK_KEY = 'back_in_stock';
+
 interface TriggerCardProps {
   trigger: AutomationCatalogTrigger;
   row: EngineAutomationRow;
@@ -449,6 +457,16 @@ function TriggerCard({
           />
 
           <EditDesign emailKey={trigger.key} />
+
+          {trigger.key === BACK_IN_STOCK_KEY && (
+            <Toggle
+              name="smly-stock-alert-button-enabled"
+              checked={state.stockAlertButtonEnabled}
+              onChange={(e) => dispatch({ type: 'SET_STOCK_ALERT_BUTTON_ENABLED', payload: e.target.checked })}
+              label={ __( 'Show the "Notify me when it\'s back" button on out-of-stock products', 'smaily-connect' ) }
+              description={ __( 'Shoppers see it only while this email is live. Edit its texts in WooCommerce → Settings → Products → Inventory.', 'smaily-connect' ) }
+            />
+          )}
 
           <CooldownField trigger={trigger} row={row} patch={patch} issues={issues} />
 

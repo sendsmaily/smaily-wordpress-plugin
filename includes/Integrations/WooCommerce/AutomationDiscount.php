@@ -12,11 +12,15 @@ namespace Smaily\Connect\Integrations\WooCommerce;
 defined( 'ABSPATH' ) || exit;
 
 use Smaily\Connect\Privacy\AddressMatch;
+use Smaily\Connect\Smaily\RecEngine\StockAlerts;
+use Smaily\Connect\Smaily\StockAlertEmail;
 use Smaily\Connect\Support\NumberInput;
 
 /**
- * Gives each welcome, first-order and abandoned-cart email the shopper's own
- * WooCommerce discount code (CON-199, the Magento extension's CON-198).
+ * Gives each welcome, first-order, abandoned-cart and back-in-stock email the
+ * shopper's own WooCommerce discount code (CON-199, the Magento extension's
+ * CON-198; the store's own back-in-stock alert since CON-530). The
+ * transactional emails never carry one: a code would make them promotional.
  *
  * The merchant picks one of the store's coupons per automation as a
  * TEMPLATE. When the queue sends the email — after the workflow is found
@@ -67,7 +71,7 @@ use Smaily\Connect\Support\NumberInput;
  */
 class AutomationDiscount {
 
-	/** The three automations' settings — see settings(). */
+	/** The automations' discount settings — see settings(). */
 	public const OPTION = 'smly_plus_automation_discounts';
 
 	/** Coupon meta marking a code the plugin made: the template's id. */
@@ -87,6 +91,8 @@ class AutomationDiscount {
 	 * Trigger => the Smaily contact fields of its code and the code's last
 	 * valid day (`Y-m-d`, store timezone). The same names as the Magento
 	 * extension's: merchants build templates on them, so they never change.
+	 * `stock_alert` names are this plugin's first; the other Connect
+	 * plugins follow them (DECISIONS "CON-530", the CON-495 rule).
 	 *
 	 * @var array<string, array{0: string, 1: string}>
 	 */
@@ -94,6 +100,7 @@ class AutomationDiscount {
 		'welcome'        => array( 'welcome_coupon_code', 'welcome_coupon_expires_at' ),
 		'first_order'    => array( 'first_order_coupon_code', 'first_order_coupon_expires_at' ),
 		'abandoned_cart' => array( 'abandoned_cart_coupon_code', 'abandoned_cart_coupon_expires_at' ),
+		'stock_alert'    => array( 'stock_alert_coupon_code', 'stock_alert_coupon_expires_at' ),
 	);
 
 	/**
@@ -367,11 +374,15 @@ class AutomationDiscount {
 	 * Whether the automation a discount code belongs to is switched on —
 	 * read through the switch each automation's own sending reads: the
 	 * welcome and first-order flags through HookHandler, the abandoned-cart
-	 * status through the legacy Options accessor (F3-54 normalised).
+	 * status through the legacy Options accessor (F3-54 normalised), the
+	 * store's own back-in-stock alert through its switch (CON-515).
 	 */
 	public static function automation_enabled( string $trigger ): bool {
 		if ( $trigger === 'abandoned_cart' ) {
 			return \Smaily_Connect\Includes\Options::abandoned_cart_status()['enabled'];
+		}
+		if ( $trigger === StockAlertEmail::TRIGGER ) {
+			return StockAlerts::own_switch_on();
 		}
 
 		return HookHandler::automation_enabled( $trigger );

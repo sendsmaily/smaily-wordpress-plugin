@@ -8,7 +8,7 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-17T08:13:39+00:00\n"
+"POT-Creation-Date: 2026-12-17T18:47:36+00:00\n"
 "Project-Id-Version: Smaily Connect 3.32.0\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/smaily-connect\n"
 "X-Domain: smaily-connect\n"
@@ -122,7 +122,7 @@ msgid "Smaily Landing Page"
 msgstr ""
 
 #. translators: %s: the code of the coupon the discount code was copied from.
-#: includes/Integrations/WooCommerce/AutomationDiscount.php:657
+#: includes/Integrations/WooCommerce/AutomationDiscount.php:668
 #, php-format
 msgid "A single-use code Smaily Connect made from the coupon %s for one shopper."
 msgstr ""
@@ -186,7 +186,7 @@ msgid "\"Notify me when it's back\" (Smaily)"
 msgstr ""
 
 #: includes/Integrations/WooCommerce/StockAlertButton.php:200
-msgid "The texts of the button Smaily Connect shows on an out-of-stock product. Leave a field empty for the default text in the shop's language. Switch the button on in Smaily Connect → Settings → Campaign Intelligence."
+msgid "The texts of the button Smaily Connect shows on an out-of-stock product. Leave a field empty for the default text in the shop's language. Switch the button on in Smaily Connect → Settings → WooCommerce, on the back-in-stock card."
 msgstr ""
 
 #: includes/Integrations/WooCommerce/StockAlertButton.php:228
@@ -257,7 +257,7 @@ msgstr ""
 #: admin/src/components/banners/SmailyInvitationBanner.tsx:29
 #: admin/src/components/dashboard/Dashboard.tsx:331
 #: admin/src/components/steps/TransactionalTriggersSection.tsx:142
-#: admin/src/state/workflow-removal.ts:88
+#: admin/src/state/workflow-removal.ts:90
 msgid "Payment reminder"
 msgstr ""
 
@@ -355,21 +355,29 @@ msgstr ""
 msgid "Smaily Connect: a sync health check needs your attention."
 msgstr ""
 
-#: includes/Privacy/GdprHandler.php:202
-#: includes/Privacy/GdprHandler.php:215
+#: includes/Privacy/GdprHandler.php:203
+#: includes/Privacy/GdprHandler.php:216
 msgid "Smaily Connect data"
 msgstr ""
 
-#: includes/Privacy/GdprHandler.php:329
+#: includes/Privacy/GdprHandler.php:247
+msgid "The store's record of an unsubscribe in Smaily could not be read. Run the export again later."
+msgstr ""
+
+#: includes/Privacy/GdprHandler.php:350
 msgid "Campaign Intelligence gets the deletion request in the background. It is sent again until Campaign Intelligence accepts it."
 msgstr ""
 
-#: includes/Privacy/GdprHandler.php:333
+#: includes/Privacy/GdprHandler.php:354
+msgid "The store's record of an unsubscribe in Smaily could not be read, so it was not erased. Run the erasure again later."
+msgstr ""
+
+#: includes/Privacy/GdprHandler.php:358
 msgid "This request does not remove the contact from your Smaily account. Remove it in Smaily too if needed."
 msgstr ""
 
 #. translators: %d: number of queued Smaily messages deleted.
-#: includes/Privacy/GdprHandler.php:756
+#: includes/Privacy/GdprHandler.php:781
 #, php-format
 msgid "Removed %d Smaily message that was still queued for this address."
 msgid_plural "Removed %d Smaily messages that were still queued for this address."
@@ -377,7 +385,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of already-sent Smaily event-log records anonymised.
-#: includes/Privacy/GdprHandler.php:769
+#: includes/Privacy/GdprHandler.php:794
 #, php-format
 msgid "Anonymised %d already-sent Smaily record in the event log."
 msgid_plural "Anonymised %d already-sent Smaily records in the event log."
@@ -521,42 +529,42 @@ msgstr ""
 msgid "The connection check failed (error code: %s)."
 msgstr ""
 
-#: includes/REST/SettingsEndpoint.php:153
+#: includes/REST/SettingsEndpoint.php:154
 msgid "You do not have permission to save Smaily Connect settings."
 msgstr ""
 
-#: includes/REST/SettingsEndpoint.php:170
+#: includes/REST/SettingsEndpoint.php:171
 msgid "Unknown settings tab."
 msgstr ""
 
-#: includes/REST/SettingsEndpoint.php:182
+#: includes/REST/SettingsEndpoint.php:183
 msgid "Payload must be an object."
 msgstr ""
 
-#: includes/REST/SettingsEndpoint.php:262
+#: includes/REST/SettingsEndpoint.php:263
 msgid "Subdomain + username are required."
 msgstr ""
 
 #. translators: 1: the shortest delay in days, 2: the longest.
-#: includes/REST/SettingsEndpoint.php:564
+#: includes/REST/SettingsEndpoint.php:565
 #, php-format
 msgid "The follow-up email delay must be a whole number of days from %1$d to %2$d."
 msgstr ""
 
 #. translators: 1: the shortest delay in minutes, 2: the longest.
-#: includes/REST/SettingsEndpoint.php:581
+#: includes/REST/SettingsEndpoint.php:582
 #, php-format
 msgid "The payment reminder delay must be a whole number of minutes from %1$d to %2$d."
 msgstr ""
 
 #. translators: 1: the shortest validity in days, 2: the longest.
-#: includes/REST/SettingsEndpoint.php:600
+#: includes/REST/SettingsEndpoint.php:601
 #, php-format
 msgid "A discount code must be valid for a whole number of days from %1$d to %2$d."
 msgstr ""
 
 #. translators: 1: the shortest cutoff in minutes, 2: the longest.
-#: includes/REST/SettingsEndpoint.php:627
+#: includes/REST/SettingsEndpoint.php:628
 #, php-format
 msgid "The abandoned-cart cutoff time must be from %1$d to %2$d minutes. A longer cutoff would send no reminder."
 msgstr ""
@@ -862,7 +870,7 @@ msgstr ""
 
 #: integrations/elementor/form-action.class.php:173
 #: admin/src/components/steps/AutomationSection.tsx:84
-#: admin/src/components/steps/EngineAutomationsSection.tsx:379
+#: admin/src/components/steps/EngineAutomationsSection.tsx:390
 msgid "Workflow"
 msgstr ""
 
@@ -998,7 +1006,7 @@ msgstr ""
 #: integrations/elementor/newsletter-widget.class.php:460
 #: public/partials/smaily-public-basic.php:36
 #: blocks/newsletter-signup/src/edit.js:338
-#: admin/src/components/steps/RssFeedSection.tsx:81
+#: admin/src/components/steps/RssFeedSection.tsx:80
 msgid "Name"
 msgstr ""
 
@@ -1484,7 +1492,7 @@ msgstr ""
 
 #: admin/src/api/recEngine.ts:17
 #: admin/src/api/recEngine.ts:35
-#: admin/src/components/steps/Step4Recommendations.tsx:450
+#: admin/src/components/steps/Step4Recommendations.tsx:427
 #: admin/src/components/wizard/Wizard.tsx:112
 msgid "Network error"
 msgstr ""
@@ -1510,7 +1518,7 @@ msgid "Import now"
 msgstr ""
 
 #: admin/src/components/BackfillPanel.tsx:54
-#: admin/src/components/steps/EngineAutomationsSection.tsx:684
+#: admin/src/components/steps/EngineAutomationsSection.tsx:695
 #: admin/src/components/steps/Step2Subscribers.tsx:202
 msgid "Cancel"
 msgstr ""
@@ -1806,7 +1814,7 @@ msgstr ""
 #: admin/src/components/dashboard/Dashboard.tsx:315
 #: admin/src/components/dashboard/Dashboard.tsx:319
 #: admin/src/components/steps/AutomationSection.tsx:29
-#: admin/src/components/steps/EngineAutomationsSection.tsx:240
+#: admin/src/components/steps/EngineAutomationsSection.tsx:241
 msgid "Off"
 msgstr ""
 
@@ -1905,13 +1913,13 @@ msgid "Attention"
 msgstr ""
 
 #: admin/src/components/dashboard/Dashboard.tsx:311
-#: admin/src/components/steps/EngineAutomationsSection.tsx:241
-#: admin/src/components/steps/EngineAutomationsSection.tsx:513
+#: admin/src/components/steps/EngineAutomationsSection.tsx:242
+#: admin/src/components/steps/EngineAutomationsSection.tsx:524
 msgid "Test mode"
 msgstr ""
 
 #: admin/src/components/dashboard/Dashboard.tsx:313
-#: admin/src/components/steps/EngineAutomationsSection.tsx:243
+#: admin/src/components/steps/EngineAutomationsSection.tsx:244
 msgid "Stopped"
 msgstr ""
 
@@ -1931,19 +1939,19 @@ msgstr ""
 
 #: admin/src/components/dashboard/Dashboard.tsx:329
 #: admin/src/components/steps/TransactionalTriggersSection.tsx:36
-#: admin/src/state/workflow-removal.ts:82
+#: admin/src/state/workflow-removal.ts:84
 msgid "Order confirmation"
 msgstr ""
 
 #: admin/src/components/dashboard/Dashboard.tsx:330
 #: admin/src/components/steps/TransactionalTriggersSection.tsx:59
-#: admin/src/state/workflow-removal.ts:84
+#: admin/src/state/workflow-removal.ts:86
 msgid "Shipping confirmation"
 msgstr ""
 
 #: admin/src/components/dashboard/Dashboard.tsx:332
 #: admin/src/components/steps/TransactionalTriggersSection.tsx:95
-#: admin/src/state/workflow-removal.ts:86
+#: admin/src/state/workflow-removal.ts:88
 msgid "Follow-up email"
 msgstr ""
 
@@ -2394,42 +2402,42 @@ msgstr ""
 #. translators: %s is the automation name, e.g. "welcome email".
 #. translators: %s is the automation name, e.g. "Replenishment due".
 #: admin/src/components/steps/AutomationSection.tsx:39
-#: admin/src/components/steps/EngineAutomationsSection.tsx:255
+#: admin/src/components/steps/EngineAutomationsSection.tsx:256
 #, js-format
 msgid "Enable %s"
 msgstr ""
 
 #: admin/src/components/steps/AutomationSection.tsx:83
-#: admin/src/components/steps/EngineAutomationsSection.tsx:378
+#: admin/src/components/steps/EngineAutomationsSection.tsx:389
 msgid "Language"
 msgstr ""
 
 #: admin/src/components/steps/AutomationSection.tsx:85
-#: admin/src/components/steps/EngineAutomationsSection.tsx:380
+#: admin/src/components/steps/EngineAutomationsSection.tsx:391
 msgid "Default fallback"
 msgstr ""
 
 #: admin/src/components/steps/AutomationSection.tsx:146
-#: admin/src/components/steps/EngineAutomationsSection.tsx:455
+#: admin/src/components/steps/EngineAutomationsSection.tsx:466
 msgid "inactive"
 msgstr ""
 
 #. translators: %s is the error message.
 #: admin/src/components/steps/AutomationSection.tsx:180
-#: admin/src/components/steps/EngineAutomationsSection.tsx:429
+#: admin/src/components/steps/EngineAutomationsSection.tsx:440
 #, js-format
 msgid "Couldn't load workflows: %s"
 msgstr ""
 
 #: admin/src/components/steps/AutomationSection.tsx:186
 #: admin/src/components/steps/AutomationSection.tsx:203
-#: admin/src/components/steps/EngineAutomationsSection.tsx:463
+#: admin/src/components/steps/EngineAutomationsSection.tsx:474
 msgid "Loading workflows…"
 msgstr ""
 
 #: admin/src/components/steps/AutomationSection.tsx:186
 #: admin/src/components/steps/AutomationSection.tsx:203
-#: admin/src/components/steps/EngineAutomationsSection.tsx:463
+#: admin/src/components/steps/EngineAutomationsSection.tsx:474
 msgid "— pick a workflow —"
 msgstr ""
 
@@ -2441,7 +2449,7 @@ msgstr ""
 
 #. translators: %s is a locale code, e.g. en-US.
 #: admin/src/components/steps/AutomationSection.tsx:217
-#: admin/src/components/steps/EngineAutomationsSection.tsx:407
+#: admin/src/components/steps/EngineAutomationsSection.tsx:418
 #, js-format
 msgid "Mark %s as default fallback"
 msgstr ""
@@ -2648,185 +2656,193 @@ msgstr ""
 msgid "Couldn't load engine automations"
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:242
+#: admin/src/components/steps/EngineAutomationsSection.tsx:243
 msgid "Live — real sends on"
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:265
+#: admin/src/components/steps/EngineAutomationsSection.tsx:266
 msgid "Smaily templates guide"
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:318
+#: admin/src/components/steps/EngineAutomationsSection.tsx:286
+msgid "Show the \"Notify me when it's back\" button on out-of-stock products"
+msgstr ""
+
+#: admin/src/components/steps/EngineAutomationsSection.tsx:287
+msgid "Shoppers see it only while this email is live. Edit its texts in WooCommerce → Settings → Products → Inventory."
+msgstr ""
+
+#: admin/src/components/steps/EngineAutomationsSection.tsx:329
 msgid "Cooldown"
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:326
+#: admin/src/components/steps/EngineAutomationsSection.tsx:337
 msgid "days"
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:332
+#: admin/src/components/steps/EngineAutomationsSection.tsx:343
 msgid "Minimum days between two fires of this automation for the same customer (1–365)."
 msgstr ""
 
 #. translators: %d is a number of days, e.g. 30.
-#: admin/src/components/steps/EngineAutomationsSection.tsx:335
+#: admin/src/components/steps/EngineAutomationsSection.tsx:346
 #, js-format
 msgid "Campaign Intelligence waits at least %d days between two of these emails to the same customer."
 msgstr ""
 
 #. translators: 1: the cooldown the store set, 2: the minimum that applies instead, both in days.
-#: admin/src/components/steps/EngineAutomationsSection.tsx:340
+#: admin/src/components/steps/EngineAutomationsSection.tsx:351
 #, js-format
 msgid "Not applied: %1$d days is below the minimum, so Campaign Intelligence waits %2$d days."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:358
+#: admin/src/components/steps/EngineAutomationsSection.tsx:369
 msgid "Smaily workflow"
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:375
+#: admin/src/components/steps/EngineAutomationsSection.tsx:386
 msgid "Smaily workflow per language"
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:442
+#: admin/src/components/steps/EngineAutomationsSection.tsx:453
 msgid "Workflow id, e.g. 123"
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:446
+#: admin/src/components/steps/EngineAutomationsSection.tsx:457
 msgid "No active workflows found in Smaily — enter the workflow id manually or create the workflow first."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:520
+#: admin/src/components/steps/EngineAutomationsSection.tsx:531
 msgid "Test addresses"
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:534
+#: admin/src/components/steps/EngineAutomationsSection.tsx:545
 msgid "Comma-separated, up to 50 addresses."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:535
+#: admin/src/components/steps/EngineAutomationsSection.tsx:546
 msgid "This automation is enabled in test mode without any test addresses — no emails will be sent to anyone until you add at least one address."
 msgstr ""
 
 #. translators: %d is the number of emails, e.g. 25.
-#: admin/src/components/steps/EngineAutomationsSection.tsx:564
+#: admin/src/components/steps/EngineAutomationsSection.tsx:575
 #, js-format
 msgid "Sending to real customers · up to %d emails today"
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:566
+#: admin/src/components/steps/EngineAutomationsSection.tsx:577
 msgid "Sending to real customers"
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:566
+#: admin/src/components/steps/EngineAutomationsSection.tsx:577
 msgid "The email goes to test addresses only."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:568
+#: admin/src/components/steps/EngineAutomationsSection.tsx:579
 msgid "Starts when your sender domain is verified in Smaily."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:589
+#: admin/src/components/steps/EngineAutomationsSection.tsx:600
 msgid "Send a test email to"
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:609
+#: admin/src/components/steps/EngineAutomationsSection.tsx:620
 msgid "Send test email"
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:613
+#: admin/src/components/steps/EngineAutomationsSection.tsx:624
 msgid "This address is added to the Smaily list as a test contact."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:614
+#: admin/src/components/steps/EngineAutomationsSection.tsx:625
 msgid "The test shows the design your Smaily workflow holds."
 msgstr ""
 
 #. translators: %s is the email address the test was sent to.
-#: admin/src/components/steps/EngineAutomationsSection.tsx:617
+#: admin/src/components/steps/EngineAutomationsSection.tsx:628
 #, js-format
 msgid "Test email sent to %s. Check the inbox."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:676
+#: admin/src/components/steps/EngineAutomationsSection.tsx:687
 msgid "Turn off test mode?"
 msgstr ""
 
 #. translators: %s is the email's name, e.g. "Replenishment due".
-#: admin/src/components/steps/EngineAutomationsSection.tsx:679
+#: admin/src/components/steps/EngineAutomationsSection.tsx:690
 #, js-format
 msgid "“%s” will start going to your store's real customers, at first up to 10 emails a day, then 25 and 50."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:685
+#: admin/src/components/steps/EngineAutomationsSection.tsx:696
 msgid "Turn off test mode"
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:704
+#: admin/src/components/steps/EngineAutomationsSection.tsx:715
 msgid "The test email cannot be sent yet:"
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:706
+#: admin/src/components/steps/EngineAutomationsSection.tsx:717
 msgid "Test mode stays on until this is fixed:"
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:708
+#: admin/src/components/steps/EngineAutomationsSection.tsx:719
 msgid "Smaily refused to send from your sender address: its domain is not verified in Smaily yet, or the address is not allowed. Real sends are not affected."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:710
+#: admin/src/components/steps/EngineAutomationsSection.tsx:721
 msgid "Too many requests. Up to 10 test emails can be sent an hour. Try again later."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:712
+#: admin/src/components/steps/EngineAutomationsSection.tsx:723
 msgid "Smaily did not answer, so the test email was not sent. Press the button again to try once more."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:715
+#: admin/src/components/steps/EngineAutomationsSection.tsx:726
 msgid "Enter a valid email address."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:717
+#: admin/src/components/steps/EngineAutomationsSection.tsx:728
 msgid "Campaign Intelligence did not take the request. Try again in a moment."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:723
+#: admin/src/components/steps/EngineAutomationsSection.tsx:734
 msgid "No Smaily workflow is linked to this email."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:725
+#: admin/src/components/steps/EngineAutomationsSection.tsx:736
 msgid "The email's Smaily workflow is not active yet, for example because its sender domain is not verified."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:727
+#: admin/src/components/steps/EngineAutomationsSection.tsx:738
 msgid "The email has no design yet."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:729
+#: admin/src/components/steps/EngineAutomationsSection.tsx:740
 msgid "The design check failed — open the design to fix it."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:731
+#: admin/src/components/steps/EngineAutomationsSection.tsx:742
 msgid "The email has no subject."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:733
+#: admin/src/components/steps/EngineAutomationsSection.tsx:744
 msgid "The email has no sender address."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:735
+#: admin/src/components/steps/EngineAutomationsSection.tsx:746
 msgid "No customer has recommendations for this email yet."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:737
+#: admin/src/components/steps/EngineAutomationsSection.tsx:748
 msgid "Smaily reviews this stop before the email can send again."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:739
+#: admin/src/components/steps/EngineAutomationsSection.tsx:750
 msgid "A Smaily operator switches real sends on for this email."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:741
+#: admin/src/components/steps/EngineAutomationsSection.tsx:752
 msgid "Setup is not complete."
 msgstr ""
 
@@ -2864,73 +2880,73 @@ msgstr ""
 msgid "Campaign Intelligence could not be opened. Try again in a minute."
 msgstr ""
 
-#: admin/src/components/steps/RssFeedSection.tsx:33
+#: admin/src/components/steps/RssFeedSection.tsx:32
 msgid "All"
 msgstr ""
 
-#: admin/src/components/steps/RssFeedSection.tsx:39
+#: admin/src/components/steps/RssFeedSection.tsx:38
 msgid "Product RSS feed"
 msgstr ""
 
-#: admin/src/components/steps/RssFeedSection.tsx:40
+#: admin/src/components/steps/RssFeedSection.tsx:39
 msgid "Import products directly into your Smaily template. Paste this RSS feed to the template editor's RSS feed element and select products for import. The settings below only generate the URL — nothing is saved here."
 msgstr ""
 
-#: admin/src/components/steps/RssFeedSection.tsx:47
+#: admin/src/components/steps/RssFeedSection.tsx:46
 msgid "Product category"
 msgstr ""
 
-#: admin/src/components/steps/RssFeedSection.tsx:59
+#: admin/src/components/steps/RssFeedSection.tsx:58
 msgid "Limit"
 msgstr ""
 
-#: admin/src/components/steps/RssFeedSection.tsx:72
+#: admin/src/components/steps/RssFeedSection.tsx:71
 msgid "Sort by"
 msgstr ""
 
-#: admin/src/components/steps/RssFeedSection.tsx:78
+#: admin/src/components/steps/RssFeedSection.tsx:77
 msgid "Modified At"
 msgstr ""
 
-#: admin/src/components/steps/RssFeedSection.tsx:79
+#: admin/src/components/steps/RssFeedSection.tsx:78
 msgid "Created At"
 msgstr ""
 
-#: admin/src/components/steps/RssFeedSection.tsx:80
+#: admin/src/components/steps/RssFeedSection.tsx:79
 msgid "ID"
 msgstr ""
 
-#: admin/src/components/steps/RssFeedSection.tsx:82
+#: admin/src/components/steps/RssFeedSection.tsx:81
 msgid "Type"
 msgstr ""
 
-#: admin/src/components/steps/RssFeedSection.tsx:90
+#: admin/src/components/steps/RssFeedSection.tsx:89
 msgid "Order"
 msgstr ""
 
-#: admin/src/components/steps/RssFeedSection.tsx:96
+#: admin/src/components/steps/RssFeedSection.tsx:95
 msgid "Ascending"
 msgstr ""
 
-#: admin/src/components/steps/RssFeedSection.tsx:97
+#: admin/src/components/steps/RssFeedSection.tsx:96
 msgid "Descending"
 msgstr ""
 
-#: admin/src/components/steps/RssFeedSection.tsx:105
+#: admin/src/components/steps/RssFeedSection.tsx:104
 msgid "Tax rate"
 msgstr ""
 
-#: admin/src/components/steps/RssFeedSection.tsx:120
+#: admin/src/components/steps/RssFeedSection.tsx:119
 msgid "Feed URL"
 msgstr ""
 
-#: admin/src/components/steps/RssFeedSection.tsx:133
+#: admin/src/components/steps/RssFeedSection.tsx:132
 #: admin/src/components/steps/Step5Integrations.tsx:81
 #: admin/src/components/steps/TransactionalOrderFieldsCard.tsx:102
 msgid "Copied ✓"
 msgstr ""
 
-#: admin/src/components/steps/RssFeedSection.tsx:133
+#: admin/src/components/steps/RssFeedSection.tsx:132
 #: admin/src/components/steps/Step5Integrations.tsx:81
 #: admin/src/components/steps/TransactionalOrderFieldsCard.tsx:102
 msgid "Copy"
@@ -3244,6 +3260,15 @@ msgstr ""
 msgid "From 10 to %d minutes. Abandoned carts older than the set period are checked."
 msgstr ""
 
+#: admin/src/components/steps/Step3WooCommerce.tsx:118
+#: admin/src/state/workflow-removal.ts:82
+msgid "Back-in-stock alert"
+msgstr ""
+
+#: admin/src/components/steps/Step3WooCommerce.tsx:119
+msgid "Sent once to a signed-in shopper who asked to be told when an out-of-stock product is back, as soon as it can be ordered again. The \"Notify me when it's back\" button shows only to a shopper who has subscribed to marketing emails in your store, and the email goes only to a contact your Smaily account holds as subscribed."
+msgstr ""
+
 #: admin/src/components/steps/Step4Recommendations.tsx:30
 msgid "Step 4 of 6"
 msgstr ""
@@ -3385,79 +3410,63 @@ msgstr ""
 msgid "Browsing telemetry only fires when the visitor has granted marketing consent. If your site doesn't have a consent banner installed, the beacon won't collect events."
 msgstr ""
 
-#: admin/src/components/steps/Step4Recommendations.tsx:387
-msgid "\"Notify me when it's back\" button"
-msgstr ""
-
 #: admin/src/components/steps/Step4Recommendations.tsx:388
-msgid "A shopper asks on the page of an out-of-stock product to be told when it is back. Campaign Intelligence sends one email with your back-in-stock automation when the product is back in stock."
-msgstr ""
-
-#: admin/src/components/steps/Step4Recommendations.tsx:398
-msgid "Show the button on out-of-stock products"
-msgstr ""
-
-#: admin/src/components/steps/Step4Recommendations.tsx:399
-msgid "Shoppers see it only while your back-in-stock email is live in Campaign Intelligence. Edit its texts in WooCommerce → Settings → Products → Inventory."
-msgstr ""
-
-#: admin/src/components/steps/Step4Recommendations.tsx:411
 msgid "Add the Smaily Recommendations block to a page or post (in the block editor, search for \"Smaily\"), or put the shortcode [smaily_recommendations] where your page builder accepts shortcodes. Shoppers who accept marketing cookies see the products Smaily recommends to them."
 msgstr ""
 
-#: admin/src/components/steps/Step4Recommendations.tsx:415
+#: admin/src/components/steps/Step4Recommendations.tsx:392
 msgid "Show recommendations in your store"
 msgstr ""
 
-#: admin/src/components/steps/Step4Recommendations.tsx:429
+#: admin/src/components/steps/Step4Recommendations.tsx:406
 msgid "How to add it →"
 msgstr ""
 
-#: admin/src/components/steps/Step4Recommendations.tsx:454
+#: admin/src/components/steps/Step4Recommendations.tsx:431
 msgid "Imports held back"
 msgstr ""
 
-#: admin/src/components/steps/Step4Recommendations.tsx:454
+#: admin/src/components/steps/Step4Recommendations.tsx:431
 msgid "The imports are cancelled. Start each one any time with its Import now below."
 msgstr ""
 
-#: admin/src/components/steps/Step4Recommendations.tsx:463
+#: admin/src/components/steps/Step4Recommendations.tsx:440
 msgid "Imports started"
 msgstr ""
 
-#: admin/src/components/steps/Step4Recommendations.tsx:472
+#: admin/src/components/steps/Step4Recommendations.tsx:449
 msgid "Hold back"
 msgstr ""
 
 #. translators: %d: minutes until the catalog import starts.
-#: admin/src/components/steps/Step4Recommendations.tsx:478
+#: admin/src/components/steps/Step4Recommendations.tsx:455
 #, js-format
 msgid "Your product catalog, then your customers, then your orders go to Campaign Intelligence once, one after another, in the background. The first products go out in about %d minutes. To hold the imports back, press Hold back before then: nothing is sent, and you can start each import later with its Import now below."
 msgstr ""
 
 #. translators: %s: error message.
-#: admin/src/components/steps/Step4Recommendations.tsx:486
+#: admin/src/components/steps/Step4Recommendations.tsx:463
 #, js-format
 msgid "Couldn't hold back the import: %s"
 msgstr ""
 
-#: admin/src/components/steps/Step4Recommendations.tsx:496
+#: admin/src/components/steps/Step4Recommendations.tsx:473
 msgid "Setup URL not recognised"
 msgstr ""
 
-#: admin/src/components/steps/Step4Recommendations.tsx:498
+#: admin/src/components/steps/Step4Recommendations.tsx:475
 msgid "Setup link already used"
 msgstr ""
 
-#: admin/src/components/steps/Step4Recommendations.tsx:500
+#: admin/src/components/steps/Step4Recommendations.tsx:477
 msgid "Setup link not found"
 msgstr ""
 
-#: admin/src/components/steps/Step4Recommendations.tsx:502
+#: admin/src/components/steps/Step4Recommendations.tsx:479
 msgid "Setup link for another Smaily account"
 msgstr ""
 
-#: admin/src/components/steps/Step4Recommendations.tsx:505
+#: admin/src/components/steps/Step4Recommendations.tsx:482
 msgid "Engine unreachable"
 msgstr ""
 
@@ -4038,14 +4047,26 @@ msgid "The shopper has unsubscribed from marketing emails in Smaily."
 msgstr ""
 
 #: admin/src/lib/transactional-reasons.ts:56
-msgid "The shopper has since changed their newsletter subscription, and the newer choice already reached Smaily."
+msgid "Your Smaily account does not hold the shopper as a subscribed contact, so the back-in-stock email was not sent and the request was removed."
+msgstr ""
+
+#: admin/src/lib/transactional-reasons.ts:61
+msgid "When the back-in-stock email was due, the product was out of stock again or no longer published."
 msgstr ""
 
 #: admin/src/lib/transactional-reasons.ts:63
+msgid "The shopper bought the product after asking to be told when it is back."
+msgstr ""
+
+#: admin/src/lib/transactional-reasons.ts:67
+msgid "The shopper has since changed their newsletter subscription, and the newer choice already reached Smaily."
+msgstr ""
+
+#: admin/src/lib/transactional-reasons.ts:74
 msgid "The shopper unsubscribed or was deleted in Smaily and has not subscribed again since, so the store does not create or subscribe them again."
 msgstr ""
 
-#: admin/src/lib/transactional-reasons.ts:70
+#: admin/src/lib/transactional-reasons.ts:81
 msgid "Smaily refused this contact in the contact import, so it was not imported. The details show Smaily’s answer code."
 msgstr ""
 

@@ -197,7 +197,7 @@ class StockAlertButton {
 		$settings[] = array(
 			'title' => __( '"Notify me when it\'s back" (Smaily)', 'smaily-connect' ),
 			'type'  => 'title',
-			'desc'  => __( 'The texts of the button Smaily Connect shows on an out-of-stock product. Leave a field empty for the default text in the shop\'s language. Switch the button on in Smaily Connect → Settings → Campaign Intelligence.', 'smaily-connect' ),
+			'desc'  => __( 'The texts of the button Smaily Connect shows on an out-of-stock product. Leave a field empty for the default text in the shop\'s language. Switch the button on in Smaily Connect → Settings → WooCommerce, on the back-in-stock card.', 'smaily-connect' ),
 			'id'    => 'smaily_connect_stock_alert_texts',
 		);
 		foreach ( $labels as $key => $label ) {

@@ -143,6 +143,7 @@ export type AutomationTrigger =
   | 'welcome'
   | 'first_order'
   | 'abandoned_cart'
+  | 'stock_alert'
   | 'order_confirmation'
   | 'shipping_confirmation'
   | 'follow_up'
@@ -166,8 +167,12 @@ export interface TransactionalSendStatus {
   untickedRecentStatuses: string[];
 }
 
-/** The automations whose emails can carry a discount code (CON-199). */
-export type DiscountTrigger = 'welcome' | 'first_order' | 'abandoned_cart';
+/**
+ * The automations whose emails can carry a discount code (CON-199; the
+ * store's own back-in-stock alert since CON-530). The transactional emails
+ * never do: a code would make them promotional.
+ */
+export type DiscountTrigger = 'welcome' | 'first_order' | 'abandoned_cart' | 'stock_alert';
 
 /** One automation's "Send a discount code" settings (CON-199). */
 export interface AutomationDiscountSetting {
@@ -206,7 +211,7 @@ export const FALLBACK_DISCOUNT_VALID_DAYS: DayRangeLimits = { min: 1, max: 365, 
 /** Every automation off, with the default days — the state before anything is saved. */
 export function defaultAutomationDiscounts(): AutomationDiscounts {
   const off = { enabled: false, templateId: 0, validDays: FALLBACK_DISCOUNT_VALID_DAYS.default };
-  return { welcome: { ...off }, first_order: { ...off }, abandoned_cart: { ...off } };
+  return { welcome: { ...off }, first_order: { ...off }, abandoned_cart: { ...off }, stock_alert: { ...off } };
 }
 
 export interface AutomationMapping {
@@ -493,6 +498,14 @@ export interface WizardState {
   welcomeEnabled: boolean;
   firstOrderEnabled: boolean;
   abandonedCartEnabled: boolean;
+  /** The store's own back-in-stock email, used while Campaign Intelligence is not connected (CON-515). */
+  stockAlertOwnEnabled: boolean;
+  /**
+   * The "Notify me when it's back" button with Campaign Intelligence
+   * (CON-360) — on the engine's back-in-stock card since CON-530, saved
+   * with the WooCommerce tab. Default off.
+   */
+  stockAlertButtonEnabled: boolean;
   /** Minutes a cart stays untouched before the abandoned-cart trigger fires. */
   abandonedCartCutoffMinutes: number;
   /** Each automation's "Send a discount code" settings (CON-199). */
@@ -548,8 +561,6 @@ export interface WizardState {
    */
   recEngineFeatures: {
     trackBrowsing: boolean;
-    /** The "Notify me when it's back" button on out-of-stock products (CON-360). Default off. */
-    stockAlerts: boolean;
   };
 
   /**
@@ -687,6 +698,8 @@ export type WizardAction =
   | { type: 'SET_WELCOME_ENABLED'; payload: boolean }
   | { type: 'SET_FIRST_ORDER_ENABLED'; payload: boolean }
   | { type: 'SET_ABANDONED_CART_ENABLED'; payload: boolean }
+  | { type: 'SET_STOCK_ALERT_OWN_ENABLED'; payload: boolean }
+  | { type: 'SET_STOCK_ALERT_BUTTON_ENABLED'; payload: boolean }
   | { type: 'SET_ABANDONED_CART_CUTOFF_MINUTES'; payload: number }
   | {
       type: 'SET_AUTOMATION_DISCOUNT';
@@ -717,7 +730,7 @@ export type WizardAction =
   | { type: 'SET_TRANSACTIONAL_STATUS'; payload: Partial<Record<TransactionalTrigger, TransactionalSendStatus>> }
 
   // Step 4: Recommendations -------------------------------------------------
-  | { type: 'SET_REC_ENGINE_FEATURE'; payload: { feature: 'trackBrowsing' | 'stockAlerts'; enabled: boolean } }
+  | { type: 'SET_REC_ENGINE_FEATURE'; payload: { feature: 'trackBrowsing'; enabled: boolean } }
 
   // Engine-triggered automations (contract §11–§13) ---------------------------
   //

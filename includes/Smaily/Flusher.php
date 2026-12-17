@@ -31,6 +31,10 @@ use Smaily\Connect\Integrations\WooCommerce\HookHandler;
  *                               CON-480)
  *   automation.welcome        → AutomationRouter::trigger_automation('welcome', …)
  *   automation.first_order    → AutomationRouter::trigger_automation('first_order', …)
+ *   automation.stock_alert    → AutomationRouter::trigger_automation('stock_alert', …),
+ *                               the store's own back-in-stock email (CON-515),
+ *                               after StockAlertEmail's product checks and
+ *                               AutomationConsent::subscribed_refusal()
  *
  * `automation.abandoned_cart` rows are NOT drained here — the dedicated
  * CartFlusher owns them on its own AS action (PRO-1195); pending() excludes
@@ -104,6 +108,15 @@ final class Flusher {
 	/** The Event Log note on a first-order email the consent rule stopped (CON-386). */
 	public const NOTE_NO_CONSENT = 'the contact-sync mode does not allow a marketing email to this contact (see the reason) — nothing was sent';
 
+	/** The Event Log note on a back-in-stock email whose product could not be bought when it was due (CON-515). */
+	public const NOTE_STOCK_ALERT_UNAVAILABLE = 'the product was not in stock or not published when the back-in-stock email was due — nothing was sent';
+
+	/** The Event Log note on a back-in-stock email to a shopper who bought the product since asking (CON-515). */
+	public const NOTE_STOCK_ALERT_BOUGHT = 'the shopper bought the product after asking — nothing was sent';
+
+	/** The Event Log note on a back-in-stock email Smaily's consent refused (CON-515). */
+	public const NOTE_NOT_SUBSCRIBED = 'the back-in-stock email goes only to a contact Smaily holds as subscribed (see the reason) — nothing was sent, and the store removed the request';
+
 	/** The Event Log note on an automation with no workflow chosen (CON-431). */
 	public const NOTE_NO_WORKFLOW = 'no workflow is chosen for this email — nothing was sent';
 
@@ -146,15 +159,19 @@ final class Flusher {
 	/** Carries an unsubscribe into another Smaily account (CON-480); null: never. */
 	private ?UnsubscribeCarryOver $carry_over;
 
+	/** The store's own back-in-stock email (CON-515). */
+	private StockAlertEmail $stock_alert;
+
 	/**
 	 * @param callable(string $account_key): Client $client_factory
 	 */
-	public function __construct( EventQueue $queue, AutomationRouter $router, callable $client_factory, AutomationDiscount $discounts, ?UnsubscribeCarryOver $carry_over = null ) {
+	public function __construct( EventQueue $queue, AutomationRouter $router, callable $client_factory, AutomationDiscount $discounts, ?UnsubscribeCarryOver $carry_over = null, ?StockAlertEmail $stock_alert = null ) {
 		$this->queue          = $queue;
 		$this->router         = $router;
 		$this->client_factory = $client_factory;
 		$this->discount_codes = new DiscountCodeIssuer( $queue, $discounts );
 		$this->carry_over     = $carry_over;
+		$this->stock_alert    = $stock_alert ?? new StockAlertEmail();
 	}
 
 	/**
@@ -275,6 +292,10 @@ final class Flusher {
 					return;
 				}
 				$this->dispatch_automation( $id, 'first_order', $payload, $fields );
+				return;
+
+			case StockAlertEmail::EVENT_TYPE:
+				$this->dispatch_stock_alert( $id, $email, $payload, $fields );
 				return;
 
 			// automation.abandoned_cart deliberately has NO case here: the
@@ -414,22 +435,79 @@ final class Flusher {
 		if ( $this->mode === null ) {
 			$this->mode = new ContactSyncMode();
 		}
+		$mode = $this->mode;
 
+		return $this->read_contact(
+			$payload,
+			fn ( Client $client, string $account ): string => AutomationConsent::refusal( $client, $email, $payload, $mode, $this->carry_over, $account )
+		);
+	}
+
+	/**
+	 * Run a read of the contact in the account contact sync keeps it in
+	 * (CON-446): $read gets that account's client and key. A read that
+	 * fails throws, so the row takes the normal retry path and nothing is
+	 * sent blind; its request is kept for the Event Log (F3-44).
+	 *
+	 * @param array<string, mixed>           $payload
+	 * @param callable(Client, string): string $read
+	 *
+	 * @throws ApiException When Smaily cannot be read.
+	 */
+	private function read_contact( array $payload, callable $read ): string {
 		if ( $this->accounts === null ) {
 			$this->accounts = new ContactAccount();
 		}
 
-		// The contact is read where contact sync keeps it (CON-446).
 		$language = isset( $payload['language'] ) ? (string) $payload['language'] : '';
 		$account  = $this->accounts->for_language( $language );
 		$client   = ( $this->client_factory )( $account );
 		try {
-			return AutomationConsent::refusal( $client, $email, $payload, $this->mode, $this->carry_over, $account );
+			return $read( $client, $account );
 		} catch ( ApiException $e ) {
 			// The read that failed: another account's (CON-482), else the own one.
 			$this->current_exchange = ( $this->carry_over !== null ? $this->carry_over->exchange_of( $e ) : null ) ?? $client->last_exchange();
 			throw $e;
 		}
+	}
+
+	/**
+	 * The store's own back-in-stock email (CON-515): the product must be
+	 * buyable now and not bought since the request, and Smaily must hold
+	 * the contact as subscribed in the account its language names — asked
+	 * at every attempt; a failed read retries the row. A consent refusal
+	 * deletes the store's request. The product's fields are built now.
+	 *
+	 * @param array<string, mixed> $payload
+	 * @param array<string, mixed> $fields
+	 *
+	 * @throws ApiException When Smaily cannot be read.
+	 */
+	private function dispatch_stock_alert( int $id, string $email, array $payload, array $fields ): void {
+		$product = $this->stock_alert->product( $payload );
+		if ( $product === null ) {
+			$this->skip_note   = self::NOTE_STOCK_ALERT_UNAVAILABLE;
+			$this->skip_reason = StockAlertEmail::REASON_UNAVAILABLE;
+			return;
+		}
+		if ( $this->stock_alert->bought_since( $payload ) ) {
+			$this->skip_note   = self::NOTE_STOCK_ALERT_BOUGHT;
+			$this->skip_reason = StockAlertEmail::REASON_BOUGHT;
+			return;
+		}
+
+		$refused = $this->read_contact(
+			$payload,
+			static fn ( Client $client ): string => AutomationConsent::subscribed_refusal( $client, $email )
+		);
+		if ( $refused !== '' ) {
+			$this->stock_alert->forget( $payload );
+			$this->skip_note   = self::NOTE_NOT_SUBSCRIBED;
+			$this->skip_reason = $refused;
+			return;
+		}
+
+		$this->dispatch_automation( $id, StockAlertEmail::TRIGGER, $payload, array_merge( $fields, $this->stock_alert->product_fields( $product ) ) );
 	}
 
 	/**

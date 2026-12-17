@@ -17,6 +17,7 @@ use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
 use Smaily\Connect\Integrations\WooCommerce\AutomationDiscount;
+use Smaily\Connect\Smaily\RecEngine\StockAlerts;
 use Smaily_Connect\Includes\Options;
 
 require_once dirname( __DIR__, 4 ) . '/includes/smaily-options.class.php';
@@ -39,6 +40,8 @@ final class AutomationDiscountTest extends TestCase {
 				'welcome'        => array( 'welcome_coupon_code', 'welcome_coupon_expires_at' ),
 				'first_order'    => array( 'first_order_coupon_code', 'first_order_coupon_expires_at' ),
 				'abandoned_cart' => array( 'abandoned_cart_coupon_code', 'abandoned_cart_coupon_expires_at' ),
+				// CON-530: this plugin names them first; the others follow.
+				'stock_alert'    => array( 'stock_alert_coupon_code', 'stock_alert_coupon_expires_at' ),
 			),
 			AutomationDiscount::FIELDS
 		);
@@ -57,6 +60,7 @@ final class AutomationDiscountTest extends TestCase {
 				'welcome'        => $off,
 				'first_order'    => $off,
 				'abandoned_cart' => $off,
+				'stock_alert'    => $off,
 			),
 			AutomationDiscount::settings()
 		);
@@ -112,6 +116,7 @@ final class AutomationDiscountTest extends TestCase {
 						'welcome'        => $saved,
 						'first_order'    => $saved,
 						'abandoned_cart' => $saved,
+						'stock_alert'    => $saved,
 					);
 				}
 				return $key === $option ? $switch : $fallback;
@@ -162,6 +167,7 @@ final class AutomationDiscountTest extends TestCase {
 					'autoresponder_id' => 0,
 				),
 			),
+			'back-in-stock'  => array( 'stock_alert', StockAlerts::OPTION_OWN, '', '1' ),
 		);
 	}
 

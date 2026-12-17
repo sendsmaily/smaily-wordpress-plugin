@@ -123,6 +123,8 @@ export function buildSettingsInitialState(env: ServerEnv = {}): WizardState {
     welcomeEnabled: false,
     firstOrderEnabled: false,
     abandonedCartEnabled: false,
+    stockAlertOwnEnabled: false,
+    stockAlertButtonEnabled: false,
     abandonedCartCutoffMinutes: 30,
     automationDiscounts: defaultAutomationDiscounts(),
 
@@ -143,7 +145,6 @@ export function buildSettingsInitialState(env: ServerEnv = {}): WizardState {
 
     recEngineFeatures: {
       trackBrowsing: false,
-      stockAlerts: false,
     },
 
     engineAutomations: idleEngineAutomations,
