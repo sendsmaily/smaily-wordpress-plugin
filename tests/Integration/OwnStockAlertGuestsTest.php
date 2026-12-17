@@ -27,6 +27,7 @@ use Smaily\Connect\Privacy\GdprHandler;
 use Smaily\Connect\Settings\RecEngineSettings;
 use Smaily\Connect\Smaily\AutomationConsent;
 use Smaily\Connect\Smaily\CartSessionStore;
+use Smaily\Connect\Smaily\ContactReconciler;
 use Smaily\Connect\Smaily\EventQueue;
 use Smaily\Connect\Smaily\OptOutMemory;
 use Smaily\Connect\Smaily\RecEngine\IngestQueue;
@@ -37,6 +38,7 @@ use Smaily\Connect\Tests\Integration\Support\EnvScrub;
 use Smaily\Connect\Tests\Integration\Support\OwnStockAlertFlow;
 use Smaily\Connect\Tests\Integration\Support\PipelineFixture;
 use Smaily\Connect\Tests\Integration\Support\RestRequestHelper;
+use Smaily\Connect\Tests\Integration\Support\SmailyActionLog;
 use Smaily\Connect\Tests\Integration\Support\StockAlertRoute;
 
 final class OwnStockAlertGuestsTest extends TestCase {
@@ -262,6 +264,54 @@ final class OwnStockAlertGuestsTest extends TestCase {
 		self::assertFalse( $result['items_retained'] );
 		self::assertSame( array(), $this->guest_rows() );
 		self::assertSame( array(), $this->guest_request_rows(), 'The waiting request goes too.' );
+	}
+
+	public function test_an_unsubscribe_the_sync_back_reads_deletes_the_guests_open_requests(): void {
+		// 3.33.0 audit L2: the store keeps a guest's request only for an
+		// address Smaily holds as subscribed.
+		$this->ask_and_keep();
+		$other = 'guest-515-stays@example.test';
+		StockAlertGuests::when_ready()->open( $other, $this->product_id, 'en', gmdate( 'Y-m-d H:i:s' ) );
+
+		$log  = array(
+			array(
+				'seq_id' => 1,
+				'email'  => strtoupper( self::GUEST ),
+				'action' => 'optout',
+			),
+			array(
+				'seq_id' => 2,
+				'email'  => $other,
+				'action' => 'optin',
+			),
+		);
+		$fake = static function ( $pre, $args, $url ) use ( $log ) {
+			$query = array();
+			wp_parse_str( (string) wp_parse_url( (string) $url, PHP_URL_QUERY ), $query );
+			$history = strpos( (string) wp_parse_url( (string) $url, PHP_URL_PATH ), 'history' ) !== false;
+
+			return array(
+				'headers'  => array(),
+				'body'     => wp_json_encode( $history ? SmailyActionLog::answer( $query, $log ) : array( 'code' => 101 ) ),
+				'response' => array(
+					'code'    => 200,
+					'message' => '',
+				),
+				'cookies'  => array(),
+				'filename' => '',
+			);
+		};
+		add_filter( 'pre_http_request', $fake, 10, 3 );
+		try {
+			( new ContactReconciler( Bootstrap::instance()->smaily_client() ) )->reconcile();
+		} finally {
+			remove_filter( 'pre_http_request', $fake, 10 );
+		}
+
+		$rows = $this->guest_rows();
+		StockAlertGuests::when_ready()->delete_for_address( $other );
+		self::assertCount( 1, $rows, 'An opt-in deletes nothing.' );
+		self::assertSame( $other, $rows[0]['email'] );
 	}
 
 	public function test_a_change_of_the_sites_salts_never_hides_a_guests_request_from_the_exporter_or_the_eraser(): void {

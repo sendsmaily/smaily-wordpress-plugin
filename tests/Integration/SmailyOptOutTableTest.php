@@ -20,6 +20,7 @@ use Smaily\Connect\Smaily\CartSessionStore;
 use Smaily\Connect\Smaily\OptOutMemory;
 use Smaily\Connect\Smaily\OptOutStore;
 use Smaily\Connect\Smaily\RecEngine\IngestQueue;
+use Smaily\Connect\Smaily\StockAlertGuests;
 use Smaily\Connect\Tests\Integration\Support\EnvScrub;
 use Smaily\Connect\Tests\Integration\Support\OptOutRows;
 
@@ -69,7 +70,11 @@ final class SmailyOptOutTableTest extends TestCase {
 
 		$statements = $this->statements( static fn () => OptOutMemory::record( array( $email => true ) ) );
 
-		$writes = $this->writes( $statements );
+		// Beside it, one statement deletes the address's open back-in-stock
+		// requests as a guest (CON-515, 3.33.0 audit L2).
+		$guest_deletes = array_values( preg_grep( '/^DELETE FROM ' . preg_quote( $GLOBALS['wpdb']->prefix . StockAlertGuests::TABLE_SUFFIX, '/' ) . ' /', $this->writes( $statements ) ) );
+		self::assertCount( 1, $guest_deletes );
+		$writes = $this->opt_out_writes( $statements );
 		self::assertCount( 1, $writes, 'One statement writes: ' . implode( ' | ', $writes ) );
 		self::assertStringStartsWith( 'INSERT INTO ' . OptOutStore::table(), $writes[0] );
 		self::assertSame( 1, preg_match_all( "/\\('[0-9a-f]{32}'/", $writes[0] ), 'One row in it.' );
@@ -80,7 +85,7 @@ final class SmailyOptOutTableTest extends TestCase {
 		// The same address again: the row keeps its first date, nothing changes.
 		$at         = OptOutMemory::remembered_at( $email );
 		$statements = $this->statements( static fn () => OptOutMemory::record( array( $email => true ) ) );
-		self::assertCount( 1, $this->writes( $statements ) );
+		self::assertCount( 1, $this->opt_out_writes( $statements ) );
 		self::assertSame( 0, $this->rows_affected(), 'Nothing rewritten.' );
 		self::assertSame( $at, OptOutMemory::remembered_at( $email ) );
 
@@ -377,6 +382,22 @@ final class SmailyOptOutTableTest extends TestCase {
 	 */
 	private function writes( array $statements ): array {
 		return array_values( preg_grep( '/^(INSERT|UPDATE|DELETE|REPLACE)\b/i', $statements ) );
+	}
+
+	/**
+	 * The statements that write the opt-out table.
+	 *
+	 * @param string[] $statements
+	 *
+	 * @return string[]
+	 */
+	private function opt_out_writes( array $statements ): array {
+		return array_values(
+			array_filter(
+				$this->writes( $statements ),
+				static fn ( string $statement ): bool => strpos( $statement, OptOutStore::table() ) !== false
+			)
+		);
 	}
 
 	private function rows_affected(): int {

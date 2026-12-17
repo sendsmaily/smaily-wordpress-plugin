@@ -147,6 +147,26 @@ class StockAlertGuests extends AbstractStockAlertTable {
 	}
 
 	/**
+	 * Delete the open requests of these addresses, in one statement — Smaily
+	 * no longer holds them as subscribed (OptOutMemory::record(), 3.33.0
+	 * audit L2): the store keeps a guest's request only for an address it
+	 * does (DECISIONS CON-515).
+	 *
+	 * @param array<int, string> $emails
+	 */
+	public function delete_open_for_addresses( array $emails ): void {
+		global $wpdb;
+		$table = $this->table();
+		$keys  = array_values( array_unique( array_map( array( EventQueue::class, 'contact_key' ), $emails ) ) );
+		if ( $keys === array() ) {
+			return;
+		}
+		$placeholders = implode( ', ', array_fill( 0, count( $keys ), '%s' ) );
+
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE address_hash IN ({$placeholders}) AND state = %s", array_merge( $keys, array( self::STATE_OPEN ) ) ) );
+	}
+
+	/**
 	 * Delete one request whose email is done — unless the guest asked again
 	 * meanwhile and it is open.
 	 */
