@@ -54,12 +54,16 @@ final class PipelineFixture {
 	 *                                             answers it like a POST, with a
 	 *                                             status payload, which Smaily
 	 *                                             sends for an unknown contact.
+	 * @param (callable(string): void)|null $on_url  Told the URL of every request.
 	 *
 	 * @return array<int, mixed>
 	 */
-	public static function flush( string $hook, ?callable $answer_read = null ): array {
+	public static function flush( string $hook, ?callable $answer_read = null, ?callable $on_url = null ): array {
 		$bodies = array();
-		$fake   = static function ( $pre, $args ) use ( &$bodies, $answer_read ) {
+		$fake   = static function ( $pre, $args, $url ) use ( &$bodies, $answer_read, $on_url ) {
+			if ( $on_url !== null ) {
+				$on_url( (string) $url );
+			}
 			if ( $answer_read !== null && ( $args['method'] ?? '' ) === 'GET' ) {
 				return $answer_read();
 			}
@@ -81,7 +85,7 @@ final class PipelineFixture {
 			);
 		};
 
-		add_filter( 'pre_http_request', $fake, 10, 2 );
+		add_filter( 'pre_http_request', $fake, 10, 3 );
 		try {
 			do_action( $hook );
 		} finally {

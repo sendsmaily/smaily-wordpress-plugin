@@ -18,7 +18,7 @@ declare(strict_types=1);
 namespace Smaily\Connect\Tests\Integration;
 
 use PHPUnit\Framework\TestCase;
-use Smaily\Connect\Constants;
+use Smaily\Connect\Bootstrap;
 use Smaily\Connect\Notifications\NotificationManager;
 use Smaily\Connect\Smaily\AutomationConsent;
 use Smaily\Connect\Smaily\ContactAudience;
@@ -31,10 +31,11 @@ use Smaily\Connect\Smaily\StockAlertEmail;
 use Smaily\Connect\Tests\Integration\Support\EnvScrub;
 use Smaily\Connect\Tests\Integration\Support\PipelineFixture;
 use Smaily\Connect\Tests\Integration\Support\RestRequestHelper;
-use WP_REST_Request;
-use WP_REST_Response;
+use Smaily\Connect\Tests\Integration\Support\StockAlertRoute;
 
 final class OwnStockAlertsTest extends TestCase {
+
+	use StockAlertRoute;
 
 	private const WORKFLOW = '5151';
 
@@ -55,7 +56,7 @@ final class OwnStockAlertsTest extends TestCase {
 		EnvScrub::reset();
 		NotificationManager::forget_smaily_account();
 		$this->forget_clients();
-		$this->forget_transients();
+		self::forget_transients();
 		$_SERVER['REMOTE_ADDR'] = '198.51.100.37';
 		unset( $_COOKIE[ LOGGED_IN_COOKIE ] );
 		$this->fixture = new PipelineFixture();
@@ -82,6 +83,7 @@ final class OwnStockAlertsTest extends TestCase {
 		);
 		self::assertSame( 200, $saved->get_status() );
 		self::assertSame( '1', get_option( StockAlerts::OPTION_OWN ) );
+		Bootstrap::instance()->stock_alerts()->forget_workflow_memo();
 		wp_set_current_user( 0 );
 
 		$product = new \WC_Product_Simple();
@@ -109,7 +111,8 @@ final class OwnStockAlertsTest extends TestCase {
 		}
 		$this->fixture->clean_up();
 		$this->forget_clients();
-		$this->forget_transients();
+		self::forget_transients();
+		Bootstrap::instance()->stock_alerts()->forget_workflow_memo();
 		NotificationManager::forget_smaily_account();
 		EnvScrub::reset();
 		parent::tearDown();
@@ -230,6 +233,7 @@ final class OwnStockAlertsTest extends TestCase {
 				),
 			)
 		);
+		Bootstrap::instance()->stock_alerts()->forget_workflow_memo();
 		wp_set_current_user( 0 );
 
 		self::assertSame( 404, $this->state()->get_status() );
@@ -284,44 +288,33 @@ final class OwnStockAlertsTest extends TestCase {
 	 * @return array<int, array<string, mixed>> The automation POST bodies.
 	 */
 	private function flush( ?string $unsubscribed ): array {
-		$posts = array();
-		$fake  = function ( $pre, $args, $url ) use ( &$posts, $unsubscribed ) {
-			$this->urls[] = (string) $url;
-			if ( ( $args['method'] ?? '' ) === 'GET' ) {
-				$body = $unsubscribed === null
-					? array(
-						'code'    => 206,
-						'message' => 'not found',
-					)
-					: array(
-						'email'           => PipelineFixture::email_of( $this->user_id ),
-						'is_unsubscribed' => $unsubscribed,
-					);
-			} else {
-				$posts[] = $args['body'] ?? null;
-				$body    = array(
-					'code'    => 101,
-					'message' => 'OK',
-				);
-			}
-			return array(
-				'headers'  => array(),
-				'body'     => (string) wp_json_encode( $body ),
-				'response' => array(
-					'code'    => 200,
-					'message' => 'OK',
-				),
-				'cookies'  => array(),
-				'filename' => '',
+		$contact = $unsubscribed === null
+			? array(
+				'code'    => 206,
+				'message' => 'not found',
+			)
+			: array(
+				'email'           => PipelineFixture::email_of( $this->user_id ),
+				'is_unsubscribed' => $unsubscribed,
 			);
-		};
+		$read = static fn (): array => array(
+			'headers'  => array(),
+			'body'     => (string) wp_json_encode( $contact ),
+			'response' => array(
+				'code'    => 200,
+				'message' => 'OK',
+			),
+			'cookies'  => array(),
+			'filename' => '',
+		);
 
-		add_filter( 'pre_http_request', $fake, 10, 3 );
-		try {
-			do_action( EventQueue::FLUSH_HOOK );
-		} finally {
-			remove_filter( 'pre_http_request', $fake, 10 );
-		}
+		$posts = PipelineFixture::flush(
+			EventQueue::FLUSH_HOOK,
+			$read,
+			function ( string $url ): void {
+				$this->urls[] = $url;
+			}
+		);
 
 		return array_values(
 			array_filter(
@@ -329,29 +322,6 @@ final class OwnStockAlertsTest extends TestCase {
 				static fn ( $body ): bool => is_array( $body ) && isset( $body['autoresponder'] )
 			)
 		);
-	}
-
-	/**
-	 * @param array<string, string> $fields
-	 */
-	private function post( array $fields ): WP_REST_Response {
-		$request = new WP_REST_Request( 'POST', '/' . Constants::REST_NAMESPACE . '/stock-alert' );
-		$request->set_header( 'Sec-Fetch-Site', 'same-origin' );
-		$request->set_body_params(
-			$fields + array(
-				'product' => (string) $this->product_id,
-				'action'  => 'request',
-				'website' => '',
-			)
-		);
-		return rest_do_request( $request );
-	}
-
-	private function state(): WP_REST_Response {
-		$request = new WP_REST_Request( 'GET', '/' . Constants::REST_NAMESPACE . '/stock-alert' );
-		$request->set_header( 'Sec-Fetch-Site', 'same-origin' );
-		$request->set_query_params( array( 'product' => (string) $this->product_id ) );
-		return rest_do_request( $request );
 	}
 
 	/** The shopper's request's state, null when there is no row. */
@@ -393,13 +363,5 @@ final class OwnStockAlertsTest extends TestCase {
 		$prop      = new \ReflectionProperty( $bootstrap, 'smaily_clients' );
 		$prop->setAccessible( true );
 		$prop->setValue( $bootstrap, array() );
-	}
-
-	/** The route's counters — transients EnvScrub does not sweep. */
-	private function forget_transients(): void {
-		global $wpdb;
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
-		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", '\\_transient\\_smly\\_stock\\_rl\\_%', '\\_transient\\_timeout\\_smly\\_stock\\_rl\\_%' ) );
-		wp_cache_flush();
 	}
 }

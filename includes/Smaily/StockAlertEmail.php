@@ -13,6 +13,7 @@ defined( 'ABSPATH' ) || exit;
 
 use Smaily\Connect\Smaily\RecEngine\OrderPayloadBuilder;
 use Smaily\Connect\Smaily\RecEngine\StockAlertRequests;
+use Smaily\Connect\Smaily\RecEngine\StockAlerts;
 
 /**
  * CON-515: a store without a Campaign Intelligence connection sends the
@@ -102,24 +103,16 @@ final class StockAlertEmail {
 	 * @param array<string, mixed> $payload
 	 */
 	public function product( array $payload ): ?\WC_Product {
-		$product = $this->load_product( (int) ( $payload['product_id'] ?? 0 ) );
-		if ( $product === null || ! $product->is_type( array( 'simple', 'variation' ) ) || $product->get_status() !== 'publish' || ! $product->is_in_stock() ) {
-			return null;
-		}
-		if ( $product->is_type( 'variation' ) ) {
-			$parent = $this->load_product( (int) $product->get_parent_id() );
-			if ( $parent === null || $parent->get_status() !== 'publish' ) {
-				return null;
-			}
-		}
-
-		return $product;
+		$product = StockAlerts::eligible_product( (int) ( $payload['product_id'] ?? 0 ) );
+		return $product !== null && $product->is_in_stock() ? $product : null;
 	}
 
 	/**
 	 * Whether the shopper bought the product (that variation) in an order
 	 * placed after the request — an order that is a sale (not one of
 	 * OrderPayloadBuilder's non-sale statuses) and not cancelled or refunded.
+	 * The query asks only for those statuses; every such order is read, as
+	 * the product is found in its lines.
 	 *
 	 * @param array<string, mixed> $payload
 	 */
@@ -127,22 +120,26 @@ final class StockAlertEmail {
 		$user_id    = (int) ( $payload['user_id'] ?? 0 );
 		$product_id = (int) ( $payload['product_id'] ?? 0 );
 		$asked      = strtotime( (string) ( $payload['requested_at'] ?? '' ) . ' UTC' );
-		if ( $user_id <= 0 || $product_id <= 0 || $asked === false || ! function_exists( 'wc_get_orders' ) ) {
+		if ( $user_id <= 0 || $product_id <= 0 || $asked === false || ! function_exists( 'wc_get_orders' ) || ! function_exists( 'wc_get_order_statuses' ) ) {
 			return false;
 		}
 
-		$not_bought = array_merge( OrderPayloadBuilder::non_sale_wc_statuses(), array( 'cancelled', 'refunded' ) );
-		$orders     = wc_get_orders(
+		$statuses = self::bought_statuses();
+		if ( $statuses === array() ) {
+			return false;
+		}
+		$orders = wc_get_orders(
 			array(
 				'customer_id'  => $user_id,
 				'date_created' => '>' . $asked,
 				'type'         => 'shop_order',
+				'status'       => $statuses,
 				'limit'        => -1,
 			)
 		);
 
 		foreach ( is_array( $orders ) ? $orders : array() as $order ) {
-			if ( ! $order instanceof \WC_Order || in_array( $order->get_status(), $not_bought, true ) ) {
+			if ( ! $order instanceof \WC_Order ) {
 				continue;
 			}
 			foreach ( $order->get_items() as $item ) {
@@ -188,11 +185,23 @@ final class StockAlertEmail {
 		}
 	}
 
-	private function load_product( int $product_id ): ?\WC_Product {
-		if ( $product_id <= 0 || ! function_exists( 'wc_get_product' ) ) {
-			return null;
+	/**
+	 * The registered order statuses (`wc-` keys, wc_get_orders()'s default)
+	 * that count as bought: not one of OrderPayloadBuilder's non-sale
+	 * statuses, not cancelled or refunded.
+	 *
+	 * @return array<int, string>
+	 */
+	private static function bought_statuses(): array {
+		$not_bought = array_merge( OrderPayloadBuilder::non_sale_wc_statuses(), array( 'cancelled', 'refunded' ) );
+		$statuses   = array();
+		foreach ( array_keys( wc_get_order_statuses() ) as $key ) {
+			$key    = (string) $key;
+			$status = strpos( $key, 'wc-' ) === 0 ? substr( $key, 3 ) : $key;
+			if ( ! in_array( $status, $not_bought, true ) ) {
+				$statuses[] = $key;
+			}
 		}
-		$product = wc_get_product( $product_id );
-		return $product instanceof \WC_Product ? $product : null;
+		return $statuses;
 	}
 }

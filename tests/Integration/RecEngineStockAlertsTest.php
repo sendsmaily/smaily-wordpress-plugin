@@ -15,7 +15,6 @@ namespace Smaily\Connect\Tests\Integration;
 
 use PHPUnit\Framework\TestCase;
 use Smaily\Connect\Bootstrap;
-use Smaily\Connect\Constants;
 use Smaily\Connect\Integrations\WooCommerce\StockAlertAccount;
 use Smaily\Connect\Privacy\GdprHandler;
 use Smaily\Connect\Settings\RecEngineSettings;
@@ -30,10 +29,11 @@ use Smaily\Connect\Smaily\RecEngine\StockAlerts;
 use Smaily\Connect\Tests\Integration\Fixtures\RecEngineMockServer;
 use Smaily\Connect\Tests\Integration\Support\EnvScrub;
 use Smaily\Connect\Tests\Integration\Support\EnvSeed;
-use WP_REST_Request;
-use WP_REST_Response;
+use Smaily\Connect\Tests\Integration\Support\StockAlertRoute;
 
 final class RecEngineStockAlertsTest extends TestCase {
+
+	use StockAlertRoute;
 
 	private const GUEST = 'stock-guest@example.test';
 
@@ -366,29 +366,6 @@ final class RecEngineStockAlertsTest extends TestCase {
 
 	// --- helpers -----------------------------------------------------------
 
-	/**
-	 * @param array<string, string> $fields
-	 */
-	private function post( array $fields ): WP_REST_Response {
-		$request = new WP_REST_Request( 'POST', '/' . Constants::REST_NAMESPACE . '/stock-alert' );
-		$request->set_header( 'Sec-Fetch-Site', 'same-origin' );
-		$request->set_body_params(
-			$fields + array(
-				'product' => (string) $this->product_id,
-				'action'  => 'request',
-				'website' => '',
-			)
-		);
-		return rest_do_request( $request );
-	}
-
-	private function state(): WP_REST_Response {
-		$request = new WP_REST_Request( 'GET', '/' . Constants::REST_NAMESPACE . '/stock-alert' );
-		$request->set_header( 'Sec-Fetch-Site', 'same-origin' );
-		$request->set_query_params( array( 'product' => (string) $this->product_id ) );
-		return rest_do_request( $request );
-	}
-
 	private function account(): StockAlertAccount {
 		return new StockAlertAccount( Bootstrap::instance()->stock_alerts(), new StockAlertRequests() );
 	}
@@ -457,19 +434,6 @@ final class RecEngineStockAlertsTest extends TestCase {
 		wp_set_auth_cookie( $this->user_id );
 		remove_action( 'set_logged_in_cookie', $capture );
 		$_COOKIE[ LOGGED_IN_COOKIE ] = $captured;
-	}
-
-	/**
-	 * The §12 cache, the 404 mark and the route's counters — transients,
-	 * which EnvScrub does not sweep, and the counters outlive a run.
-	 */
-	private static function forget_transients(): void {
-		global $wpdb;
-		delete_transient( StockAlerts::LIVE_CACHE_KEY );
-		delete_transient( StockAlerts::UNAVAILABLE_KEY );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
-		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", '\\_transient\\_smly\\_stock\\_rl\\_%', '\\_transient\\_timeout\\_smly\\_stock\\_rl\\_%' ) );
-		wp_cache_flush();
 	}
 
 	private function rows_of( string $event_type ): int {

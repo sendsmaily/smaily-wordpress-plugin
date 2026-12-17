@@ -435,17 +435,35 @@ final class Flusher {
 		if ( $this->mode === null ) {
 			$this->mode = new ContactSyncMode();
 		}
+		$mode = $this->mode;
 
+		return $this->read_contact(
+			$payload,
+			fn ( Client $client, string $account ): string => AutomationConsent::refusal( $client, $email, $payload, $mode, $this->carry_over, $account )
+		);
+	}
+
+	/**
+	 * Run a read of the contact in the account contact sync keeps it in
+	 * (CON-446): $read gets that account's client and key. A read that
+	 * fails throws, so the row takes the normal retry path and nothing is
+	 * sent blind; its request is kept for the Event Log (F3-44).
+	 *
+	 * @param array<string, mixed>           $payload
+	 * @param callable(Client, string): string $read
+	 *
+	 * @throws ApiException When Smaily cannot be read.
+	 */
+	private function read_contact( array $payload, callable $read ): string {
 		if ( $this->accounts === null ) {
 			$this->accounts = new ContactAccount();
 		}
 
-		// The contact is read where contact sync keeps it (CON-446).
 		$language = isset( $payload['language'] ) ? (string) $payload['language'] : '';
 		$account  = $this->accounts->for_language( $language );
 		$client   = ( $this->client_factory )( $account );
 		try {
-			return AutomationConsent::refusal( $client, $email, $payload, $this->mode, $this->carry_over, $account );
+			return $read( $client, $account );
 		} catch ( ApiException $e ) {
 			// The read that failed: another account's (CON-482), else the own one.
 			$this->current_exchange = ( $this->carry_over !== null ? $this->carry_over->exchange_of( $e ) : null ) ?? $client->last_exchange();
@@ -478,16 +496,10 @@ final class Flusher {
 			return;
 		}
 
-		if ( $this->accounts === null ) {
-			$this->accounts = new ContactAccount();
-		}
-		$client = ( $this->client_factory )( $this->accounts->for_language( isset( $payload['language'] ) ? (string) $payload['language'] : '' ) );
-		try {
-			$refused = AutomationConsent::subscribed_refusal( $client, $email );
-		} catch ( ApiException $e ) {
-			$this->current_exchange = $client->last_exchange();
-			throw $e;
-		}
+		$refused = $this->read_contact(
+			$payload,
+			static fn ( Client $client ): string => AutomationConsent::subscribed_refusal( $client, $email )
+		);
 		if ( $refused !== '' ) {
 			$this->stock_alert->forget( $payload );
 			$this->skip_note   = self::NOTE_NOT_SUBSCRIBED;
