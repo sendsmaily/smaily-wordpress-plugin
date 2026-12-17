@@ -231,6 +231,10 @@ final class EnvScrub {
 			\Smaily\Connect\Activation::OPTION_PRICE_BASIS_CHECKED,
 			// Same again (CON-527): the one-time full catalogue resend.
 			\Smaily\Connect\Activation::OPTION_CATALOG_RESENT,
+			// Same again (CON-515): the back-in-stock hand-over's marker and
+			// its lock, asserted on by StockAlertHandOverTest.
+			\Smaily\Connect\Smaily\RecEngine\StockAlertHandOver::OPTION,
+			\Smaily\Connect\Smaily\RecEngine\StockAlertHandOver::LOCK,
 		) );
 		foreach ( $keys_to_flush as $key ) {
 			wp_cache_delete( (string) $key, 'options' );

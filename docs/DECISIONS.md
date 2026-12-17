@@ -14978,6 +14978,64 @@ CON-520 (OptOutMemory), CON-446 (ContactAccount). Pinned by
 Pinned by `OwnStockAlertsTest`, `FlusherTest`, `GdprHandlerTest`,
 `QueueJanitorTest`, `StockAlertEndpointTest` (unit),
 `stock-alert-core.test.ts`, and `OwnStockAlertGuestsTest` (integration).
+**Addendum (PR 3 of 3 — the hand-over on connect; Erkki approved the design
+and decided the open points 2026-12-17):**
+- **When:** not at the connect. The products import that the connection
+  starts is held back first, and §6c refuses a request for a product the
+  engine does not know. A products import that COMPLETES (its tick,
+  `Bootstrap::on_backfill_tick()`, whatever started it — the sequence or
+  Import now) queues one job (`smly_rec_stock_alert_hand_over`, group
+  `smaily-connect-stock-alert`, `StockAlertHandOver::run()`). A failed,
+  stalled or held-back import hands nothing over; the store's own email
+  keeps the requests until a products import completes.
+- **Which requests are the store's own:** those made before the connection.
+  `RecEngineSettings::store()` writes `smly_rec_stock_alert_hand_over` =
+  `{connected_at}` only when the store was not connected before the
+  exchange (a new token over a live connection keeps the hand-over as it
+  stands; a store connected before this release has no marker and nothing
+  to hand over). Between the connection and the hand-over the storefront
+  and the route already go the engine's way (`is_connected()` stays the
+  branch key); a restock still sends the store's email for a request made
+  before `connected_at` (`StockAlertHandOver::own_until()`), and closes the
+  others as CON-516 does.
+- **What:** each open signed-in request made before the connection goes as
+  a `stock_alert.request` row with its own time, its consent and
+  `source: import` (§6c); each open guest request as a
+  `stock_alert.guest_request` row, and the guest's row is deleted (rule 8:
+  the engine path keeps no copy of a typed address). `StockAlertFlusher`
+  sends them as today: the customer first for a signed-in shopper; a request
+  the engine skips or refuses deletes the store's copy, counts in the debug
+  log only (Erkki: delete quietly). A request that could not be queued keeps
+  the marker open and the job runs again a minute later.
+- **One way only:** the restock job and the hand-over take one lock —
+  `Support\UpgradeLock` on its own option row `smly_rec_stock_alert_lock`
+  (5-minute takeover), the same INSERT-IGNORE / compare-and-set mechanism
+  as the upgrade's. Inside the lock the restock job reads the marker past
+  the option cache; a job that finds the lock taken runs again a minute
+  later. A request closed by the restock job is not open any more, so the
+  hand-over does not send it; a request handed over gets no store email.
+  Emails already queued before the hand-over still go.
+- **The marker:** `{connected_at, handed_over_at}` once done — once per
+  connection. Autoload off, in EnvScrub's list, deleted by uninstall (the
+  `smly_rec_*` sweep).
+- **The button switch:** when the store's own switch is on at the
+  hand-over, `smly_plus_rec_stock_alerts` is switched on (Erkki). The
+  requests wait in the engine until its back-in-stock email is live.
+- **Disconnect (Erkki: the store's own email takes over):** Disconnect
+  deletes the marker. Not connected, the store's own branch serves every
+  open signed-in row in `smly_rec_stock_alert`, the engine path's included
+  (same columns); its send-time checks (product, bought since, the
+  subscribed rule) apply as to any request. Guests' requests made while
+  connected live only in the engine and are lost — the docs say so. A later
+  connection hands over again.
+- **Gaps:** a product that comes back between the hand-over and the engine
+  storing the request waits for its next restock (§6c: a request made
+  while the product is in stock waits for the next change). A guest request
+  still waiting for the Smaily subscribed check at the hand-over is kept in
+  the guest table afterwards, never handed over or served, and expires
+  after 90 days.
+Pinned by `OwnStockAlertsTest` (unit) and `StockAlertHandOverTest`
+(integration).
 
 ### CON-530 — One card per automation email: the button switch on the back-in-stock card, a discount code for the store's own back-in-stock alert, "Edit design" only with Campaign Intelligence (Erkki, 2026-12-17)
 

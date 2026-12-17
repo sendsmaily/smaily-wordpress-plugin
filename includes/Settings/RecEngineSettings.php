@@ -16,6 +16,7 @@ use Smaily\Connect\Smaily\RecEngine\Client;
 use Smaily\Connect\Smaily\RecEngine\Backfill\HistoryProgress;
 use Smaily\Connect\Smaily\RecEngine\Backfill\ImportsOnConnect;
 use Smaily\Connect\Smaily\RecEngine\ExchangeResult;
+use Smaily\Connect\Smaily\RecEngine\StockAlertHandOver;
 use Smaily\Connect\Support\DebugLog;
 use Smaily\Connect\Support\Url;
 use Throwable;
@@ -295,6 +296,12 @@ class RecEngineSettings {
 		// The same goes for the workflows another tenant pushed (CON-173):
 		// the next read of the new tenant's design list stores its own.
 		delete_option( EmailDesignWorkflows::OPTION );
+		// A new connection: the back-in-stock requests the store's own
+		// email holds go to the engine once (CON-515). A new exchange over a
+		// live connection keeps the hand-over as it stands.
+		if ( ! $this->is_connected() ) {
+			StockAlertHandOver::begin();
+		}
 		// connected is autoloaded — boot payload reads it on every
 		// admin page, so the alloptions cache makes the gate cheap.
 		update_option( self::OPTION_CONNECTED, true, true );
@@ -374,6 +381,9 @@ class RecEngineSettings {
 			// Nothing more is reported for the history import this
 			// connection began (CON-248).
 			HistoryProgress::OPTION,
+			// The store's own back-in-stock email takes the requests it
+			// still holds; a new connection hands them over again (CON-515).
+			StockAlertHandOver::OPTION,
 		);
 		foreach ( $keys as $key ) {
 			delete_option( $key );

@@ -22,7 +22,9 @@ use Smaily\Connect\Smaily\RecEngine\Support\SkuResolver;
 use Smaily\Connect\Smaily\StockAlertEmail;
 use Smaily\Connect\Smaily\StockAlertGuests;
 use Smaily\Connect\Support\ContactLanguageResolver;
+use Smaily\Connect\Smaily\RecEngine\Backfill\AbstractBackfillJob;
 use Smaily\Connect\Support\DebugLog;
+use Smaily\Connect\Support\UpgradeLock;
 
 /**
  * The rules of contract §6c's "What each connector builds" (CON-360), for a
@@ -74,6 +76,12 @@ use Smaily\Connect\Support\DebugLog;
  *     save or the checkout request; on_restock() closes each open request,
  *     a guest's too, and queues one `automation.stock_alert` email row for
  *     it. With the switch off the requests close as before, nothing sent.
+ *
+ * A store that connects Campaign Intelligence hands its requests to the
+ * engine once its products import completed (StockAlertHandOver, §6c rule
+ * 10). Until then a restock still sends the store's email for the requests
+ * made before the connection; a request made after it goes the engine's
+ * way.
  *
  * Not final: unit tests double the clock and the product lookup.
  */
@@ -375,9 +383,10 @@ class StockAlerts {
 			return;
 		}
 
-		$id     = (int) $product->get_id();
-		$guests = $this->own() ? $this->guests() : null;
-		if ( $this->own_sending() ) {
+		$id        = (int) $product->get_id();
+		$own_until = $this->own_until();
+		$guests    = $own_until !== null ? $this->guests() : null;
+		if ( $own_until !== null && $this->own_enabled() ) {
 			// CON-515: the emails are queued in a job, never in this request.
 			if ( $this->requests->open_for_product( $id ) !== array() || ( $guests !== null && $guests->has_open( $id ) ) ) {
 				$this->schedule_restock( $id );
@@ -398,6 +407,12 @@ class StockAlerts {
 	 * A product sold out again before the job ran keeps its requests open.
 	 * The Flusher checks the product again, and the shopper, when it sends.
 	 *
+	 * Connected to Campaign Intelligence, only a request made before the
+	 * connection gets the store's email, and only until the hand-over
+	 * (StockAlertHandOver::own_until()); the job takes the hand-over's lock,
+	 * so a request goes one way only. It runs again a minute later when the
+	 * hand-over holds the lock.
+	 *
 	 * @param int|string $product_id
 	 */
 	public function on_restock( $product_id ): void {
@@ -409,10 +424,26 @@ class StockAlerts {
 			return;
 		}
 
-		$send      = $this->own_sending();
+		$lock = $this->hand_over_lock();
+		if ( ! $lock->acquire() ) {
+			$this->retry_restock( (int) $product->get_id() );
+			return;
+		}
+		try {
+			$this->restock( $product );
+		} finally {
+			$lock->release();
+		}
+	}
+
+	/** on_restock() inside the lock. */
+	private function restock( \WC_Product $product ): void {
+		$own_until = $this->own_until( true );
+		$send      = $own_until !== null && $this->own_enabled();
 		$closed_at = gmdate( 'Y-m-d H:i:s', $this->now() );
 		foreach ( $this->requests->open_for_product( (int) $product->get_id() ) as $request ) {
-			if ( ! $this->requests->close_one_restocked( (int) $request['id'], $closed_at ) || ! $send ) {
+			if ( ! $this->requests->close_one_restocked( (int) $request['id'], $closed_at ) || ! $send
+				|| (int) strtotime( (string) $request['requested_at'] . ' UTC' ) >= $own_until ) {
 				continue;
 			}
 			$user = $this->user( (int) $request['user_id'] );
@@ -535,9 +566,25 @@ class StockAlerts {
 		return $this->workflow_chosen;
 	}
 
-	/** Not connected to Campaign Intelligence and the store's own email can go out. */
-	private function own_sending(): bool {
-		return $this->own() && $this->own_enabled();
+	/**
+	 * Requests made before this time are the store's own email's (CON-515,
+	 * StockAlertHandOver::own_until()); null: none. Protected for unit tests.
+	 */
+	protected function own_until( bool $fresh = false ): ?int {
+		return StockAlertHandOver::own_until( $this->settings, $fresh );
+	}
+
+	/** The lock the restock job shares with the hand-over. Protected for unit tests. */
+	protected function hand_over_lock(): UpgradeLock {
+		return StockAlertHandOver::lock();
+	}
+
+	/** Run the restock job again a minute later, unless a copy waits. Protected for unit tests. */
+	protected function retry_restock( int $product_id ): void {
+		if ( ! function_exists( 'as_schedule_single_action' ) || AbstractBackfillJob::action_pending( StockAlertEmail::RESTOCK_HOOK, StockAlertEmail::AS_GROUP, array( $product_id ) ) ) {
+			return;
+		}
+		as_schedule_single_action( time() + StockAlertHandOver::RETRY_SECONDS, StockAlertEmail::RESTOCK_HOOK, array( $product_id ), StockAlertEmail::AS_GROUP );
 	}
 
 	/** Schedule the restock job once per product. Protected for unit tests. */

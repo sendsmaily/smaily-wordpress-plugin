@@ -123,6 +123,31 @@ class StockAlertRequests extends AbstractStockAlertTable {
 		return is_array( $rows ) ? $rows : array();
 	}
 
+	/**
+	 * Every open request made before a time, oldest first — the requests the
+	 * store's own email held when the store connected Campaign Intelligence,
+	 * handed to the engine once (CON-515, StockAlertHandOver).
+	 *
+	 * @param string $before UTC 'Y-m-d H:i:s'.
+	 *
+	 * @return array<int, array{id: string, user_id: string, product_id: string, requested_at: string, marketing_consent: string}>
+	 */
+	public function open_before( string $before ): array {
+		global $wpdb;
+		$table = $this->table();
+
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT id, user_id, product_id, requested_at, marketing_consent FROM {$table} WHERE state = %s AND requested_at < %s ORDER BY id",
+				self::STATE_OPEN,
+				$before
+			),
+			ARRAY_A
+		);
+
+		return is_array( $rows ) ? $rows : array();
+	}
+
 	/** Delete one row — a request whose email Smaily's consent refused (CON-515). */
 	public function delete( int $id ): void {
 		global $wpdb;

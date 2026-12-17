@@ -108,6 +108,32 @@ class StockAlertGuests extends AbstractStockAlertTable {
 	}
 
 	/**
+	 * Every open request, oldest first — handed to Campaign Intelligence
+	 * once when the store connects it (CON-515, StockAlertHandOver).
+	 *
+	 * @return array<int, array{id: string, email: string, product_id: string, requested_at: string}>
+	 */
+	public function open_all(): array {
+		global $wpdb;
+		$table = $this->table();
+
+		$rows = $wpdb->get_results(
+			$wpdb->prepare( "SELECT id, email, product_id, requested_at FROM {$table} WHERE state = %s ORDER BY id", self::STATE_OPEN ),
+			ARRAY_A
+		);
+
+		return is_array( $rows ) ? $rows : array();
+	}
+
+	/** Delete one open request — handed to Campaign Intelligence, which keeps the only copy (§6c rule 8). */
+	public function delete_open( int $id ): void {
+		global $wpdb;
+		$table = $this->table();
+
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE id = %d AND state = %s", $id, self::STATE_OPEN ) );
+	}
+
+	/**
 	 * Delete one request whose email is done — unless the guest asked again
 	 * meanwhile and it is open.
 	 */

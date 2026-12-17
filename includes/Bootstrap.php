@@ -90,6 +90,7 @@ use Smaily\Connect\Smaily\RecEngine\OrderFlusher;
 use Smaily\Connect\Smaily\RecEngine\OrderPayloadBuilder;
 use Smaily\Connect\Smaily\RecEngine\PrivacyRequests;
 use Smaily\Connect\Smaily\RecEngine\StockAlertFlusher;
+use Smaily\Connect\Smaily\RecEngine\StockAlertHandOver;
 use Smaily\Connect\Smaily\RecEngine\StockAlertRequests;
 use Smaily\Connect\Smaily\RecEngine\StockAlerts;
 use Smaily\Connect\Smaily\StockAlertEmail;
@@ -259,6 +260,8 @@ final class Bootstrap {
 		add_action( StockAlertFlusher::FLUSH_HOOK, array( $this, 'on_flush_stock_alert_queue' ) );
 		// A restocked product's own back-in-stock emails, queued in a job (CON-515).
 		add_action( StockAlertEmail::RESTOCK_HOOK, array( $this, 'on_stock_alert_restock' ), 10, 1 );
+		// The store's own requests go to Campaign Intelligence once it is connected (CON-515).
+		add_action( StockAlertHandOver::HOOK, array( $this, 'on_stock_alert_hand_over' ) );
 
 		// smly_plus_contact_sync is the surviving legacy-bridge tick name
 		// (the callback no longer bridges to legacy hooks — F3-48.3).
@@ -462,8 +465,13 @@ final class Bootstrap {
 		}
 
 		// A Campaign Intelligence import ended: the next import of the
-		// sequence a connection started begins now (CON-247).
+		// sequence a connection started begins now (CON-247). A completed
+		// products import lets the store's own back-in-stock requests go to
+		// the engine (CON-515).
 		if ( $job instanceof AbstractBackfillJob ) {
+			if ( $job_type === 'products' ) {
+				$this->stock_alert_hand_over()->after_products_import();
+			}
 			$this->imports_on_connect()->advance();
 		}
 	}
@@ -1319,6 +1327,13 @@ final class Bootstrap {
 	}
 
 	/**
+	 * Action Scheduler callback for StockAlertHandOver::HOOK (CON-515).
+	 */
+	public function on_stock_alert_hand_over(): void {
+		$this->stock_alert_hand_over()->run();
+	}
+
+	/**
 	 * Declare compatibility with WooCommerce High-Performance Order Storage.
 	 *
 	 * Required because the BETA fork uses wc_get_order() / wc_get_orders() and
@@ -1614,6 +1629,11 @@ final class Bootstrap {
 		}
 
 		return $this->stock_alerts[ $site ];
+	}
+
+	/** The hand-over of the store's own back-in-stock requests to Campaign Intelligence (CON-515). */
+	public function stock_alert_hand_over(): StockAlertHandOver {
+		return new StockAlertHandOver( $this->rec_engine_settings(), $this->ingest_queue(), new StockAlertRequests() );
 	}
 
 	public function stock_alert_button(): StockAlertButton {
