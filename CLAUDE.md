@@ -2119,6 +2119,28 @@ like welcome / first order / abandoned cart (`AutomationDiscount::FIELDS`
 names `stock_alert_coupon_code` / `…_expires_at`, gated by
 `StockAlerts::own_switch_on()`). A transactional email never gets one
 (DECISIONS "CON-530").
+**Connecting hands the store's own requests to the engine once (CON-515
+PR 3, `RecEngine\StockAlertHandOver`).** `RecEngineSettings::store()`
+opens it (`smly_rec_stock_alert_hand_over` = `{connected_at}`) only when
+the store was not connected; Disconnect deletes it. A COMPLETED products
+import (`Bootstrap::on_backfill_tick()`) queues the job
+`smly_rec_stock_alert_hand_over`: the open signed-in requests made before
+`connected_at` go as `stock_alert.request` (`source: import`), the open
+guest rows as `stock_alert.guest_request` and are deleted; the own switch on
+turns the engine's button switch on; the marker gets `handed_over_at`.
+Until then a restock still sends the store's email for the requests made
+before the connection — `StockAlertHandOver::own_until()` is the one rule
+(PHP_INT_MAX not connected, `connected_at` before the hand-over, null
+after); never branch on the marker anywhere else. The restock job and the
+hand-over share ONE lock (`StockAlertHandOver::lock()`, an `UpgradeLock` on
+its own option row) and re-read the marker inside it, past the option
+cache; a job that finds it taken runs again a minute later — keep a new
+path that sends a store request inside that lock.
+**Integration-test trap:** connecting through the setup-exchange route now
+writes the marker (EnvSeed::connect() too, through `store()`), and a
+completed products import queues the hand-over job — run it with
+`do_action( StockAlertHandOver::HOOK )` and unschedule the
+`smaily-connect-stock-alert` group in tearDown (`StockAlertHandOverTest`).
 
 ### An Elementor repeater row field needs an explicit `default` (PRO-3872)
 A repeater whose `fields` are raw arrays (not `Elementor\Repeater::add_control()`)
