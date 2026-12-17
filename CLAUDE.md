@@ -2485,6 +2485,14 @@ $enabled, $order, null )`) — check the real firing call site (`grep -n
 "do_action( '<hook>'"` in the WC/plugin source) before hand-rolling a
 shortened `do_action()`/`apply_filters()` in a test.
 
+### `REST_REQUEST` stays defined for the rest of the suite once a test uses `RestRequestHelper`
+Its `post()`/`put()`/`get()` define the constant, and a constant cannot be
+undefined — so every later test runs "inside" a REST request. A test that
+reads an admin-ajax answer from `wp_send_json()` then gets a `_doing_it_wrong`
+notice printed in front of the JSON (WP_DEBUG display is on): it passes alone
+and fails in the full suite. Silence that one notice in the test with the
+`doing_it_wrong_trigger_error` filter, as `NoticeDismissTest` does.
+
 ### Engine-side automations config is TENANT-scoped — walk residue is visible to real stores
 `/api/v1/automations/config` rows live per TENANT, not per store/connection —
 every store connected to the same tenant (the sandbox is shared by the dev
