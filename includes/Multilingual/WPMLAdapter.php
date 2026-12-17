@@ -83,7 +83,7 @@ final class WPMLAdapter implements DetectorInterface {
 
 		$permalink = $this->in_language(
 			$language,
-			static fn () => apply_filters( 'wpml_permalink', get_permalink( $translated_id ), $language )
+			fn () => $this->permalink_in( $translated_id, $language )
 		);
 
 		return is_string( $permalink ) ? $permalink : null;
@@ -96,23 +96,29 @@ final class WPMLAdapter implements DetectorInterface {
 		$description = array();
 		$url         = array();
 
-		foreach ( $languages as $lang ) {
-			$translated_id = $this->get_translated_post_id( $post_id, $lang );
-			if ( $translated_id === null ) {
-				continue;
+		// One switch per language and one restore of the request's language
+		// for the whole loop, also when a lookup throws (in_language()).
+		$previous = $this->previous_language();
+		$switched = false;
+		try {
+			foreach ( $languages as $lang ) {
+				$translated_id = $this->get_translated_post_id( $post_id, $lang );
+				if ( $translated_id === null ) {
+					continue;
+				}
+
+				do_action( 'wpml_switch_language', $lang );
+				$switched  = true;
+				$permalink = $this->permalink_in( $translated_id, $lang );
+
+				$name[ $lang ]        = (string) get_the_title( $translated_id );
+				$description[ $lang ] = (string) get_post_field( 'post_excerpt', $translated_id );
+				$url[ $lang ]         = is_string( $permalink ) ? $permalink : '';
 			}
-
-			list( $title, $permalink ) = $this->in_language(
-				$lang,
-				static fn (): array => array(
-					get_the_title( $translated_id ),
-					apply_filters( 'wpml_permalink', get_permalink( $translated_id ), $lang ),
-				)
-			);
-
-			$name[ $lang ]        = (string) $title;
-			$description[ $lang ] = (string) get_post_field( 'post_excerpt', $translated_id );
-			$url[ $lang ]         = is_string( $permalink ) ? $permalink : '';
+		} finally {
+			if ( $switched ) {
+				do_action( 'wpml_switch_language', $previous );
+			}
 		}
 
 		return array(
@@ -139,12 +145,29 @@ final class WPMLAdapter implements DetectorInterface {
 	 * @return mixed What $lookup returns.
 	 */
 	private function in_language( string $language, callable $lookup ) {
-		$previous = apply_filters( 'wpml_current_language', null );
+		$previous = $this->previous_language();
 		do_action( 'wpml_switch_language', $language );
 		try {
 			return $lookup();
 		} finally {
-			do_action( 'wpml_switch_language', is_string( $previous ) ? $previous : null );
+			do_action( 'wpml_switch_language', $previous );
 		}
+	}
+
+	/** The request's WPML language, to switch back to; null when unknown. */
+	private function previous_language(): ?string {
+		$current = $this->get_current_language();
+
+		return $current !== '' ? $current : null;
+	}
+
+	/**
+	 * The translation's address in $lang — read while WPML is switched to
+	 * $lang (in_language()).
+	 *
+	 * @return mixed What `wpml_permalink` returns.
+	 */
+	private function permalink_in( int $translated_id, string $lang ) {
+		return apply_filters( 'wpml_permalink', get_permalink( $translated_id ), $lang );
 	}
 }

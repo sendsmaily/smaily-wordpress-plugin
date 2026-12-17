@@ -96,7 +96,7 @@ final class WPMLAdapterTest extends TestCase {
 			$translations['product_url']
 		);
 		self::assertSame( array( 'fi' => 'Nimi 101 (fi)', 'et' => 'Nimi 102 (et)' ), $translations['name'] );
-		self::assertSame( array( 'fi', 'et', 'et', 'et' ), $this->switches, 'Switched per language, then back to the request language each time.' );
+		self::assertSame( array( 'fi', 'et', 'et' ), $this->switches, 'Switched per language, then back to the request language once.' );
 		self::assertSame( 'et', $this->current );
 	}
 

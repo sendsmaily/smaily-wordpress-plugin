@@ -97,7 +97,7 @@ class CatalogHookHandler {
 	public const EVENT_CATALOG_DELETE = 'catalog.delete';
 	public const EVENT_CATALOG_REMOVE = 'catalog.remove';
 
-	/** @var array<string, bool> per-request dedupe keyed by "{event}:{product_id}". */
+	/** @var array<string, bool> per-request dedupe keyed by "{event}:{product_id}", and enqueue_sync()'s "sync:{decision}:{product_id}:{children}". */
 	private static array $seen = array();
 
 	private IngestQueue $queue;
@@ -329,6 +329,16 @@ class CatalogHookHandler {
 	 * goes out as the in_stock=false removal (PRO-3884).
 	 */
 	private function enqueue_sync( \WC_Product $product, bool $published ): void {
+		// A variable product's save and wc_scheduled_sales() fire
+		// woocommerce_update_product_variation once per variation, and a
+		// checkout adds the stock hooks: each landed here and loaded every
+		// variation (expand()) only for the per-unit check to skip them all.
+		// The same product, decision and variations already queued in this
+		// request queue nothing new, so stop before expand() (CON-527).
+		$children = $product->is_type( 'variable' ) ? $product->get_children() : array();
+		if ( $this->already_seen( $published ? 'sync:publish' : 'sync:remove', $product->get_id() . ':' . implode( ',', $children ) ) ) {
+			return;
+		}
 		foreach ( $this->builder->expand( $product ) as $unit ) {
 			if ( $published ) {
 				$this->enqueue_upsert( $unit );

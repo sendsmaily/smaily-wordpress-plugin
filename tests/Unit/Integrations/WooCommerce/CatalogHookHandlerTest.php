@@ -24,6 +24,9 @@ final class CatalogHookHandlerTest extends TestCase {
 
 	use StubsConnectionPrefix;
 
+	/** @var object|null The last handler()'s builder double (counts expand()). */
+	private $builder = null;
+
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
@@ -134,6 +137,28 @@ final class CatalogHookHandlerTest extends TestCase {
 
 		self::assertSame( array( CatalogHookHandler::EVENT_CATALOG_UPSERT, CatalogHookHandler::EVENT_CATALOG_UPSERT ), array_column( $queue->enqueued, 'type' ) );
 		self::assertSame( array( '101', '102' ), array_column( $queue->enqueued, 'entity_id' ) );
+	}
+
+	public function test_a_sale_run_over_every_variation_expands_the_variable_product_once(): void {
+		// wc_scheduled_sales() saves each variation of a variable product:
+		// one woocommerce_update_product_variation per variation, each a
+		// save of the same variable product (CON-527).
+		$queue      = $this->fake_queue();
+		$parent     = $this->fake_product( 50, '' );
+		$variations = array(
+			$this->fake_product( 101, 'V-1', 'food/dry', 'https://shop.test/p', 50 ),
+			$this->fake_product( 102, 'V-2', 'food/dry', 'https://shop.test/p', 50 ),
+			$this->fake_product( 103, 'V-3', 'food/dry', 'https://shop.test/p', 50 ),
+		);
+		$handler    = $this->handler( $queue, true, array( 50 => $parent ), $variations );
+
+		foreach ( $variations as $variation ) {
+			$handler->on_update_product( $variation->get_id(), $variation );
+		}
+
+		self::assertSame( array( '101', '102', '103' ), array_column( $queue->enqueued, 'entity_id' ) );
+		self::assertSame( array_fill( 0, 3, CatalogHookHandler::EVENT_CATALOG_UPSERT ), array_column( $queue->enqueued, 'type' ) );
+		self::assertSame( 1, $this->builder->expand_calls, 'The variations are loaded once per request, not once per variation.' );
 	}
 
 	public function test_an_update_of_an_unpublished_product_enqueues_the_removal(): void {
@@ -617,11 +642,13 @@ final class CatalogHookHandlerTest extends TestCase {
 		$builder = new class( $expand_units ) extends CatalogPayloadBuilder {
 			/** @var array<int, \WC_Product> */
 			private array $units;
+			public int $expand_calls = 0;
 			/** @param array<int, \WC_Product> $units */
 			public function __construct( array $units ) {
 				$this->units = $units;
 			}
 			public function expand( \WC_Product $product ): array {
+				++$this->expand_calls;
 				return $this->units;
 			}
 			public function build( \WC_Product $product, string $event_uuid ): array {
@@ -670,7 +697,8 @@ final class CatalogHookHandlerTest extends TestCase {
 			}
 		};
 
-		$detector = $detector ?? $this->detector( array() );
+		$this->builder = $builder;
+		$detector      = $detector ?? $this->detector( array() );
 
 		return new class( $queue, $builder, $settings, $detector, $products_by_id, $status_map, $type_map ) extends CatalogHookHandler {
 			/** @var array<int, \WC_Product> */

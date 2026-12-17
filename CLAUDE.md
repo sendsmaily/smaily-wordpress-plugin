@@ -510,9 +510,10 @@ WPML and WooCommerce Multilingual build a product's address — the translated
 product base (`tuote`/`toode`) and slug — in the CURRENT language, which in an
 Action Scheduler run or an admin request is not the translation's: every
 language then got the original-language address with only the prefix changed.
-`WPMLAdapter` reads each language's permalink and title inside `in_language()`
-(`wpml_switch_language`, the previous language restored in a `finally`). A new
-per-language read in that adapter goes through it. WPML is paid and not in
+`WPMLAdapter` reads each language's permalink and title with WPML switched to
+that language (`wpml_switch_language`, the previous language restored in a
+`finally`: `in_language()` around one read, once around `get_translations()`'s
+loop). A new per-language read in that adapter runs while switched. WPML is paid and not in
 wp-env: `WPMLAdapterTest` plays it through Brain Monkey filters and actions.
 Polylang needs no switch (it links by the post's language);
 `PolylangProductTranslationsTest` proves it on real Polylang. **Integration-test
