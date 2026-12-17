@@ -13,7 +13,6 @@ defined( 'ABSPATH' ) || exit;
 
 use Smaily\Connect\Multilingual\DetectorFactory;
 use Smaily\Connect\Multilingual\DetectorInterface;
-use Smaily\Connect\Multilingual\SiteLocaleAdapter;
 use Smaily\Connect\Settings\SetupState;
 use Smaily\Connect\Smaily\CartSessionStore;
 
@@ -370,20 +369,12 @@ class CartHookHandler {
 	 * store's multilingual plugin reports it for this request (PRO-4253) —
 	 * the reminder is prepared later, in a scheduled run that cannot know it.
 	 * Read once per tracked change, on the shopper's own request; the
-	 * ContactLanguageResolver normalises and clamps it at send time.
-	 *
-	 * '' (record nothing) when no multilingual plugin can tell: on a
-	 * single-language store the "current language" is the site locale, which
-	 * is never a contact language source (F3-47). TranslatePress reports the
-	 * shopper's storefront language like WPML and Polylang (CON-203).
+	 * ContactLanguageResolver normalises and clamps it at send time. ''
+	 * (record nothing) when no multilingual plugin can tell
+	 * (DetectorFactory::storefront_language()).
 	 */
 	private function storefront_language(): string {
-		$detector = $this->detector ?? DetectorFactory::create();
-		if ( $detector instanceof SiteLocaleAdapter ) {
-			return '';
-		}
-
-		return trim( $detector->get_current_language() );
+		return DetectorFactory::storefront_language( $this->detector );
 	}
 
 	/**

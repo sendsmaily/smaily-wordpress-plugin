@@ -35,6 +35,11 @@ use Smaily\Connect\Integrations\WooCommerce\HookHandler;
  *                               the store's own back-in-stock email (CON-515),
  *                               after StockAlertEmail's product checks and
  *                               AutomationConsent::subscribed_refusal()
+ *   stock_alert.own_guest_request → kept in StockAlertGuests when
+ *                               AutomationConsent::subscribed_refusal() lets
+ *                               it, else dropped; nothing is posted. The
+ *                               finished rows are deleted after every flush:
+ *                               the payload holds the address the guest typed
  *
  * `automation.abandoned_cart` rows are NOT drained here — the dedicated
  * CartFlusher owns them on its own AS action (PRO-1195); pending() excludes
@@ -116,6 +121,9 @@ final class Flusher {
 
 	/** The Event Log note on a back-in-stock email Smaily's consent refused (CON-515). */
 	public const NOTE_NOT_SUBSCRIBED = 'the back-in-stock email goes only to a contact Smaily holds as subscribed (see the reason) — nothing was sent, and the store removed the request';
+
+	/** The Event Log note on a guest's back-in-stock request that was kept (CON-515). */
+	public const NOTE_GUEST_REQUEST_KEPT = 'Smaily holds the address as subscribed — the store keeps the guest\'s back-in-stock request; nothing was sent';
 
 	/** The Event Log note on an automation with no workflow chosen (CON-431). */
 	public const NOTE_NO_WORKFLOW = 'no workflow is chosen for this email — nothing was sent';
@@ -240,6 +248,10 @@ final class Flusher {
 			$this->record_exchange( $id );
 		}
 
+		// A guest's back-in-stock request holds the address the guest typed:
+		// once it is done, the row goes (CON-515).
+		$this->queue->delete_finished( array( StockAlertEmail::EVENT_GUEST_REQUEST ) );
+
 		return $stats;
 	}
 
@@ -296,6 +308,14 @@ final class Flusher {
 
 			case StockAlertEmail::EVENT_TYPE:
 				$this->dispatch_stock_alert( $id, $email, $payload, $fields );
+				if ( StockAlertEmail::for_guest( $payload ) ) {
+					// A guest's request is kept only until its email is done (CON-515).
+					$this->stock_alert->forget( $payload );
+				}
+				return;
+
+			case StockAlertEmail::EVENT_GUEST_REQUEST:
+				$this->dispatch_guest_request( $email, $payload );
 				return;
 
 			// automation.abandoned_cart deliberately has NO case here: the
@@ -508,6 +528,35 @@ final class Flusher {
 		}
 
 		$this->dispatch_automation( $id, StockAlertEmail::TRIGGER, $payload, array_merge( $fields, $this->stock_alert->product_fields( $product ) ) );
+	}
+
+	/**
+	 * A guest's back-in-stock request on a store without Campaign
+	 * Intelligence (CON-515): kept only when Smaily holds the address as
+	 * subscribed in the account its language names — the signed-in
+	 * shopper's email's rule (subscribed_refusal()). A refusal keeps
+	 * nothing, and the debug log names only the reason. A failed read, or a
+	 * request that could not be stored, retries the row.
+	 *
+	 * @param array<string, mixed> $payload
+	 *
+	 * @throws ApiException When Smaily cannot be read or the request cannot be stored.
+	 */
+	private function dispatch_guest_request( string $email, array $payload ): void {
+		$refused = $this->read_contact(
+			$payload,
+			static fn ( Client $client ): string => AutomationConsent::subscribed_refusal( $client, $email )
+		);
+		if ( $refused !== '' ) {
+			$this->skip_reason = $refused;
+			\Smaily\Connect\Support\DebugLog::write( sprintf( '[smaily-connect stock-alert] guest request not kept reason=%s', $refused ) );
+			return;
+		}
+
+		if ( ! $this->stock_alert->keep_guest_request( $payload ) ) {
+			throw new ApiException( 'stock_alert_guest_not_stored' );
+		}
+		$this->skip_note = self::NOTE_GUEST_REQUEST_KEPT;
 	}
 
 	/**

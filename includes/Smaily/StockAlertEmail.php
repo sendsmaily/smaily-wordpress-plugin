@@ -40,11 +40,27 @@ use Smaily\Connect\Smaily\RecEngine\StockAlerts;
  * until the Flusher issues a code (AutomationDiscount, CON-530). These
  * names are this plugin's first; the other Connect plugins follow them
  * (DECISIONS "CON-515" / "CON-530", the CON-495 rule).
+ *
+ * A guest's request (CON-515's second change) is queued as an
+ * EVENT_GUEST_REQUEST row; the Flusher keeps it in StockAlertGuests
+ * (keep_guest_request()) only when Smaily holds the address as subscribed,
+ * and the finished row is deleted after every flush. Its email row names
+ * the guest's request (`guest_request_id`, `user_id` 0); bought_since()
+ * matches the orders by billing email, and the request is deleted once its
+ * email is done (forget()).
  */
 final class StockAlertEmail {
 
 	/** The Smaily queue's event type, drained by the main Flusher. */
 	public const EVENT_TYPE = 'automation.stock_alert';
+
+	/**
+	 * A guest's request on a store without Campaign Intelligence, waiting
+	 * for the subscribed check (main Flusher). Its payload holds the typed
+	 * address: the Event Log hides it and the Flusher deletes the finished
+	 * row.
+	 */
+	public const EVENT_GUEST_REQUEST = 'stock_alert.own_guest_request';
 
 	/** The automation's trigger (mapping, Settings, the run marker). */
 	public const TRIGGER = 'stock_alert';
@@ -73,9 +89,10 @@ final class StockAlertEmail {
 	/**
 	 * The queue payload of one request, made when the product is back. The
 	 * run marker is stamped now — when the automation fires (PRO-1681);
-	 * the product's fields are built at send time.
+	 * the product's fields are built at send time. A guest's ($user_id 0)
+	 * names its request as `guest_request_id`.
 	 *
-	 * @param array<string, mixed> $request A StockAlertRequests::open_for_product() row.
+	 * @param array<string, mixed> $request A StockAlertRequests or StockAlertGuests open_for_product() row.
 	 * @param string               $language ContactLanguageResolver's code, '' when unknown.
 	 *
 	 * @return array<string, mixed>
@@ -84,11 +101,11 @@ final class StockAlertEmail {
 		$payload = array(
 			'email'        => $email,
 			'user_id'      => $user_id,
-			'request_id'   => (int) $request['id'],
 			'product_id'   => (int) $request['product_id'],
 			'requested_at' => (string) $request['requested_at'],
 			'fields'       => EmailParameters::automation( self::TRIGGER ),
 		);
+		$payload[ $user_id > 0 ? 'request_id' : 'guest_request_id' ] = (int) $request['id'];
 		if ( $language !== '' ) {
 			// The workflow and the account follow it; left out when unknown (F3-47).
 			$payload['language'] = $language;
@@ -113,16 +130,19 @@ final class StockAlertEmail {
 	 * Whether the shopper bought the product (that variation) in an order
 	 * placed after the request — an order that is a sale (not one of
 	 * OrderPayloadBuilder's non-sale statuses) and not cancelled or refunded.
-	 * The query asks only for those statuses; every such order is read, as
-	 * the product is found in its lines.
+	 * A signed-in shopper's orders are theirs (`customer_id`); a guest's are
+	 * the orders whose billing email is the address the guest typed. The
+	 * query asks only for those statuses; every such order is read, as the
+	 * product is found in its lines.
 	 *
 	 * @param array<string, mixed> $payload
 	 */
 	public function bought_since( array $payload ): bool {
 		$user_id    = (int) ( $payload['user_id'] ?? 0 );
+		$email      = trim( (string) ( $payload['email'] ?? '' ) );
 		$product_id = (int) ( $payload['product_id'] ?? 0 );
 		$asked      = strtotime( (string) ( $payload['requested_at'] ?? '' ) . ' UTC' );
-		if ( $user_id <= 0 || $product_id <= 0 || $asked === false || ! function_exists( 'wc_get_orders' ) || ! function_exists( 'wc_get_order_statuses' ) ) {
+		if ( ( $user_id <= 0 && $email === '' ) || $product_id <= 0 || $asked === false || ! function_exists( 'wc_get_orders' ) || ! function_exists( 'wc_get_order_statuses' ) ) {
 			return false;
 		}
 
@@ -131,8 +151,7 @@ final class StockAlertEmail {
 			return false;
 		}
 		$orders = wc_get_orders(
-			array(
-				'customer_id'  => $user_id,
+			( $user_id > 0 ? array( 'customer_id' => $user_id ) : array( 'billing_email' => $email ) ) + array(
 				'date_created' => '>' . $asked,
 				'type'         => 'shop_order',
 				'status'       => $statuses,
@@ -175,8 +194,9 @@ final class StockAlertEmail {
 	}
 
 	/**
-	 * Delete the store's request the payload names — its email was refused,
-	 * so it is no longer kept.
+	 * Delete the store's request the payload names — a signed-in shopper's
+	 * when its email was refused, a guest's once its email is done (it is
+	 * kept only to send it).
 	 *
 	 * @param array<string, mixed> $payload
 	 */
@@ -185,6 +205,35 @@ final class StockAlertEmail {
 		if ( $id > 0 ) {
 			( new StockAlertRequests() )->delete( $id );
 		}
+		$guest_id = (int) ( $payload['guest_request_id'] ?? 0 );
+		if ( $guest_id > 0 && StockAlertGuests::ready() ) {
+			( new StockAlertGuests() )->delete_closed( $guest_id );
+		}
+	}
+
+	/**
+	 * Whether the payload is a guest's email (it names a guest's request).
+	 *
+	 * @param array<string, mixed> $payload
+	 */
+	public static function for_guest( array $payload ): bool {
+		return (int) ( $payload['guest_request_id'] ?? 0 ) > 0;
+	}
+
+	/**
+	 * Keep a guest's request that passed the subscribed check
+	 * (EVENT_GUEST_REQUEST payload). False when it could not be stored —
+	 * the table is not there yet or the write failed.
+	 *
+	 * @param array<string, mixed> $payload
+	 */
+	public function keep_guest_request( array $payload ): bool {
+		return StockAlertGuests::ready() && ( new StockAlertGuests() )->open(
+			(string) ( $payload['email'] ?? '' ),
+			(int) ( $payload['product_id'] ?? 0 ),
+			(string) ( $payload['storefront_language'] ?? '' ),
+			(string) ( $payload['requested_at'] ?? '' )
+		);
 	}
 
 	/**

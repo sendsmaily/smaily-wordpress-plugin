@@ -28,7 +28,8 @@ use WP_REST_Response;
  * the button, the guest form, "You will be notified" with a cancel, or ''.
  *
  * POST (form fields `product`, `action` request|cancel, and for a guest
- * `email` and the honeypot) — a request or a cancel:
+ * `email`, the honeypot and the page's `language` — CON-515) — a request
+ * or a cancel:
  *   - a logged-in shopper (the `logged_in` auth cookie, validated here; never
  *     an email or an id from the request) gets their real new state;
  *   - a guest gets ONE answer, the same status, body and text, for every
@@ -185,7 +186,7 @@ class StockAlertEndpoint {
 
 		$product = $this->alerts->askable( (int) PublicRequest::text( $body, 'product' ) );
 		if ( $product !== null ) {
-			$this->alerts->request_guest( $email, $product );
+			$this->alerts->request_guest( $email, $product, PublicRequest::text( $body, 'language' ) );
 		}
 
 		return $this->neutral();

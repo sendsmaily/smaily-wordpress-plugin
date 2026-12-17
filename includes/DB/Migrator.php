@@ -59,11 +59,12 @@ final class Migrator {
 	 * import work waits until it is applied (schema_ready()). Keep it at the
 	 * highest migration file — MigratorTest pins that. Migration 014 adds
 	 * the stock alert table (CON-360), 015 and 016 the opt-out table and its
-	 * copy (CON-523); the column check below stays on 013's column, which the
-	 * imports need. OptOutMemory gates on its own table instead
+	 * copy (CON-523), 017 the guests' back-in-stock requests (CON-515); the
+	 * column check below stays on 013's column, which the imports need.
+	 * OptOutMemory and StockAlertGuests gate on their own tables instead
 	 * (table_ready()).
 	 */
-	public const REQUIRED_VERSION = 16;
+	public const REQUIRED_VERSION = 17;
 
 	/** What a `.php` migration answers when it is not done but must not hold back the later ones. */
 	public const DEFERRED = 'deferred';

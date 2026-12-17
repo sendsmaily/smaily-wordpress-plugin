@@ -7,8 +7,8 @@
  * Scheduler job queues one `automation.stock_alert` row, and the main
  * flusher sends it to a faked Smaily — or sends nothing when Smaily does
  * not hold the shopper as subscribed, the store remembers an opt-out, the
- * product is sold out again, or the shopper bought it meanwhile. A guest
- * sees nothing and nothing is stored.
+ * product is sold out again, or the shopper bought it meanwhile. Guests:
+ * OwnStockAlertGuestsTest.
  *
  * @package Smaily\Connect\Tests\Integration
  */
@@ -25,7 +25,6 @@ use Smaily\Connect\Smaily\AutomationConsent;
 use Smaily\Connect\Smaily\ContactAudience;
 use Smaily\Connect\Smaily\EventQueue;
 use Smaily\Connect\Smaily\OptOutMemory;
-use Smaily\Connect\Smaily\RecEngine\IngestQueue;
 use Smaily\Connect\Smaily\RecEngine\StockAlertRequests;
 use Smaily\Connect\Smaily\RecEngine\StockAlerts;
 use Smaily\Connect\Smaily\StockAlertEmail;
@@ -280,19 +279,6 @@ final class OwnStockAlertsTest extends TestCase {
 		} finally {
 			$order->delete( true );
 		}
-	}
-
-	public function test_a_guest_sees_nothing_and_a_guest_post_stores_nothing(): void {
-		self::assertSame( '', $this->state()->get_data()['html'] );
-
-		$answer = $this->post( array( 'email' => 'guest-515@example.test' ) );
-
-		self::assertSame( 200, $answer->get_status() );
-		self::assertStringContainsString( 'If this address is on our email list', (string) $answer->get_data()['html'], 'The same neutral answer.' );
-		global $wpdb;
-		$table = $wpdb->prefix . IngestQueue::TABLE_SUFFIX;
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		self::assertSame( 0, (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" ), 'Nothing queued for an engine.' );
 	}
 
 	public function test_without_a_workflow_no_button_shows(): void {

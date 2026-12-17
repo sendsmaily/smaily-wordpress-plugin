@@ -188,7 +188,7 @@ final class SmailyOptOutTableTest extends TestCase {
 		self::assertSame( array( false, 1700000000, true, true, false ), $answers, 'Before the update the options answer.' );
 		self::assertSame( array(), preg_grep( '/' . preg_quote( OptOutStore::table(), '/' ) . '/', $statements ), 'No query names the table before the update.' );
 
-		self::assertSame( array( 15, 16 ), ( new Migrator() )->migrate() );
+		self::assertSame( array( 15, 16 ), array_slice( ( new Migrator() )->migrate(), 0, 2 ), 'A later migration may follow them.' );
 
 		self::assertTrue( OptOutStore::ready() );
 		$this->assert_moved( $dated, $suppressed );
@@ -215,7 +215,7 @@ final class SmailyOptOutTableTest extends TestCase {
 		OptOutRows::insert( $first_chunk );
 
 		$this->defer_the_move();
-		self::assertSame( array( 16 ), ( new Migrator() )->migrate() );
+		self::assertSame( 16, ( new Migrator() )->migrate()[0], 'The deferred move runs first; a later migration may follow.' );
 
 		$this->assert_moved( $dated, $suppressed );
 		self::assertFalse( get_option( Migrator::OPTION_DEFERRED ), 'The move is no longer deferred.' );
@@ -224,7 +224,7 @@ final class SmailyOptOutTableTest extends TestCase {
 		update_option( OptOutMemory::OPTION, $dated, false );
 		update_option( OptOutMemory::OPTION_SUPPRESSED, $suppressed, false );
 		$this->defer_the_move();
-		self::assertSame( array( 16 ), ( new Migrator() )->migrate() );
+		self::assertSame( 16, ( new Migrator() )->migrate()[0] );
 		$this->assert_moved( $dated, $suppressed );
 	}
 
@@ -239,7 +239,7 @@ final class SmailyOptOutTableTest extends TestCase {
 		list( $dated, $suppressed ) = $this->seed_options( 30, 20, 40 );
 
 		$was = $wpdb->suppress_errors( true );
-		self::assertSame( array(), ( new Migrator() )->migrate(), 'The copy did not finish.' );
+		self::assertNotContains( 16, ( new Migrator() )->migrate(), 'The copy did not finish.' );
 		$wpdb->suppress_errors( $was );
 
 		self::assertSame( array( 16 ), get_option( Migrator::OPTION_DEFERRED ) );

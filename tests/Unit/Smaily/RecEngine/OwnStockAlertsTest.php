@@ -3,8 +3,10 @@
  * CON-515: "Notify me when it's back" on a store NOT connected to Campaign
  * Intelligence — the store's own email: its gate (own switch, a Smaily
  * account, a workflow), who may ask (consent and a workflow for the
- * shopper's language, no engine scope), nothing queued for the engine, no
- * guest form, and a restock that queues the emails in a job, one per request.
+ * shopper's language, no engine scope), nothing queued for the engine, a
+ * guest's request queued for the Flusher's subscribed check (CON-515's
+ * second change), and a restock that queues the emails in a job, one per
+ * request, a guest's included.
  *
  * @package Smaily\Connect\Tests
  */
@@ -25,6 +27,8 @@ use Smaily\Connect\Smaily\RecEngine\IngestQueue;
 use Smaily\Connect\Smaily\RecEngine\StockAlertRequests;
 use Smaily\Connect\Smaily\RecEngine\StockAlerts;
 use Smaily\Connect\Smaily\StockAlertEmail;
+use Smaily\Connect\Smaily\StockAlertGuests;
+use Smaily\Connect\Smaily\RecEngine\PrivacyRequests;
 use Smaily\Connect\Tests\Unit\Support\FakeRecEngineSettings;
 use Smaily\Connect\Tests\Unit\Support\FakeStockAlertProduct;
 use Smaily\Connect\Tests\Unit\Support\SchemaColumnWpdb;
@@ -44,6 +48,9 @@ final class OwnStockAlertsTest extends TestCase {
 	/** @var array<int, bool> User id => a workflow takes the email in their language. */
 	private array $user_workflow = array();
 
+	/** @var array<string, bool> Language => a workflow takes the email in it (a guest's). */
+	private array $language_workflow = array();
+
 	/** @var array<int, int> Product ids the restock job was scheduled for. */
 	public array $scheduled = array();
 
@@ -54,8 +61,9 @@ final class OwnStockAlertsTest extends TestCase {
 		$this->newsletter    = array( 42 => '1' );
 		$this->account       = true;
 		$this->workflow      = true;
-		$this->user_workflow = array( 42 => true );
-		$this->scheduled     = array();
+		$this->user_workflow     = array( 42 => true );
+		$this->language_workflow = array( 'et' => true );
+		$this->scheduled         = array();
 
 		Functions\when( 'get_user_meta' )->alias(
 			function ( int $user_id, string $key ) {
@@ -67,6 +75,7 @@ final class OwnStockAlertsTest extends TestCase {
 		Functions\when( 'home_url' )->justReturn( 'https://shop.test/' );
 		Functions\when( 'untrailingslashit' )->alias( static fn ( string $value ): string => rtrim( $value, '/' ) );
 		Functions\when( 'wp_strip_all_tags' )->returnArg();
+		Functions\when( 'wp_hash' )->alias( 'md5' ); // A guest's queue row is named by it.
 	}
 
 	protected function tearDown(): void {
@@ -105,13 +114,36 @@ final class OwnStockAlertsTest extends TestCase {
 
 	// --- who may ask -------------------------------------------------------
 
-	public function test_a_guest_sees_nothing_and_a_guest_request_stores_nothing(): void {
+	public function test_a_guest_sees_the_form_and_the_request_waits_for_the_subscribed_check(): void {
 		$queue  = $this->ingest_queue();
-		$alerts = $this->alerts( null, array(), $queue );
+		$emails = $this->email_queue();
+		$alerts = $this->alerts( null, array(), $queue, null, $emails );
 
-		self::assertSame( StockAlerts::STATE_NONE, $alerts->state( 0, new FakeStockAlertProduct( 101 ) ) );
-		self::assertFalse( $alerts->request_guest( 'guest@example.test', new FakeStockAlertProduct( 101 ) ) );
-		self::assertSame( array(), $queue->rows );
+		self::assertSame( StockAlerts::STATE_GUEST, $alerts->state( 0, new FakeStockAlertProduct( 101 ) ) );
+		self::assertTrue( $alerts->request_guest( ' guest@example.test ', new FakeStockAlertProduct( 101 ), 'et' ) );
+
+		self::assertSame( array(), $queue->rows, 'Nothing for an engine.' );
+		self::assertCount( 1, $emails->rows );
+		self::assertSame( StockAlertEmail::EVENT_GUEST_REQUEST, $emails->rows[0]['event_type'] );
+		self::assertSame( PrivacyRequests::anonymous_id( 'guest@example.test' ), $emails->rows[0]['entity_id'], 'No address in the row name.' );
+		self::assertSame(
+			array(
+				'email'               => 'guest@example.test',
+				'product_id'          => 101,
+				'requested_at'        => '2025-12-09 10:00:00',
+				'storefront_language' => 'et',
+				'language'            => 'et',
+			),
+			$emails->rows[0]['payload']
+		);
+	}
+
+	public function test_a_guest_on_a_page_whose_language_has_no_workflow_queues_nothing(): void {
+		$this->language_workflow = array( 'et' => false );
+		$emails                  = $this->email_queue();
+
+		self::assertFalse( $this->alerts( null, array(), null, null, $emails )->request_guest( 'guest@example.test', new FakeStockAlertProduct( 101 ), 'et' ) );
+		self::assertSame( array(), $emails->rows );
 	}
 
 	public function test_a_subscribed_shopper_with_a_workflow_for_their_language_may_ask_without_the_engine_scope(): void {
@@ -200,6 +232,54 @@ final class OwnStockAlertsTest extends TestCase {
 		self::assertSame( 'open', $requests->rows[3]['state'], 'Another product stays open.' );
 	}
 
+	public function test_a_guests_open_request_alone_schedules_the_job(): void {
+		$this->schema( true );
+		$guests = $this->guests();
+		$guests->add( 'guest@example.test', 101, 'et' );
+
+		$this->alerts( null, array(), null, null, null, $guests )->on_stock_change( 101, 'instock', new FakeStockAlertProduct( 101, 'simple', true ) );
+
+		self::assertSame( array( 101 ), $this->scheduled );
+		self::assertSame( 'open', $guests->rows[1]['state'] );
+	}
+
+	public function test_the_job_closes_each_guest_request_and_queues_one_email_in_the_pages_language(): void {
+		$this->schema( true );
+		$guests = $this->guests();
+		$guests->add( 'guest@example.test', 101, 'et' );
+		$guests->add( 'guest@example.test', 202, '' );
+		$emails = $this->email_queue();
+		$alerts = $this->alerts( null, array( 101 => new FakeStockAlertProduct( 101, 'simple', true ) ), null, null, $emails, $guests );
+
+		$alerts->on_restock( 101 );
+		$alerts->on_restock( 101 );
+
+		self::assertCount( 1, $emails->rows, 'One email per request, however often the job runs.' );
+		self::assertSame( StockAlertEmail::EVENT_TYPE, $emails->rows[0]['event_type'] );
+		self::assertSame( 'stock_alert_guest:1', $emails->rows[0]['entity_id'] );
+		$payload = $emails->rows[0]['payload'];
+		self::assertSame( 'guest@example.test', $payload['email'] );
+		self::assertSame( 0, $payload['user_id'] );
+		self::assertSame( 1, $payload['guest_request_id'] );
+		self::assertArrayNotHasKey( 'request_id', $payload );
+		self::assertSame( 101, $payload['product_id'] );
+		self::assertSame( 'et', $payload['language'] );
+		self::assertTrue( StockAlertEmail::for_guest( $payload ) );
+		self::assertSame( StockAlertGuests::STATE_RESTOCKED, $guests->rows[1]['state'] );
+		self::assertSame( 'open', $guests->rows[2]['state'], 'Another product stays open.' );
+	}
+
+	public function test_with_the_own_email_off_a_restock_closes_the_guests_requests_too(): void {
+		$this->schema( true, '' );
+		$guests = $this->guests();
+		$guests->add( 'guest@example.test', 101, 'et' );
+
+		$this->alerts( null, array(), null, null, null, $guests )->on_stock_change( 101, 'instock', new FakeStockAlertProduct( 101, 'simple', true ) );
+
+		self::assertSame( array(), $this->scheduled );
+		self::assertSame( StockAlertGuests::STATE_RESTOCKED, $guests->rows[1]['state'] );
+	}
+
 	public function test_a_product_sold_out_again_before_the_job_keeps_its_requests_open(): void {
 		$this->schema( true );
 		$requests = $this->requests();
@@ -232,20 +312,22 @@ final class OwnStockAlertsTest extends TestCase {
 	/**
 	 * @param array<int, \WC_Product> $products
 	 */
-	private function alerts( ?FakeRecEngineSettings $settings = null, array $products = array(), ?IngestQueue $queue = null, ?StockAlertRequests $requests = null, ?EventQueue $emails = null ): StockAlerts {
+	private function alerts( ?FakeRecEngineSettings $settings = null, array $products = array(), ?IngestQueue $queue = null, ?StockAlertRequests $requests = null, ?EventQueue $emails = null, ?StockAlertGuests $guests = null ): StockAlerts {
 		$scope = $this->createMock( CustomerScope::class );
 		$scope->expects( $this->never() )->method( 'includes_user' );
 
-		return new class( $settings ?? new FakeRecEngineSettings( false ), $queue ?? $this->ingest_queue(), $requests ?? $this->requests(), $scope, $emails ?? $this->email_queue(), $products, $this ) extends StockAlerts {
+		return new class( $settings ?? new FakeRecEngineSettings( false ), $queue ?? $this->ingest_queue(), $requests ?? $this->requests(), $scope, $emails ?? $this->email_queue(), $products, $this, $guests ) extends StockAlerts {
 			/** @var array<int, \WC_Product> */
 			private array $products;
 
 			private OwnStockAlertsTest $test;
 
+			private ?StockAlertGuests $guest_rows;
+
 			/**
 			 * @param array<int, \WC_Product> $products
 			 */
-			public function __construct( FakeRecEngineSettings $settings, IngestQueue $queue, StockAlertRequests $requests, CustomerScope $scope, EventQueue $emails, array $products, OwnStockAlertsTest $test ) {
+			public function __construct( FakeRecEngineSettings $settings, IngestQueue $queue, StockAlertRequests $requests, CustomerScope $scope, EventQueue $emails, array $products, OwnStockAlertsTest $test, ?StockAlertGuests $guests ) {
 				parent::__construct(
 					$settings,
 					$queue,
@@ -256,8 +338,21 @@ final class OwnStockAlertsTest extends TestCase {
 					},
 					$emails
 				);
-				$this->products = $products;
-				$this->test     = $test;
+				$this->products   = $products;
+				$this->test       = $test;
+				$this->guest_rows = $guests;
+			}
+
+			protected function guests(): ?StockAlertGuests {
+				return $this->guest_rows;
+			}
+
+			protected function guest_language( string $storefront_language ): string {
+				return $storefront_language === '' ? 'en' : $storefront_language;
+			}
+
+			protected function own_workflow_for_language( string $language ): bool {
+				return $this->test->language_has_workflow( $language );
 			}
 
 			protected function load_product( int $product_id ): ?\WC_Product {
@@ -307,6 +402,63 @@ final class OwnStockAlertsTest extends TestCase {
 			default:
 				return $this->user_workflow[ $user_id ] ?? false;
 		}
+	}
+
+	/** Whether a workflow takes a guest's email in the language. */
+	public function language_has_workflow( string $language ): bool {
+		return $this->language_workflow[ $language ] ?? false;
+	}
+
+	private function guests(): StockAlertGuests {
+		return new class() extends StockAlertGuests {
+			/** @var array<int, array{email: string, product_id: int, language: string, state: string}> Row id => row. */
+			public array $rows = array();
+
+			public function add( string $email, int $product_id, string $language ): void {
+				$this->rows[ count( $this->rows ) + 1 ] = array(
+					'email'      => $email,
+					'product_id' => $product_id,
+					'language'   => $language,
+					'state'      => 'open',
+				);
+			}
+
+			public function has_open( int $product_id ): bool {
+				return $this->open_for_product( $product_id ) !== array();
+			}
+
+			public function open_for_product( int $product_id ): array {
+				$open = array();
+				foreach ( $this->rows as $id => $row ) {
+					if ( $row['product_id'] === $product_id && $row['state'] === 'open' ) {
+						$open[] = array(
+							'id'           => (string) $id,
+							'email'        => $row['email'],
+							'product_id'   => (string) $product_id,
+							'language'     => $row['language'],
+							'requested_at' => '2025-12-01 10:00:00',
+						);
+					}
+				}
+				return $open;
+			}
+
+			public function close_one_restocked( int $id, string $closed_at ): bool {
+				if ( ( $this->rows[ $id ]['state'] ?? '' ) !== 'open' ) {
+					return false;
+				}
+				$this->rows[ $id ]['state'] = StockAlertGuests::STATE_RESTOCKED;
+				return true;
+			}
+
+			public function close_restocked( int $product_id, string $closed_at ): int {
+				$closed = 0;
+				foreach ( $this->open_for_product( $product_id ) as $row ) {
+					$closed += (int) $this->close_one_restocked( (int) $row['id'], $closed_at );
+				}
+				return $closed;
+			}
+		};
 	}
 
 	private function ingest_queue(): IngestQueue {
