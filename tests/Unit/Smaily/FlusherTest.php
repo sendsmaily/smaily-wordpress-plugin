@@ -758,6 +758,7 @@ final class FlusherTest extends TestCase {
 		( new Flusher( $queue, $this->router_running_before_send(), static fn () => $client, $discounts ) )->flush();
 
 		self::assertSame( array( 8 ), $queue->marked_sent );
+		self::assertSame( array(), $queue->deleted_finished, 'A flush that took no guest request deletes nothing.' );
 	}
 
 	// --- a guest's back-in-stock request without the engine (CON-515) --------

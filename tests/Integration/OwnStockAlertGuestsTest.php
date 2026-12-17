@@ -8,7 +8,7 @@
  * address either way. A restock queues one email with the product as slot 1
  * and a discount code limited to the address; a purchase since the request
  * stops it. The personal-data exporter and eraser cover the requests, and
- * the janitor closes an unanswered one after 90 days and deletes it 30 days
+ * the janitor expires an unanswered one after 90 days and deletes it 30 days
  * later.
  *
  * @package Smaily\Connect\Tests\Integration
@@ -31,10 +31,10 @@ use Smaily\Connect\Smaily\EventQueue;
 use Smaily\Connect\Smaily\OptOutMemory;
 use Smaily\Connect\Smaily\RecEngine\IngestQueue;
 use Smaily\Connect\Smaily\RecEngine\PrivacyRequests;
-use Smaily\Connect\Smaily\RecEngine\StockAlerts;
 use Smaily\Connect\Smaily\StockAlertEmail;
 use Smaily\Connect\Smaily\StockAlertGuests;
 use Smaily\Connect\Tests\Integration\Support\EnvScrub;
+use Smaily\Connect\Tests\Integration\Support\OwnStockAlertFlow;
 use Smaily\Connect\Tests\Integration\Support\PipelineFixture;
 use Smaily\Connect\Tests\Integration\Support\RestRequestHelper;
 use Smaily\Connect\Tests\Integration\Support\StockAlertRoute;
@@ -42,6 +42,7 @@ use Smaily\Connect\Tests\Integration\Support\StockAlertRoute;
 final class OwnStockAlertGuestsTest extends TestCase {
 
 	use StockAlertRoute;
+	use OwnStockAlertFlow;
 
 	private const WORKFLOW = '5152';
 
@@ -68,7 +69,7 @@ final class OwnStockAlertGuestsTest extends TestCase {
 		self::assertTrue( StockAlertGuests::ready(), 'The suite runs on the current schema.' );
 
 		PipelineFixture::seed_credentials();
-		$this->save_settings( array() );
+		$this->save_settings();
 
 		$product = new \WC_Product_Simple();
 		$product->set_name( 'CON-515 guest sold out' );
@@ -263,13 +264,13 @@ final class OwnStockAlertGuestsTest extends TestCase {
 		self::assertSame( array(), $this->guest_request_rows(), 'The waiting request goes too.' );
 	}
 
-	public function test_the_janitor_closes_an_unanswered_request_after_90_days_and_deletes_it_30_days_later(): void {
+	public function test_the_janitor_expires_an_unanswered_request_after_90_days_and_deletes_it_30_days_later(): void {
 		$this->ask_and_keep();
 		$this->backdate( 'requested_at', 91 * DAY_IN_SECONDS );
 
 		( new QueueJanitor() )->on_tick();
 		$rows = $this->guest_rows();
-		self::assertSame( StockAlertGuests::STATE_CLOSED, $rows[0]['state'] );
+		self::assertSame( StockAlertGuests::STATE_EXPIRED, $rows[0]['state'] );
 
 		$this->backdate( 'closed_at', 29 * DAY_IN_SECONDS );
 		( new QueueJanitor() )->on_tick();
@@ -282,42 +283,6 @@ final class OwnStockAlertGuestsTest extends TestCase {
 
 	// --- helpers -----------------------------------------------------------
 
-	/**
-	 * Settings → WooCommerce: the own alert on, a workflow for every
-	 * language, and the email's discount code setting.
-	 *
-	 * @param array<string, mixed> $discounts
-	 */
-	private function save_settings( array $discounts ): void {
-		RestRequestHelper::login_as_admin();
-		$data = array(
-			'stockAlertOwnEnabled' => true,
-			'automationMappings'   => array(
-				array(
-					'triggerType'       => StockAlertEmail::TRIGGER,
-					'language'          => 'default',
-					'accountKey'        => 'default',
-					'workflowId'        => self::WORKFLOW,
-					'isDefaultFallback' => true,
-				),
-			),
-		);
-		if ( $discounts !== array() ) {
-			$data['automationDiscounts'] = $discounts;
-		}
-		$saved = RestRequestHelper::post(
-			'/settings',
-			array(
-				'tab'  => 'woocommerce',
-				'data' => $data,
-			)
-		);
-		self::assertSame( 200, $saved->get_status() );
-		self::assertSame( '1', get_option( StockAlerts::OPTION_OWN ) );
-		Bootstrap::instance()->stock_alerts()->forget_workflow_memo();
-		wp_set_current_user( 0 );
-	}
-
 	private function ask(): void {
 		$this->post( array( 'email' => self::GUEST ) );
 	}
@@ -329,18 +294,6 @@ final class OwnStockAlertGuestsTest extends TestCase {
 		self::assertCount( 1, $this->guest_rows() );
 	}
 
-	private function restock(): void {
-		$product = wc_get_product( $this->product_id );
-		$product->set_stock_status( 'instock' );
-		$product->save();
-	}
-
-	/** The job as Action Scheduler runs it; the queued copy is dropped. */
-	private function run_job(): void {
-		as_unschedule_all_actions( StockAlertEmail::RESTOCK_HOOK, array( $this->product_id ), StockAlertEmail::AS_GROUP );
-		do_action( StockAlertEmail::RESTOCK_HOOK, $this->product_id );
-	}
-
 	/**
 	 * Flush the Smaily queue through a faked Smaily: a contact read answers
 	 * the guest with this `is_unsubscribed`, or not found (null).
@@ -348,43 +301,7 @@ final class OwnStockAlertGuestsTest extends TestCase {
 	 * @return array<int, mixed> The POST bodies.
 	 */
 	private function flush( ?string $unsubscribed ): array {
-		$contact = $unsubscribed === null
-			? array(
-				'code'    => 206,
-				'message' => 'not found',
-			)
-			: array(
-				'email'           => self::GUEST,
-				'is_unsubscribed' => $unsubscribed,
-			);
-
-		return PipelineFixture::flush(
-			EventQueue::FLUSH_HOOK,
-			static fn (): array => array(
-				'headers'  => array(),
-				'body'     => (string) wp_json_encode( $contact ),
-				'response' => array(
-					'code'    => 200,
-					'message' => 'OK',
-				),
-				'cookies'  => array(),
-				'filename' => '',
-			)
-		);
-	}
-
-	/**
-	 * @param array<int, mixed> $bodies
-	 *
-	 * @return array<int, array<string, mixed>> The automation POST bodies.
-	 */
-	private function automation_posts( array $bodies ): array {
-		return array_values(
-			array_filter(
-				array_map( static fn ( $body ) => is_string( $body ) ? json_decode( $body, true ) : $body, $bodies ),
-				static fn ( $body ): bool => is_array( $body ) && isset( $body['autoresponder'] )
-			)
-		);
+		return PipelineFixture::flush( EventQueue::FLUSH_HOOK, PipelineFixture::contact_read( self::GUEST, $unsubscribed ) );
 	}
 
 	/**
@@ -469,13 +386,5 @@ final class OwnStockAlertGuestsTest extends TestCase {
 			wp_delete_post( (int) $coupon_id, true );
 		}
 		wp_delete_post( $this->template_id, true );
-	}
-
-	/** Bootstrap keeps one Smaily client per account for the process. */
-	private function forget_clients(): void {
-		$bootstrap = Bootstrap::instance();
-		$prop      = new \ReflectionProperty( $bootstrap, 'smaily_clients' );
-		$prop->setAccessible( true );
-		$prop->setValue( $bootstrap, array() );
 	}
 }

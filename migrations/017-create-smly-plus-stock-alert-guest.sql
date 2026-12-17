@@ -13,10 +13,10 @@
 -- language: the storefront language the request was made on, as the
 -- multilingual plugin reported it ('' on a single-language store); the
 -- ContactLanguageResolver resolves it when the email is queued.
--- state: open | restocked (the email is queued) | closed (unanswered for
+-- state: open | restocked (the email is queued) | expired (unanswered for
 -- 90 days). The Flusher deletes a row once its email is done; the daily
--- janitor closes an open row 90 days after requested_at and deletes a
--- closed or restocked row 30 days after closed_at (StockAlertGuests::prune()).
+-- janitor expires an open row 90 days after requested_at and deletes an
+-- expired or restocked row 30 days after closed_at (StockAlertGuests::prune()).
 -- Times are UTC.
 --
 -- Placeholders `{prefix}` and `{charset_collate}` are substituted by

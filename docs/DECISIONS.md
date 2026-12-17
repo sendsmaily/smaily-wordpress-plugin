@@ -14944,15 +14944,16 @@ CON-520 (OptOutMemory), CON-446 (ContactAccount). Pinned by
   OptOutMemory included. A pass keeps the request in a new table; a refusal
   keeps nothing, and the debug log names only the reason; a failed read or a
   failed write retries the row. The finished queue rows are deleted after
-  every flush, and the janitor deletes such a row after a day in any status
+  a flush that took one, and the janitor deletes such a row after a day in any status
   (as the engine's guest rows).
 - **The table (migration 017, `smly_plus_stock_alert_guest`):** the address
   (to send), its keyed hash (`OptOutMemory::key()`, made public for it: the
   lookup, the eraser and the key), product or variation id, the storefront
   language, requested and closed times, state `open` | `restocked` |
-  `closed`; unique per (hash, product) — one email per address and product,
-  a request again reopens the row. `Migrator::REQUIRED_VERSION` is 17; code
-  that queries the table asks `StockAlertGuests::ready()`.
+  `expired` (the signed-in table's words); unique per (hash, product) — one
+  email per address and product, a request again reopens the row.
+  `Migrator::REQUIRED_VERSION` is 17; code that queries the table gets it
+  from `StockAlertGuests::when_ready()`.
 - **Restock:** the restock job is scheduled when a guest's request is open
   too, closes each one as `restocked` and queues one `automation.stock_alert`
   row (`user_id` 0, `guest_request_id`) with the same fields and discount

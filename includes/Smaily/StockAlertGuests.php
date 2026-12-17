@@ -22,35 +22,30 @@ use Smaily\Connect\DB\Migrator;
  * (AutomationConsent::subscribed_refusal()). It is personal data: the
  * address is kept to send the email, and only until then — the Flusher
  * deletes the row once its email is done (StockAlertEmail::forget()); an
- * unanswered request closes after OPEN_DAYS and goes CLOSED_DAYS later
+ * unanswered request expires after OPEN_DAYS and goes CLOSED_DAYS later
  * (prune(), the daily janitor). GdprHandler exports and erases the rows by
  * the address's keyed hash (OptOutMemory::key()).
  *
- * Callers check ready() first: before migration 017 no query names the
- * table.
+ * Callers get the table through when_ready(): before migration 017 no query
+ * names the table.
  *
  * Not final: unit tests double it.
  */
-class StockAlertGuests {
+class StockAlertGuests extends AbstractStockAlertTable {
 
 	public const TABLE_SUFFIX = 'smly_plus_stock_alert_guest';
 
 	/** The migration that creates the table. */
 	public const SCHEMA_VERSION = 17;
 
-	public const STATE_OPEN      = 'open';
-	public const STATE_RESTOCKED = 'restocked';
-	public const STATE_CLOSED    = 'closed';
-
-	/** An unanswered request closes this long after it was made (Erkki, 2026-12-17). */
-	public const OPEN_DAYS = 90;
-
-	/** A closed or restocked request is deleted this long after it closed. */
-	public const CLOSED_DAYS = 30;
-
 	/** Whether the update reached migration 017 and the table is there (Migrator::table_ready()). */
 	public static function ready(): bool {
 		return Migrator::table_ready( self::SCHEMA_VERSION, self::TABLE_SUFFIX );
+	}
+
+	/** The table's rows; null before migration 017 made the table. */
+	public static function when_ready(): ?self {
+		return self::ready() ? new self() : null;
 	}
 
 	/**
@@ -86,9 +81,9 @@ class StockAlertGuests {
 		global $wpdb;
 		$table = $this->table();
 
-		return (int) $wpdb->get_var(
-			$wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE product_id = %d AND state = %s", $product_id, self::STATE_OPEN )
-		) > 0;
+		return $wpdb->get_var(
+			$wpdb->prepare( "SELECT 1 FROM {$table} WHERE product_id = %d AND state = %s LIMIT 1", $product_id, self::STATE_OPEN )
+		) !== null;
 	}
 
 	/**
@@ -110,54 +105,6 @@ class StockAlertGuests {
 		);
 
 		return is_array( $rows ) ? $rows : array();
-	}
-
-	/**
-	 * Close one open request as restocked. True only for the call that
-	 * closed it, so a request gets one email however often its job runs.
-	 *
-	 * @param string $closed_at UTC 'Y-m-d H:i:s'.
-	 */
-	public function close_one_restocked( int $id, string $closed_at ): bool {
-		global $wpdb;
-
-		return (int) $wpdb->update(
-			$this->table(),
-			array(
-				'state'     => self::STATE_RESTOCKED,
-				'closed_at' => $closed_at,
-			),
-			array(
-				'id'    => $id,
-				'state' => self::STATE_OPEN,
-			),
-			array( '%s', '%s' ),
-			array( '%d', '%s' )
-		) === 1;
-	}
-
-	/**
-	 * Close every open request for the product as restocked — the store's
-	 * own email is switched off, so none goes out. Returns the rows closed.
-	 *
-	 * @param string $closed_at UTC 'Y-m-d H:i:s'.
-	 */
-	public function close_restocked( int $product_id, string $closed_at ): int {
-		global $wpdb;
-
-		return (int) $wpdb->update(
-			$this->table(),
-			array(
-				'state'     => self::STATE_RESTOCKED,
-				'closed_at' => $closed_at,
-			),
-			array(
-				'product_id' => $product_id,
-				'state'      => self::STATE_OPEN,
-			),
-			array( '%s', '%s' ),
-			array( '%d', '%s' )
-		);
 	}
 
 	/**
@@ -207,35 +154,7 @@ class StockAlertGuests {
 		return $result === false ? false : (int) $result;
 	}
 
-	/**
-	 * Close open rows OPEN_DAYS after the request, delete closed and
-	 * restocked rows CLOSED_DAYS after they closed. Returns the rows deleted.
-	 */
-	public function prune( int $now ): int {
-		global $wpdb;
-		$table = $this->table();
-
-		$wpdb->query(
-			$wpdb->prepare(
-				"UPDATE {$table} SET state = %s, closed_at = %s WHERE state = %s AND requested_at < %s",
-				self::STATE_CLOSED,
-				gmdate( 'Y-m-d H:i:s', $now ),
-				self::STATE_OPEN,
-				gmdate( 'Y-m-d H:i:s', $now - self::OPEN_DAYS * DAY_IN_SECONDS )
-			)
-		);
-
-		return (int) $wpdb->query(
-			$wpdb->prepare(
-				"DELETE FROM {$table} WHERE state <> %s AND closed_at < %s",
-				self::STATE_OPEN,
-				gmdate( 'Y-m-d H:i:s', $now - self::CLOSED_DAYS * DAY_IN_SECONDS )
-			)
-		);
-	}
-
-	private function table(): string {
-		global $wpdb;
-		return $wpdb->prefix . self::TABLE_SUFFIX;
+	protected function table_suffix(): string {
+		return self::TABLE_SUFFIX;
 	}
 }

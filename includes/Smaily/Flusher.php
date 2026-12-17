@@ -197,6 +197,7 @@ final class Flusher {
 
 		$this->mode     = null;
 		$this->accounts = null;
+		$guest_requests = false;
 
 		foreach ( $this->queue->pending(
 			$batch_size,
@@ -205,8 +206,9 @@ final class Flusher {
 		) as $event ) {
 			++$stats['processed'];
 
-			$id   = (int) ( $event['id'] ?? 0 );
-			$type = (string) ( $event['event_type'] ?? '' );
+			$id             = (int) ( $event['id'] ?? 0 );
+			$type           = (string) ( $event['event_type'] ?? '' );
+			$guest_requests = $guest_requests || StockAlertEmail::EVENT_GUEST_REQUEST === $type;
 
 			// Reset so the stored exchange reflects THIS event (F3-44).
 			$this->current_exchange = null;
@@ -249,8 +251,11 @@ final class Flusher {
 		}
 
 		// A guest's back-in-stock request holds the address the guest typed:
-		// once it is done, the row goes (CON-515).
-		$this->queue->delete_finished( array( StockAlertEmail::EVENT_GUEST_REQUEST ) );
+		// once it is done, the row goes (CON-515) — after a flush that took
+		// one; the janitor deletes any left after a day.
+		if ( $guest_requests ) {
+			$this->queue->delete_finished( array( StockAlertEmail::EVENT_GUEST_REQUEST ) );
+		}
 
 		return $stats;
 	}

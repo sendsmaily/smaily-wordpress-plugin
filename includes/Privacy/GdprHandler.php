@@ -588,18 +588,7 @@ class GdprHandler {
 			return array();
 		}
 
-		$items = array();
-		foreach ( $this->stock_alerts->all_for_user( $user_id ) as $row ) {
-			$pairs = array();
-			foreach ( $row as $column => $value ) {
-				if ( $column !== 'id' && $value !== null && $value !== '' ) {
-					$pairs[ $column ] = $value;
-				}
-			}
-			$items[] = $this->group_item( 'Back-in-stock request', 'stock-alert-' . $row['id'], $pairs );
-		}
-
-		return $items;
+		return $this->request_rows_items( $this->stock_alerts->all_for_user( $user_id ), 'stock-alert-' );
 	}
 
 	/**
@@ -617,6 +606,18 @@ class GdprHandler {
 			return null;
 		}
 
+		return $this->request_rows_items( $rows, 'stock-alert-guest-' );
+	}
+
+	/**
+	 * One export item per back-in-stock request row: every column but the
+	 * row id that holds a value.
+	 *
+	 * @param array<int, array<string, mixed>> $rows
+	 *
+	 * @return array<int, array<string, mixed>>
+	 */
+	private function request_rows_items( array $rows, string $id_prefix ): array {
 		$items = array();
 		foreach ( $rows as $row ) {
 			$pairs = array();
@@ -625,7 +626,7 @@ class GdprHandler {
 					$pairs[ $column ] = $value;
 				}
 			}
-			$items[] = $this->group_item( 'Back-in-stock request', 'stock-alert-guest-' . $row['id'], $pairs );
+			$items[] = $this->group_item( 'Back-in-stock request', $id_prefix . $row['id'], $pairs );
 		}
 
 		return $items;
@@ -633,10 +634,7 @@ class GdprHandler {
 
 	/** The guests' requests; null before migration 017 made the table. */
 	private function guest_alerts(): ?StockAlertGuests {
-		if ( $this->guest_alerts === null && StockAlertGuests::ready() ) {
-			$this->guest_alerts = new StockAlertGuests();
-		}
-		return $this->guest_alerts;
+		return $this->guest_alerts ??= StockAlertGuests::when_ready();
 	}
 
 	/**

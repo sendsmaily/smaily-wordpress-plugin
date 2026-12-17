@@ -26,9 +26,9 @@ use Smaily\Connect\Smaily\ContactAudience;
 use Smaily\Connect\Smaily\EventQueue;
 use Smaily\Connect\Smaily\OptOutMemory;
 use Smaily\Connect\Smaily\RecEngine\StockAlertRequests;
-use Smaily\Connect\Smaily\RecEngine\StockAlerts;
 use Smaily\Connect\Smaily\StockAlertEmail;
 use Smaily\Connect\Tests\Integration\Support\EnvScrub;
+use Smaily\Connect\Tests\Integration\Support\OwnStockAlertFlow;
 use Smaily\Connect\Tests\Integration\Support\PipelineFixture;
 use Smaily\Connect\Tests\Integration\Support\RestRequestHelper;
 use Smaily\Connect\Tests\Integration\Support\StockAlertRoute;
@@ -36,6 +36,7 @@ use Smaily\Connect\Tests\Integration\Support\StockAlertRoute;
 final class OwnStockAlertsTest extends TestCase {
 
 	use StockAlertRoute;
+	use OwnStockAlertFlow;
 
 	private const WORKFLOW = '5151';
 
@@ -61,30 +62,8 @@ final class OwnStockAlertsTest extends TestCase {
 		unset( $_COOKIE[ LOGGED_IN_COOKIE ] );
 		$this->fixture = new PipelineFixture();
 
-		RestRequestHelper::login_as_admin();
 		PipelineFixture::seed_credentials();
-		$saved = RestRequestHelper::post(
-			'/settings',
-			array(
-				'tab'  => 'woocommerce',
-				'data' => array(
-					'stockAlertOwnEnabled' => true,
-					'automationMappings'   => array(
-						array(
-							'triggerType'       => StockAlertEmail::TRIGGER,
-							'language'          => 'default',
-							'accountKey'        => 'default',
-							'workflowId'        => self::WORKFLOW,
-							'isDefaultFallback' => true,
-						),
-					),
-				),
-			)
-		);
-		self::assertSame( 200, $saved->get_status() );
-		self::assertSame( '1', get_option( StockAlerts::OPTION_OWN ) );
-		Bootstrap::instance()->stock_alerts()->forget_workflow_memo();
-		wp_set_current_user( 0 );
+		$this->save_settings();
 
 		$product = new \WC_Product_Simple();
 		$product->set_name( 'CON-515 sold out' );
@@ -164,35 +143,15 @@ final class OwnStockAlertsTest extends TestCase {
 		);
 		$template_id = (int) $template->save();
 		try {
-			RestRequestHelper::login_as_admin();
-			$saved = RestRequestHelper::post(
-				'/settings',
+			$this->save_settings(
 				array(
-					'tab'  => 'woocommerce',
-					'data' => array(
-						'stockAlertOwnEnabled' => true,
-						'automationDiscounts'  => array(
-							StockAlertEmail::TRIGGER => array(
-								'enabled'    => true,
-								'templateId' => $template_id,
-								'validDays'  => 5,
-							),
-						),
-						'automationMappings'   => array(
-							array(
-								'triggerType'       => StockAlertEmail::TRIGGER,
-								'language'          => 'default',
-								'accountKey'        => 'default',
-								'workflowId'        => self::WORKFLOW,
-								'isDefaultFallback' => true,
-							),
-						),
+					StockAlertEmail::TRIGGER => array(
+						'enabled'    => true,
+						'templateId' => $template_id,
+						'validDays'  => 5,
 					),
 				)
 			);
-			self::assertSame( 200, $saved->get_status() );
-			Bootstrap::instance()->stock_alerts()->forget_workflow_memo();
-			wp_set_current_user( 0 );
 
 			$this->ask_and_restock();
 			$posts = $this->flush( '0' );
@@ -329,18 +288,6 @@ final class OwnStockAlertsTest extends TestCase {
 		self::assertCount( 1, $this->email_rows() );
 	}
 
-	private function restock(): void {
-		$product = wc_get_product( $this->product_id );
-		$product->set_stock_status( 'instock' );
-		$product->save();
-	}
-
-	/** The job as Action Scheduler runs it; the queued copy is dropped. */
-	private function run_job(): void {
-		as_unschedule_all_actions( StockAlertEmail::RESTOCK_HOOK, array( $this->product_id ), StockAlertEmail::AS_GROUP );
-		do_action( StockAlertEmail::RESTOCK_HOOK, $this->product_id );
-	}
-
 	/**
 	 * Flush the Smaily queue through a faked Smaily: a contact read answers
 	 * the shopper with this `is_unsubscribed`, or not found (null).
@@ -348,38 +295,13 @@ final class OwnStockAlertsTest extends TestCase {
 	 * @return array<int, array<string, mixed>> The automation POST bodies.
 	 */
 	private function flush( ?string $unsubscribed ): array {
-		$contact = $unsubscribed === null
-			? array(
-				'code'    => 206,
-				'message' => 'not found',
-			)
-			: array(
-				'email'           => PipelineFixture::email_of( $this->user_id ),
-				'is_unsubscribed' => $unsubscribed,
-			);
-		$read = static fn (): array => array(
-			'headers'  => array(),
-			'body'     => (string) wp_json_encode( $contact ),
-			'response' => array(
-				'code'    => 200,
-				'message' => 'OK',
-			),
-			'cookies'  => array(),
-			'filename' => '',
-		);
-
-		$posts = PipelineFixture::flush(
-			EventQueue::FLUSH_HOOK,
-			$read,
-			function ( string $url ): void {
-				$this->urls[] = $url;
-			}
-		);
-
-		return array_values(
-			array_filter(
-				array_map( static fn ( $body ) => is_string( $body ) ? json_decode( $body, true ) : $body, $posts ),
-				static fn ( $body ): bool => is_array( $body ) && isset( $body['autoresponder'] )
+		return $this->automation_posts(
+			PipelineFixture::flush(
+				EventQueue::FLUSH_HOOK,
+				PipelineFixture::contact_read( PipelineFixture::email_of( $this->user_id ), $unsubscribed ),
+				function ( string $url ): void {
+					$this->urls[] = $url;
+				}
 			)
 		);
 	}
@@ -415,13 +337,5 @@ final class OwnStockAlertsTest extends TestCase {
 			ARRAY_A
 		);
 		return is_array( $rows ) ? $rows : array();
-	}
-
-	/** Bootstrap keeps one Smaily client per account for the process. */
-	private function forget_clients(): void {
-		$bootstrap = \Smaily\Connect\Bootstrap::instance();
-		$prop      = new \ReflectionProperty( $bootstrap, 'smaily_clients' );
-		$prop->setAccessible( true );
-		$prop->setValue( $bootstrap, array() );
 	}
 }

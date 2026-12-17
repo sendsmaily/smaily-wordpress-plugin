@@ -103,14 +103,30 @@ final class PipelineFixture {
 	 * @return callable(): array<string, mixed>
 	 */
 	public static function subscribed_contact_read(): callable {
+		return self::contact_read( 'subscribed@example.test', '0' );
+	}
+
+	/**
+	 * A contact read (GET) answering the address with this
+	 * `is_unsubscribed` ('0' subscribed, '1' unsubscribed), or — null —
+	 * Smaily's 206 for an address it does not have. Pass it to flush().
+	 *
+	 * @return callable(): array<string, mixed>
+	 */
+	public static function contact_read( string $email, ?string $unsubscribed ): callable {
+		$contact = $unsubscribed === null
+			? array(
+				'code'    => 206,
+				'message' => 'not found',
+			)
+			: array(
+				'email'           => $email,
+				'is_unsubscribed' => $unsubscribed,
+			);
+
 		return static fn (): array => array(
 			'headers'  => array(),
-			'body'     => (string) wp_json_encode(
-				array(
-					'email'           => 'subscribed@example.test',
-					'is_unsubscribed' => '0',
-				)
-			),
+			'body'     => (string) wp_json_encode( $contact ),
 			'response' => array(
 				'code'    => 200,
 				'message' => 'OK',
