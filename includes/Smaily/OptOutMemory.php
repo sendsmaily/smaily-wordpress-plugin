@@ -22,18 +22,19 @@ defined( 'ABSPATH' ) || exit;
  * here: on the WP user with that address (user meta USER_META), else under
  * a keyed hash of the address — never the address itself — in the table
  * `smly_plus_opt_out` (OptOutStore, migration 015, CON-523): one row per
- * address, so a record writes one row and a check reads one row. A contact sync of a remembered address goes to
- * Smaily only when it unsubscribes the contact (`is_unsubscribed` 1):
- * holds_back() is the one rule the Flusher and the contact import ask.
+ * address, so a record writes one row and a check reads one row. A
+ * contact sync of a remembered address goes to Smaily only when it
+ * unsubscribes the contact (`is_unsubscribed` 1): holds_back() is the one
+ * rule the Flusher and the contact import ask.
  *
  * The person's own new consent forgets it: an opt-in in the store — the
  * checkout, registration or My Account box, or a newsletter form
  * (HookHandler) — or an `optin` in Smaily's action log. A staff edit or an
  * import does not. The personal-data eraser removes the dated record and
  * keeps only the keyed hash of the address, without a date, on a
- * suppression list (the row's `suppressed` flag), so the store still never creates or
- * subscribes the address; the same new consent clears that too. The
- * exporter lists both (GdprHandler).
+ * suppression list (the row's `suppressed` flag), so the store still never
+ * creates or subscribes the address; the same new consent clears that too.
+ * The exporter lists both (GdprHandler).
  *
  * A customer's record outlives the account's address (pre-3.31.0 audit
  * L3): when the WP user is deleted, or its email changes, the address the
