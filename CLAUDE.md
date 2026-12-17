@@ -494,13 +494,16 @@ nightly manifest; don't let a new enqueue path upsert without that check
 (`CatalogHookHandler::enqueue_sync()`).
 **Every WooCommerce product save queues the row, not only `save_post_product`
 (CON-527):** a scheduled sale starting or ending saves only the price, which
-fires no `save_post_product`; `woocommerce_update_product` /
-`woocommerce_update_product_variation` → `on_update_product()`, which hands the
-product (a variation: its variable product) to `on_save_product()` — the same
-trash, auto-draft, canonical and publish-only rules, never a second enqueue
-rule. An admin save fires both hooks; the static `$seen` dedupe keeps one row.
-WooCommerce also saves a product when an order reduces its managed stock, so a
-sale queues the sold products' rows.
+fires no `save_post_product`; `woocommerce_update_product` →
+`on_update_product()`, which hands the product to `on_save_product()` — the
+same trash, auto-draft, canonical and publish-only rules, never a second
+enqueue rule. `woocommerce_update_product_variation` →
+`on_update_variation()` queues that variation's own row only (3.32.0 audit
+CQ L1): the same checks against its variable product, its canonical
+variation through the detector, no `expand()`. An admin save fires both
+hooks; the static `$seen` dedupe keeps one row per unit. WooCommerce also
+saves a product when an order reduces its managed stock, so a sale queues
+the sold products' rows — one row per sold variation.
 `RecEngineCatalogSaleStateTest` drives `wc_scheduled_sales()` and the trash
 path through the registered hooks. A price that only a display filter changes
 (no save) is still never sent.
@@ -1093,7 +1096,9 @@ true the CON-520 options `smly_plus_smaily_opt_outs` /
 `smly_plus_smaily_suppressed` are used as before and no query names the
 table; migration 016 (`Migration\OptOutTableMove`) copies them in, one
 option in memory at a time, and deletes them, `DEFERRED` on a database
-error, and while they may exist the reads still look in them and `forget()`
+error and while `OptOutStore::ready()` — the reader's own test — is false
+(the table name is compared without case: `lower_case_table_names=1` lists
+a `WP_` prefix in lower case — 3.32.0 audit L1), and while they may exist the reads still look in them and `forget()`
 / `erase()` / an opt-in take the hash out. Once the table is ready AND
 `Migrator::applied( 16 )` (recorded, not deferred) OptOutMemory stops
 reading the options for the request (`OptOutMemory::forget_options_check()`
@@ -1101,7 +1106,15 @@ clears that; `EnvScrub::reset()` calls it).
 The background imports' `schema_ready()` does not wait for this table. A
 unit test's `get_option` stub that answers no schema version keeps the
 option path — that is the seam; the table path is pinned in integration
-(`SmailyOptOutTableTest`). **Integration-test trap:** `EnvScrub` TRUNCATEs
+(`SmailyOptOutTableTest`). **A failed read is no "not remembered" (3.32.0
+audit L2):** `OptOutStore::row()` answers `false` when `$wpdb->last_error`
+is set, and `remembers()` / `holds_back()` then throw
+`Smaily\OptOutReadException` — the Flusher and the CartFlusher retry the row
+through `RetryPolicy` (`opt_out_read_failed`), the contact import stops
+failed like a failed Smaily read; nothing is sent. A new caller of
+`holds_back()` ends the same way, never in a send or a terminal skip
+(`SmailyOptOutReadFailureTest` breaks the read on the `query` filter).
+**Integration-test trap:** `EnvScrub` TRUNCATEs
 the table and keeps the two option names in its flush list for the move
 test; a test that drops the table or moves the schema version restores both
 in tearDown (`SmailyOptOutTableTest::tearDown()`).
@@ -1230,7 +1243,12 @@ the cached `Helper::price_parts()`). A new feed parameter that changes the
 output is applied after the cache, or goes into the key only once it is
 normalised to a fixed set (as the category, sort and order are) — never a
 free value, or each new value is a new stored feed and a new build. A
-signed-in request neither reads nor stores it. **Integration-test trap:**
+signed-in request neither reads nor stores it. A guest's prices are built
+inside `ShopPriceBasis::as_guest()` (no `WC()->customer`, tax on the
+store's base location — CON-518's context), and only a request without a
+WooCommerce session (`WC()->session->has_session()` false) stores the
+feed: a session's cart can meet a Discount Rules condition (3.32.0 audit
+L3). **Integration-test trap:**
 these transients outlive a run — EnvScrub sweeps them
 (`Rss::FEED_CACHE_PREFIX`), so a test that renders the feed calls
 `EnvScrub::reset()` in setUp and tearDown, and a product changed after a

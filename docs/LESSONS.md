@@ -1217,6 +1217,26 @@ as green. Rules:
    or a click could unsubscribe a customer. Check each row against the
    asked-for set (the same constant the request sends) and ignore the rest.
 
+### 2.39 The step that deletes the old copy must ask the reader's own test (CON-523, opt-out table, pre-3.32.0 audit, 2026-12-17)
+
+Migration 016 moved the Smaily opt-out options into a new table and then
+deleted the options; the reader used the table only when
+`Migrator::table_present()` found it, and that compared the `SHOW TABLES`
+answer byte for byte. A server with `lower_case_table_names=1` lists a
+`WP_`-prefixed table in lower case, so the migration's `INSERT`s succeeded
+(the server folds the name) while the reader never saw the table — every
+record moved to where nothing read it. The same change read a `$wpdb` error
+as "no row" (2.31 and 2.38 again), so a failed read let a held-back contact
+through. Rules:
+1. **A step that removes the old copy asks the same test the reader asks**,
+   afresh, and stops (retries later) while that test says no — never "the
+   writes succeeded, so the reader will find them".
+2. **A name the database lists is compared the way the database compares
+   it** — table names without case.
+3. **A consent read that fails is not consent.** A failed read of a
+   "held back" record ends in "not sent now, tried again", never in a send
+   (here: `OptOutReadException`, retried like a failed remote read).
+
 ---
 
 ## 4. Concrete checklist for the start of a new project
