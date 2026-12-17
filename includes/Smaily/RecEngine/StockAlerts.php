@@ -478,7 +478,10 @@ class StockAlerts {
 	 * @param string $storefront_language The page's language the form posted, '' when none.
 	 */
 	private function request_own_guest( string $email, \WC_Product $product, string $storefront_language ): bool {
-		$storefront = substr( (string) preg_replace( '/[^A-Za-z_-]/', '', $storefront_language ), 0, 16 );
+		// The public form's value: a bare language code or nothing, so the
+		// route never stores other characters.
+		$storefront = substr( ContactLanguageResolver::normalize( $storefront_language ), 0, 16 );
+		$storefront = preg_match( '/^[a-z]{2,3}$/', $storefront ) === 1 ? $storefront : '';
 		$language   = $this->guest_language( $storefront );
 		if ( ! $this->own_workflow_for_language( $language ) ) {
 			return false;
@@ -585,13 +588,7 @@ class StockAlerts {
 
 	/** The guests' requests; null before migration 017 made the table. Protected for unit tests. */
 	protected function guests(): ?StockAlertGuests {
-		if ( ! StockAlertGuests::ready() ) {
-			return null;
-		}
-		if ( $this->guests === null ) {
-			$this->guests = new StockAlertGuests();
-		}
-		return $this->guests;
+		return $this->guests ??= StockAlertGuests::when_ready();
 	}
 
 	private function language_resolver(): ContactLanguageResolver {

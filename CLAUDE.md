@@ -2085,15 +2085,17 @@ with the form (the cart tracker reads the same helper; never read the
 language in the REST request). The main Flusher keeps it in
 `smly_plus_stock_alert_guest` (migration 017, `StockAlertGuests`, keyed by
 `OptOutMemory::key()`) only on `subscribed_refusal()` = '' and deletes the
-finished queue rows after every flush (`EventQueue::delete_finished()`); the
-janitor deletes one after a day in any status. Restock queues the guest's
+finished queue rows after a flush that took one (`EventQueue::delete_finished()`);
+the janitor deletes one after a day in any status. Restock queues the guest's
 email row with `guest_request_id` (`StockAlertEmail::for_guest()`),
 `bought_since()` matches a guest's orders by `billing_email`, and the guest
-row is deleted once its email row is done. Retention: open → `closed` after
-90 days, deleted 30 days after closing (`StockAlertGuests::prune()`, janitor,
-behind `StockAlertGuests::ready()`). The exporter/eraser cover the table with
+row is deleted once its email row is done. Retention: open → `expired` after
+90 days, deleted 30 days after closing (`prune()` of
+`AbstractStockAlertTable`, the signed-in table's rule too; janitor, through
+`StockAlertGuests::when_ready()`). The exporter/eraser cover the table with
 CON-529's rule (unreadable → export error, failed delete → retained). A new
-path that reads or writes the table asks `StockAlertGuests::ready()` first.
+path that reads or writes the table gets it from
+`StockAlertGuests::when_ready()` (null before migration 017).
 **Unit-test trap:** `StockAlerts::guests()` is null in the unit suite (no
 table) — a test of the guests' restock overrides it, as
 `OwnStockAlertsTest`'s double does. **Integration-test trap:** the guest

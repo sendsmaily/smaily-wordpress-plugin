@@ -153,9 +153,7 @@ class QueueJanitor {
 		if ( Migrator::schema_ready() ) {
 			( new StockAlertRequests() )->prune( time() );
 		}
-		if ( StockAlertGuests::ready() ) {
-			( new StockAlertGuests() )->prune( time() );
-		}
+		StockAlertGuests::when_ready()?->prune( time() );
 
 		if ( $this->rows_left ) {
 			$this->schedule_follow_up();
@@ -429,19 +427,16 @@ class QueueJanitor {
 		$table   = $wpdb->prefix . $table_suffix;
 		$deleted = 0;
 
+		$is_ingest = IngestQueue::TABLE_SUFFIX === $table_suffix;
+
 		// [ status ('' = any), days, extra condition, its values, log label ].
 		$rules = array(
+			array( '', self::GUEST_STOCK_ALERT_RETENTION_DAYS, ' AND event_type = %s', array( $is_ingest ? StockAlertFlusher::EVENT_GUEST_REQUEST : StockAlertEmail::EVENT_GUEST_REQUEST ), 'guest_request' ),
 			array( EventQueue::STATUS_SENT, $this->sent_retention_days(), '', array(), EventQueue::STATUS_SENT ),
 			array( EventQueue::STATUS_FAILED, $this->failed_retention_days(), '', array(), EventQueue::STATUS_FAILED ),
 		);
-		if ( IngestQueue::TABLE_SUFFIX === $table_suffix ) {
-			array_unshift(
-				$rules,
-				array( '', self::GUEST_STOCK_ALERT_RETENTION_DAYS, ' AND event_type = %s', array( StockAlertFlusher::EVENT_GUEST_REQUEST ), 'guest_request' ),
-				array( EventQueue::STATUS_SENT, $this->import_sent_retention_days(), ' AND ( payload LIKE %s OR payload LIKE %s )', $this->import_payload_patterns(), 'sent_import' )
-			);
-		} else {
-			array_unshift( $rules, array( '', self::GUEST_STOCK_ALERT_RETENTION_DAYS, ' AND event_type = %s', array( StockAlertEmail::EVENT_GUEST_REQUEST ), 'guest_request' ) );
+		if ( $is_ingest ) {
+			array_splice( $rules, 1, 0, array( array( EventQueue::STATUS_SENT, $this->import_sent_retention_days(), ' AND ( payload LIKE %s OR payload LIKE %s )', $this->import_payload_patterns(), 'sent_import' ) ) );
 		}
 
 		foreach ( $rules as list( $status, $days, $only, $only_values, $label ) ) {

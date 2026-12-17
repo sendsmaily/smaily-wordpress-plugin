@@ -206,8 +206,8 @@ final class StockAlertEmail {
 			( new StockAlertRequests() )->delete( $id );
 		}
 		$guest_id = (int) ( $payload['guest_request_id'] ?? 0 );
-		if ( $guest_id > 0 && StockAlertGuests::ready() ) {
-			( new StockAlertGuests() )->delete_closed( $guest_id );
+		if ( $guest_id > 0 ) {
+			StockAlertGuests::when_ready()?->delete_closed( $guest_id );
 		}
 	}
 
@@ -228,7 +228,7 @@ final class StockAlertEmail {
 	 * @param array<string, mixed> $payload
 	 */
 	public function keep_guest_request( array $payload ): bool {
-		return StockAlertGuests::ready() && ( new StockAlertGuests() )->open(
+		return (bool) StockAlertGuests::when_ready()?->open(
 			(string) ( $payload['email'] ?? '' ),
 			(int) ( $payload['product_id'] ?? 0 ),
 			(string) ( $payload['storefront_language'] ?? '' ),
