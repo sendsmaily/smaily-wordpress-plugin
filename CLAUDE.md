@@ -2074,6 +2074,22 @@ slot 1 — reuse it, never a copy of the cart's field logic.
 **Integration-test trap:** a restock in a test schedules a real AS action
 — run it with `do_action( StockAlertEmail::RESTOCK_HOOK, $id )` and
 unschedule the group in tearDown (`OwnStockAlertsTest`).
+**Integration-test trap (#498):** `StockAlerts` memoises whether a
+`stock_alert` workflow is chosen on the shared Bootstrap instance —
+`Bootstrap::instance()->stock_alerts()->forget_workflow_memo()` must follow
+any mapping change on it (a settings save in setUp, a test that clears the
+mappings) and run again in tearDown.
+**One card per email in Settings → WooCommerce (CON-530).** The button
+switch `smly_plus_rec_stock_alerts` sits on the ENGINE's `back_in_stock`
+card (`EngineAutomationsSection`, only while that card is open), state
+`stockAlertButtonEnabled`, saved by the WooCommerce tab POST — only when
+the payload carries the key, so a page loaded before the update cannot
+switch it off; the Campaign Intelligence tab no longer has a card or
+writes it. The store's own `stock_alert` email carries a discount code
+like welcome / first order / abandoned cart (`AutomationDiscount::FIELDS`
+names `stock_alert_coupon_code` / `…_expires_at`, gated by
+`StockAlerts::own_switch_on()`). A transactional email never gets one
+(DECISIONS "CON-530").
 
 ### An Elementor repeater row field needs an explicit `default` (PRO-3872)
 A repeater whose `fields` are raw arrays (not `Elementor\Repeater::add_control()`)
