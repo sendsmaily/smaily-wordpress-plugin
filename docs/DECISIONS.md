@@ -15009,7 +15009,7 @@ and decided the open points 2026-12-17):**
   the marker open and the job runs again a minute later.
 - **One way only:** the restock job and the hand-over take one lock —
   `Support\UpgradeLock` on its own option row `smly_rec_stock_alert_lock`
-  (5-minute takeover), the same INSERT-IGNORE / compare-and-set mechanism
+  (5-minute takeover; `Support\OptionLock` since #503, addendum below), the same INSERT-IGNORE / compare-and-set mechanism
   as the upgrade's. Inside the lock the restock job reads the marker past
   the option cache; a job that finds the lock taken runs again a minute
   later. A request closed by the restock job is not open any more, so the
@@ -15036,6 +15036,27 @@ and decided the open points 2026-12-17):**
   after 90 days.
 Pinned by `OwnStockAlertsTest` (unit) and `StockAlertHandOverTest`
 (integration).
+**Addendum — the hand-over in passes (#503, after the simplification
+review, 2026-12-17).** One pass of the job read every open request and
+deleted each handed-over guest row with its own query, so a store with many
+requests could hold the lock past its 5-minute lifetime. Now a pass reads at most
+`StockAlertHandOver::PASS_LIMIT` (500) open requests — the signed-in ones
+first, by id, then guests up to the limit — deletes its guest rows in one
+statement, writes the last signed-in id it queued into the marker as
+`handed_over_through` and queues the next pass as a new job; only a pass
+that finds fewer than the limit switches the button on and stamps
+`handed_over_at`. The restock job, inside the same lock, skips a signed-in
+request at or below `handed_over_through` (`StockAlerts::restock()`), so a
+request a pass already sent gets no store email — "one way only" still
+holds between passes. The lock is `Support\OptionLock` (the option-row
+lock, `UpgradeLock` now its upgrade subclass), not `UpgradeLock` used as a
+general lock. Shared helpers from the same review:
+`StockAlertFlusher::request_payload()` / `guest_request_payload()` /
+`enqueue_row()` (one shape for the storefront and the hand-over),
+`Support\ScheduledActions` (the pending-only check and
+`schedule_unless_pending()`), `Support\Options::read_fresh()`. Pinned by
+two `StockAlertHandOverTest` tests with a pass limit of 2 (the passes; a
+restock between passes — fails without the handed-over check).
 
 ### CON-530 — One card per automation email: the button switch on the back-in-stock card, a discount code for the store's own back-in-stock alert, "Edit design" only with Campaign Intelligence (Erkki, 2026-12-17)
 
