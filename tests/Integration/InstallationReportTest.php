@@ -186,6 +186,9 @@ final class InstallationReportTest extends TestCase {
 			// Leave the suite the recurring actions it expects.
 			Activation::run();
 			Bootstrap::instance()->register_action_scheduler_jobs();
+			// Connected: the run's one-time catalogue resend (CON-527)
+			// started the products import — drop its tick.
+			as_unschedule_all_actions( \Smaily\Connect\Smaily\BackfillJobInterface::TICK_HOOK, array( 'job_type' => 'products' ), \Smaily\Connect\Smaily\EventQueue::AS_GROUP );
 		}
 
 		self::assertCount( 1, $this->reports );

@@ -14699,3 +14699,61 @@ its salt addendum) are unchanged. Pinned by `tests/Unit/Smaily/OptOutMemoryTest.
 erased address, the move from 3.31.0's options, a deferred re-run, a failed
 copy) and `SmailyOptOutMemoryTest`
 (its three asserts on the options now read the table).
+
+### CON-527 — Each translation reaches the engine with its own link and name; a sale that starts or ends on its own is sent; the catalogue is sent again once (Erkki, 2026-12-17)
+
+**Context:** on MiuMjau (WPML Multilingual CMS 5.4.2 and WPML Multilingual
+& Multicurrency for WooCommerce 5.9.2, Estonian default, also Finnish,
+Latvian and Russian) a catalogue row's language map carried, for every
+language, the product's ORIGINAL-language address with only the language
+prefix changed: a product first created in Finnish linked to the Finnish
+`/tuote/…` page from an Estonian email, although the Estonian translation
+has its own `/toode/…` address. About 58% of the recommendation links in
+the 17 Dec newsletter opened a non-Estonian page. Separately, shop sale
+prices did not reach the engine: a scheduled sale that starts or ends saves
+only the price, which fires no `save_post_product`, and the nightly
+manifest carries only `sku` + `in_stock` (Ibero 12 kg: €51.43 on sale in
+the shop, €60.50 with no compare price in the engine).
+**Decision (Erkki, 17 Dec — design approved, "both now"):**
+- **WPML:** `WPMLAdapter` reads each language's permalink and title with
+  WPML switched to that language (`wpml_switch_language`, the previous
+  language read through `wpml_current_language` and switched back in a
+  `finally`), in `get_translations()` and `get_translated_permalink()`.
+  WPML and WooCommerce Multilingual build the translated product base and
+  slug in the CURRENT language, which in an Action Scheduler run or an admin
+  request is not the translation's. The `wpml_permalink` call stays: it
+  only sets the prefix or domain, which the address already carries.
+  **A fix on inference:** WPML is paid and not in wp-env, so the failure was
+  not reproduced; the unit test plays WPML (`WPMLAdapterTest`), and the
+  store's next newsletter is the proof.
+- **Polylang:** unchanged — a real-Polylang integration test
+  (`PolylangProductTranslationsTest`, request language Finnish while the
+  Estonian product is built) shows each translation's own link and name.
+  TranslatePress keeps one post for all languages and is out of scope.
+- **Sale prices:** `woocommerce_update_product` and
+  `woocommerce_update_product_variation` (fired on every WooCommerce
+  product save, also one that writes no post fields) go to
+  `CatalogHookHandler::on_update_product()`, which queues what a save of
+  the product queues — a variation counts as a save of its variable
+  product. One enqueue rule: the same canonical-product, publish-only
+  (PRO-3884) and trash guards as `on_save_product()`. An admin save fires
+  both hooks; the per-request dedupe keeps it at one row per unit.
+- **One full resend:** the update restarts the products import once on
+  EVERY connected store, not only multilingual ones
+  (`Activation::resend_catalog_once()`, marker
+  `smly_rec_catalog_links_sales_resent`, the CON-518 shape: only while
+  connected, the marker set only once the import started). The engine then
+  re-pushes the store's contacts — its own step.
+**Accepted:** the hooks fire on every WooCommerce save, also the one
+`wc_update_product_stock()` makes when an order reduces a managed stock, so
+each product sold with managed stock now queues one catalogue row in that
+request (the row is built at send time; nothing else changes for the
+shopper).
+**Out of scope:** a price plugin that changes the price only through
+display filters without saving the product — no hook fires, so nothing is
+sent until the product is saved or the next import.
+**Relationships:** CON-518 (the sibling one-time resend), PRO-3884 (only a
+published product is recommendable), F3-40 (the trash guard). Pinned by
+`WPMLAdapterTest`, `CatalogHookHandlerTest` (unit),
+`RecEngineCatalogSaleStateTest`, `RecEngineCatalogResendOnUpdateTest` and
+`PolylangProductTranslationsTest` (integration).

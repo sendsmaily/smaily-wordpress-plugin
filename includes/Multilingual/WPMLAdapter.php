@@ -81,7 +81,10 @@ final class WPMLAdapter implements DetectorInterface {
 			return null;
 		}
 
-		$permalink = apply_filters( 'wpml_permalink', get_permalink( $translated_id ), $language );
+		$permalink = $this->in_language(
+			$language,
+			static fn () => apply_filters( 'wpml_permalink', get_permalink( $translated_id ), $language )
+		);
 
 		return is_string( $permalink ) ? $permalink : null;
 	}
@@ -99,11 +102,17 @@ final class WPMLAdapter implements DetectorInterface {
 				continue;
 			}
 
-			$name[ $lang ]        = (string) get_the_title( $translated_id );
-			$description[ $lang ] = (string) get_post_field( 'post_excerpt', $translated_id );
+			list( $title, $permalink ) = $this->in_language(
+				$lang,
+				static fn (): array => array(
+					get_the_title( $translated_id ),
+					apply_filters( 'wpml_permalink', get_permalink( $translated_id ), $lang ),
+				)
+			);
 
-			$permalink    = apply_filters( 'wpml_permalink', get_permalink( $translated_id ), $lang );
-			$url[ $lang ] = is_string( $permalink ) ? $permalink : '';
+			$name[ $lang ]        = (string) $title;
+			$description[ $lang ] = (string) get_post_field( 'post_excerpt', $translated_id );
+			$url[ $lang ]         = is_string( $permalink ) ? $permalink : '';
 		}
 
 		return array(
@@ -114,5 +123,28 @@ final class WPMLAdapter implements DetectorInterface {
 			),
 			'product_url' => $url,
 		);
+	}
+
+	/**
+	 * Run a permalink / title lookup with WPML switched to $language, and
+	 * switch back afterwards, also when the lookup throws (CON-527). WPML
+	 * and WooCommerce Multilingual build a product's address — the
+	 * translated product base and slug — in the CURRENT language; in a
+	 * background run or an admin request that is not the translation's
+	 * language, so every translation got the original-language address
+	 * with only the language prefix changed. `wpml_permalink` then only
+	 * sets the prefix or domain, which the address already carries.
+	 *
+	 * @param callable(): mixed $lookup
+	 * @return mixed What $lookup returns.
+	 */
+	private function in_language( string $language, callable $lookup ) {
+		$previous = apply_filters( 'wpml_current_language', null );
+		do_action( 'wpml_switch_language', $language );
+		try {
+			return $lookup();
+		} finally {
+			do_action( 'wpml_switch_language', is_string( $previous ) ? $previous : null );
+		}
 	}
 }

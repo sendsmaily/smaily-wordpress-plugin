@@ -492,6 +492,40 @@ save and on a stock change — a never-published draft too — and publishing ag
 upserts. Only a published product is recommendable, matching the import and the
 nightly manifest; don't let a new enqueue path upsert without that check
 (`CatalogHookHandler::enqueue_sync()`).
+**Every WooCommerce product save queues the row, not only `save_post_product`
+(CON-527):** a scheduled sale starting or ending saves only the price, which
+fires no `save_post_product`; `woocommerce_update_product` /
+`woocommerce_update_product_variation` → `on_update_product()`, which hands the
+product (a variation: its variable product) to `on_save_product()` — the same
+trash, auto-draft, canonical and publish-only rules, never a second enqueue
+rule. An admin save fires both hooks; the static `$seen` dedupe keeps one row.
+WooCommerce also saves a product when an order reduces its managed stock, so a
+sale queues the sold products' rows.
+`RecEngineCatalogSaleStateTest` drives `wc_scheduled_sales()` and the trash
+path through the registered hooks. A price that only a display filter changes
+(no save) is still never sent.
+
+### Each WPML translation's catalogue link and name are read in its own language (CON-527)
+WPML and WooCommerce Multilingual build a product's address — the translated
+product base (`tuote`/`toode`) and slug — in the CURRENT language, which in an
+Action Scheduler run or an admin request is not the translation's: every
+language then got the original-language address with only the prefix changed.
+`WPMLAdapter` reads each language's permalink and title inside `in_language()`
+(`wpml_switch_language`, the previous language restored in a `finally`). A new
+per-language read in that adapter goes through it. WPML is paid and not in
+wp-env: `WPMLAdapterTest` plays it through Brain Monkey filters and actions.
+Polylang needs no switch (it links by the post's language);
+`PolylangProductTranslationsTest` proves it on real Polylang. **Integration-test
+trap:** with no languages Polylang starts no context in the suite's process
+(`PLL()` and the `pll_*` API are undefined there), so that test runs in a
+separate process, starts the admin context itself, builds the link filters
+Polylang builds only when languages exist at start, and deletes its languages,
+products and post-type option in tearDown — the database is the dev site's.
+**The update restarted the products import once on every connected store**
+(`Activation::resend_catalog_once()`, marker
+`smly_rec_catalog_links_sales_resent`, in EnvScrub's flush list): a test that
+runs `Activation::run()` while connected starts the import — unschedule its
+tick (`LegacyOrderDateIndexTest`, `InstallationReportTest`).
 
 ### A `catalog.delete` tombstone is ALWAYS force-filled and sent — never silently skipped (PRO-1498)
 F3-39/F3-40 originally SKIPPED a captured removal object whose `category_path`
