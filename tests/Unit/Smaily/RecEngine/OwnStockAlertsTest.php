@@ -138,6 +138,18 @@ final class OwnStockAlertsTest extends TestCase {
 		);
 	}
 
+	public function test_a_guests_page_language_is_stored_only_as_a_bare_language_code(): void {
+		$this->language_workflow = array( 'en' => true );
+		$emails                  = $this->email_queue();
+		$alerts                  = $this->alerts( null, array(), null, null, $emails );
+
+		foreach ( array( 'et<x>', 'e t', 'en_GB' ) as $posted ) {
+			self::assertTrue( $alerts->request_guest( 'guest@example.test', new FakeStockAlertProduct( 101 ), $posted ) );
+		}
+
+		self::assertSame( array( '', '', 'en' ), array_map( static fn ( array $row ): string => $row['payload']['storefront_language'], $emails->rows ) );
+	}
+
 	public function test_a_guest_on_a_page_whose_language_has_no_workflow_queues_nothing(): void {
 		$this->language_workflow = array( 'et' => false );
 		$emails                  = $this->email_queue();

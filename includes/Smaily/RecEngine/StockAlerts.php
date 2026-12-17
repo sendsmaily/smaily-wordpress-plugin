@@ -478,7 +478,10 @@ class StockAlerts {
 	 * @param string $storefront_language The page's language the form posted, '' when none.
 	 */
 	private function request_own_guest( string $email, \WC_Product $product, string $storefront_language ): bool {
+		// The public form's value: a bare language code or nothing, so the
+		// route never stores other characters.
 		$storefront = substr( ContactLanguageResolver::normalize( $storefront_language ), 0, 16 );
+		$storefront = preg_match( '/^[a-z]{2,3}$/', $storefront ) === 1 ? $storefront : '';
 		$language   = $this->guest_language( $storefront );
 		if ( ! $this->own_workflow_for_language( $language ) ) {
 			return false;
