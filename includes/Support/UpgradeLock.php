@@ -31,6 +31,10 @@ defined( 'ABSPATH' ) || exit;
  * and taken over by ONE conditional UPDATE on the value this request read
  * (CON-70): of two requests that read the same stale value, only the first
  * write matches.
+ *
+ * Another job that needs the same one-holder rule takes its own row: the
+ * back-in-stock hand-over and the restock job share one (CON-515,
+ * RecEngine\StockAlertHandOver::lock()).
  */
 class UpgradeLock {
 
@@ -38,6 +42,17 @@ class UpgradeLock {
 
 	/** Seconds after which an unreleased lock is considered abandoned. */
 	public const TTL = 15 * MINUTE_IN_SECONDS;
+
+	/** The lock row's option name. */
+	private string $option;
+
+	/** Seconds after which this lock is considered abandoned. */
+	private int $ttl;
+
+	public function __construct( string $option = self::OPTION, int $ttl = self::TTL ) {
+		$this->option = $option;
+		$this->ttl    = $ttl;
+	}
 
 	/**
 	 * @return bool True when this caller now holds the lock.
@@ -47,14 +62,14 @@ class UpgradeLock {
 			return true;
 		}
 
-		$seen = get_option( self::OPTION, false );
+		$seen = get_option( $this->option, false );
 		if ( false === $seen ) {
 			// Released since the insert failed: try exactly once more.
 			return $this->insert();
 		}
 
 		$held_since = (int) $seen;
-		if ( $held_since > 0 && ( time() - $held_since ) < self::TTL ) {
+		if ( $held_since > 0 && ( time() - $held_since ) < $this->ttl ) {
 			return false;
 		}
 
@@ -76,12 +91,12 @@ class UpgradeLock {
 		$inserted = $wpdb->query(
 			$wpdb->prepare(
 				"INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'no')",
-				self::OPTION,
+				$this->option,
 				(string) time()
 			)
 		);
 		// Won or lost, the next read must see the row, not a cached absence.
-		wp_cache_delete( self::OPTION, 'options' );
+		wp_cache_delete( $this->option, 'options' );
 		wp_cache_delete( 'notoptions', 'options' );
 
 		return 1 === $inserted;
@@ -103,16 +118,16 @@ class UpgradeLock {
 			$wpdb->prepare(
 				"UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value = %s",
 				(string) time(),
-				self::OPTION,
+				$this->option,
 				$seen
 			)
 		);
-		wp_cache_delete( self::OPTION, 'options' );
+		wp_cache_delete( $this->option, 'options' );
 
 		return 1 === $changed;
 	}
 
 	public function release(): void {
-		delete_option( self::OPTION );
+		delete_option( $this->option );
 	}
 }

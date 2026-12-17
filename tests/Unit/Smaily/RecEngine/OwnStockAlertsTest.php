@@ -24,11 +24,13 @@ use Smaily\Connect\Smaily\EventQueue;
 use Smaily\Connect\Smaily\RecEngine\Client;
 use Smaily\Connect\Smaily\RecEngine\CustomerScope;
 use Smaily\Connect\Smaily\RecEngine\IngestQueue;
+use Smaily\Connect\Smaily\RecEngine\StockAlertHandOver;
 use Smaily\Connect\Smaily\RecEngine\StockAlertRequests;
 use Smaily\Connect\Smaily\RecEngine\StockAlerts;
 use Smaily\Connect\Smaily\StockAlertEmail;
 use Smaily\Connect\Smaily\StockAlertGuests;
 use Smaily\Connect\Smaily\RecEngine\PrivacyRequests;
+use Smaily\Connect\Support\UpgradeLock;
 use Smaily\Connect\Tests\Unit\Support\FakeRecEngineSettings;
 use Smaily\Connect\Tests\Unit\Support\FakeStockAlertProduct;
 use Smaily\Connect\Tests\Unit\Support\SchemaColumnWpdb;
@@ -54,6 +56,12 @@ final class OwnStockAlertsTest extends TestCase {
 	/** @var array<int, int> Product ids the restock job was scheduled for. */
 	public array $scheduled = array();
 
+	/** @var array<int, int> Product ids whose restock job runs again (the lock was held). */
+	public array $retried = array();
+
+	/** Whether the hand-over's lock is free. */
+	private bool $lock_free = true;
+
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
@@ -64,6 +72,8 @@ final class OwnStockAlertsTest extends TestCase {
 		$this->user_workflow     = array( 42 => true );
 		$this->language_workflow = array( 'et' => true );
 		$this->scheduled         = array();
+		$this->retried           = array();
+		$this->lock_free         = true;
 
 		Functions\when( 'get_user_meta' )->alias(
 			function ( int $user_id, string $key ) {
@@ -304,7 +314,80 @@ final class OwnStockAlertsTest extends TestCase {
 		self::assertSame( 'open', $requests->rows[1]['state'] );
 	}
 
+	// --- the hand-over to Campaign Intelligence (CON-515, 3 of 3) -----------
+
+	public function test_connected_before_the_hand_over_the_job_emails_only_the_requests_made_before_the_connection(): void {
+		$this->connected( array( 'connected_at' => strtotime( '2025-12-05 10:00:00 UTC' ) ) );
+		$requests = $this->requests();
+		$requests->open( 42, 101, 'woo-101', true, '2025-12-01 10:00:00' );
+		$requests->open( 43, 101, 'woo-101', true, '2025-12-06 10:00:00' );
+		$emails = $this->email_queue();
+		$alerts = $this->alerts( new FakeRecEngineSettings( true ), array( 101 => new FakeStockAlertProduct( 101, 'simple', true ) ), null, $requests, $emails );
+
+		$alerts->on_stock_change( 101, 'instock', new FakeStockAlertProduct( 101, 'simple', true ) );
+		self::assertSame( array( 101 ), $this->scheduled, 'The store\'s own email still waits for a restock.' );
+
+		$alerts->on_restock( 101 );
+
+		self::assertCount( 1, $emails->rows, 'The request made after the connection goes the engine\'s way.' );
+		self::assertSame( 42, $emails->rows[0]['payload']['user_id'] );
+		self::assertSame( StockAlertRequests::STATE_RESTOCKED, $requests->rows[2]['state'], 'Closed as before (CON-516).' );
+	}
+
+	public function test_after_the_hand_over_a_restock_closes_the_requests_and_sends_nothing(): void {
+		$this->connected(
+			array(
+				'connected_at'   => strtotime( '2025-12-05 10:00:00 UTC' ),
+				'handed_over_at' => strtotime( '2025-12-05 10:10:00 UTC' ),
+			)
+		);
+		$requests = $this->requests();
+		$requests->open( 42, 101, 'woo-101', true, '2025-12-01 10:00:00' );
+		$emails = $this->email_queue();
+		$alerts = $this->alerts( new FakeRecEngineSettings( true ), array( 101 => new FakeStockAlertProduct( 101, 'simple', true ) ), null, $requests, $emails );
+
+		$alerts->on_stock_change( 101, 'instock', new FakeStockAlertProduct( 101, 'simple', true ) );
+		$alerts->on_restock( 101 );
+
+		self::assertSame( array(), $this->scheduled );
+		self::assertSame( array(), $emails->rows );
+		self::assertSame( StockAlertRequests::STATE_RESTOCKED, $requests->rows[1]['state'] );
+	}
+
+	public function test_while_the_hand_over_holds_the_lock_the_job_closes_nothing_and_runs_again(): void {
+		$this->schema( true );
+		$this->lock_free = false;
+		$requests        = $this->requests();
+		$requests->open( 42, 101, 'woo-101', true, '2025-12-01 10:00:00' );
+		$emails = $this->email_queue();
+
+		$this->alerts( null, array( 101 => new FakeStockAlertProduct( 101, 'simple', true ) ), null, $requests, $emails )->on_restock( 101 );
+
+		self::assertSame( array( 101 ), $this->retried );
+		self::assertSame( array(), $emails->rows );
+		self::assertSame( 'open', $requests->rows[1]['state'] );
+	}
+
 	// --- helpers -----------------------------------------------------------
+
+	/**
+	 * A store connected to Campaign Intelligence with its own email on, the
+	 * hand-over in this state.
+	 *
+	 * @param array<string, int> $hand_over
+	 */
+	private function connected( array $hand_over ): void {
+		$this->options(
+			'1',
+			array(
+				Constants::OPTION_SCHEMA_VERSION => Migrator::REQUIRED_VERSION,
+				StockAlertHandOver::OPTION       => $hand_over,
+			)
+		);
+		Functions\when( 'wp_cache_delete' )->justReturn( true );
+		$GLOBALS['wpdb'] = new SchemaColumnWpdb( true );
+		Migrator::forget_schema_check();
+	}
 
 	/**
 	 * get_option(): the own switch on or off, the engine switch off.
@@ -400,6 +483,32 @@ final class OwnStockAlertsTest extends TestCase {
 
 			protected function schedule_restock( int $product_id ): void {
 				$this->test->scheduled[] = $product_id;
+			}
+
+			protected function hand_over_lock(): UpgradeLock {
+				return $this->test->lock();
+			}
+
+			protected function retry_restock( int $product_id ): void {
+				$this->test->retried[] = $product_id;
+			}
+		};
+	}
+
+	/** The hand-over's lock: free, or held by the hand-over (CON-515). */
+	public function lock(): UpgradeLock {
+		return new class( $this->lock_free ) extends UpgradeLock {
+			private bool $free;
+
+			public function __construct( bool $free ) {
+				$this->free = $free;
+			}
+
+			public function acquire(): bool {
+				return $this->free;
+			}
+
+			public function release(): void {
 			}
 		};
 	}
