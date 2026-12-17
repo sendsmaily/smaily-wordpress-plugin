@@ -16,6 +16,7 @@ use Smaily\Connect\Report\InstallationReport;
 use Smaily\Connect\Report\ReportBuilder;
 use Smaily\Connect\REST\SettingsEndpoint;
 use Smaily\Connect\Smaily\CartAbandonmentSweeper;
+use Smaily\Connect\Smaily\RecEngine\StockAlerts;
 use Smaily_Connect\Includes\Cypher;
 use WP_REST_Request;
 
@@ -648,6 +649,40 @@ final class SettingsEndpointTest extends TestCase {
 		self::assertArrayNotHasKey( 'smly_plus_transactional_order_fields', $this->option_writes );
 	}
 
+	/**
+	 * CON-530: the "Notify me when it's back" button switch moved from the
+	 * Campaign Intelligence tab to the engine's back-in-stock card on the
+	 * WooCommerce tab — the same option, written the same way; a payload
+	 * without it (a page loaded before the update) leaves it as stored.
+	 */
+	public function test_woocommerce_tab_saves_the_back_in_stock_button_switch_only_when_sent(): void {
+		$endpoint        = new SettingsEndpoint();
+		$GLOBALS['wpdb'] = $this->fake_wpdb_with_mappings();
+
+		$request = new WP_REST_Request();
+		$request->set_param( 'tab', 'woocommerce' );
+		$request->set_param(
+			'data',
+			array(
+				'stockAlertButtonEnabled' => true,
+				'automationMappings'      => array(),
+			)
+		);
+		$endpoint->handle( $request );
+		self::assertTrue( $this->option_writes[ StockAlerts::OPTION_ENABLED ] );
+
+		$this->option_writes = array();
+		$request->set_param( 'data', array( 'automationMappings' => array() ) );
+		$endpoint->handle( $request );
+		self::assertArrayNotHasKey( StockAlerts::OPTION_ENABLED, $this->option_writes );
+
+		$recommendations = new WP_REST_Request();
+		$recommendations->set_param( 'tab', 'recommendations' );
+		$recommendations->set_param( 'data', array( 'recEngineFeatures' => array( 'trackBrowsing' => false, 'stockAlerts' => false ) ) );
+		$endpoint->handle( $recommendations );
+		self::assertArrayNotHasKey( StockAlerts::OPTION_ENABLED, $this->option_writes, 'The Campaign Intelligence tab no longer writes it.' );
+	}
+
 	public function test_woocommerce_tab_persists_the_follow_up_email_settings(): void {
 		$endpoint        = new SettingsEndpoint();
 		$GLOBALS['wpdb'] = $this->fake_wpdb_with_mappings();
@@ -798,6 +833,11 @@ final class SettingsEndpointTest extends TestCase {
 						'templateId' => '31',
 						'validDays'  => '3',
 					),
+					'stock_alert'    => array(
+						'enabled'    => true,
+						'templateId' => 44,
+						'validDays'  => 5,
+					),
 				),
 			)
 		);
@@ -819,6 +859,11 @@ final class SettingsEndpointTest extends TestCase {
 					'enabled'     => true,
 					'template_id' => 31,
 					'valid_days'  => 3,
+				),
+				'stock_alert'    => array(
+					'enabled'     => true,
+					'template_id' => 44,
+					'valid_days'  => 5,
 				),
 			),
 			$this->option_writes['smly_plus_automation_discounts']

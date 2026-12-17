@@ -14921,3 +14921,55 @@ CON-520 (OptOutMemory), CON-446 (ContactAccount). Pinned by
 `OwnStockAlertsTest` and `AutomationConsentTest` (unit),
 `Step3WooCommerce.stockAlert.test.tsx`, and `OwnStockAlertsTest`
 (integration).
+
+### CON-530 — One card per automation email: the button switch on the back-in-stock card, a discount code for the store's own back-in-stock alert, "Edit design" only with Campaign Intelligence (Erkki, 2026-12-17)
+
+**Context:** after the 3.32.0 update a merchant saw back-in-stock switches
+in two places — the store's own card on Settings → WooCommerce (CON-515)
+and a separate "Notify me when it's back" card with one switch on the
+Campaign Intelligence tab (CON-360) — while the engine's back-in-stock email
+had its own card with the workflow, "Edit design" and test mode on the
+WooCommerce tab. The discount code (CON-199) and "Edit design" (CON-173)
+were also not checked across every automation card.
+**Decision (Erkki, 2026-12-17):**
+- **One card for back-in-stock.** The button switch (the same option
+  `smly_plus_rec_stock_alerts`, written the same way, no migration) moves
+  onto the engine's `back_in_stock` card in "Campaign Intelligence
+  automation workflows" on the WooCommerce tab, shown below the workflow
+  and "Edit design" while that card is switched on. Hidden, not cleared,
+  while the card is off (CON-255) — the button shows only while that email
+  is live anyway. The Campaign Intelligence tab's card is removed. The
+  WooCommerce tab saves it, and only when its payload carries the key: a
+  Settings page loaded before the update posts the tab without it and must
+  not switch the button off. The Campaign Intelligence tab's save no
+  longer writes it. The boot payload carries it as
+  `stockAlertButtonEnabled`.
+- **Discount code on the store's own back-in-stock alert.** The `stock_alert`
+  card gets the same "Send a discount code" setting as welcome, first order
+  and abandoned cart, the code made and sent the same way
+  (`AutomationDiscount`, issued by the main Flusher once the consent check
+  passed), gated by the card's own switch. Fields
+  `stock_alert_coupon_code` / `stock_alert_coupon_expires_at`, sent `''`
+  until a code is made (`EmailParameters::automation()`). This plugin sets
+  these names first; the other Connect plugins follow (the CON-495 rule).
+- **No discount code on the follow-up email or any other transactional
+  email (Erkki chose (A), 2026-12-17).** The follow-up email goes through
+  the transactional Smaily account with no marketing-consent gate
+  (PRO-4095). A discount would make it promotional, and the transactional
+  account stays free of marketing content.
+- **"Edit design" only with Campaign Intelligence.** Every automation card —
+  welcome, first order, abandoned cart, the four transactional cards and
+  each engine card — shows it while it is on and §23 lists its email; no
+  card shows it without Campaign Intelligence (Erkki: until a general
+  editor works without it). The store's own back-in-stock card shows only
+  without Campaign Intelligence, so it never has one. No card needed a fix.
+**Alternatives:** keep the switch on the Campaign Intelligence tab and
+point to it from the card — rejected by Erkki (one place); show the switch
+also while the engine card is off — not needed, the button shows only
+while the email is live.
+**Relationships:** CON-360, CON-515, CON-255 (hide, not clear), CON-199
+(discount code), CON-173 (Edit design), CON-495 (common email parameters),
+PRO-4095 (follow-up email). Pinned by `Step3WooCommerce.stockAlert.test.tsx`,
+`Step3WooCommerce.emailDesigns.test.tsx`, `Step4Recommendations.test.tsx`,
+`hydrate.test.ts`, `SettingsEndpointTest`, `AutomationDiscountTest` (unit)
+and `OwnStockAlertsTest` (integration).

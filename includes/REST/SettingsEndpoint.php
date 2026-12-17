@@ -646,6 +646,14 @@ class SettingsEndpoint {
 		// The store's own back-in-stock email (CON-515), as '1' / '': an
 		// unsaved option written false writes nothing.
 		update_option( StockAlerts::OPTION_OWN, ! empty( $data['stockAlertOwnEnabled'] ) ? '1' : '' );
+		// The "Notify me when it's back" button with Campaign Intelligence
+		// (CON-360), on the engine's back-in-stock card since CON-530 —
+		// the same option, written the same way. Only when the payload
+		// carries it: a Settings page loaded before the update posts this tab
+		// without it, and must not switch the button off.
+		if ( array_key_exists( 'stockAlertButtonEnabled', $data ) ) {
+			update_option( StockAlerts::OPTION_ENABLED, ! empty( $data['stockAlertButtonEnabled'] ) );
+		}
 		if ( $discounts !== null ) {
 			update_option( AutomationDiscount::OPTION, $discounts );
 		}
@@ -885,8 +893,8 @@ class SettingsEndpoint {
 		// legal-consent gate, opt-in default-off) is persisted here. The four
 		// removed option keys are cleaned up in Activation::cleanup_retired_options().
 		update_option( 'smly_plus_rec_track_browsing', ! empty( $features['trackBrowsing'] ) );
-		// The "Notify me when it's back" switch (CON-360), default off.
-		update_option( StockAlerts::OPTION_ENABLED, ! empty( $features['stockAlerts'] ) );
+		// The "Notify me when it's back" switch is saved with the WooCommerce
+		// tab since CON-530; a stale `stockAlerts` here is ignored.
 
 		return $this->success_response();
 	}

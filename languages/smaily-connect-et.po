@@ -6,7 +6,7 @@ msgstr ""
 "Language-Team: Eesti\n"
 "Last-Translator: \n"
 "MIME-Version: 1.0\n"
-"PO-Revision-Date: 2026-12-17T18:01:40+00:00\n"
+"PO-Revision-Date: 2026-12-17T18:47:38+00:00\n"
 "POT-Creation-Date: 2025-09-02T08:02:40+00:00\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 "Project-Id-Version: \n"
@@ -122,7 +122,7 @@ msgid "Smaily Landing Page"
 msgstr "Smaily maandumisleht"
 
 #. translators: %s: the code of the coupon the discount code was copied from.
-#: includes/Integrations/WooCommerce/AutomationDiscount.php:657
+#: includes/Integrations/WooCommerce/AutomationDiscount.php:668
 #, php-format
 msgid "A single-use code Smaily Connect made from the coupon %s for one shopper."
 msgstr "Ühekordne kood, mille Smaily Connect lõi kupongist %s ühele ostjale."
@@ -186,8 +186,8 @@ msgid "\"Notify me when it's back\" (Smaily)"
 msgstr "„Teata, kui toode on tagasi“ (Smaily)"
 
 #: includes/Integrations/WooCommerce/StockAlertButton.php:200
-msgid "The texts of the button Smaily Connect shows on an out-of-stock product. Leave a field empty for the default text in the shop's language. Switch the button on in Smaily Connect → Settings → Campaign Intelligence, or, without Campaign Intelligence, in Smaily Connect → Settings → WooCommerce."
-msgstr "Smaily Connecti nupu tekstid laost otsas toote lehel. Jäta väli tühjaks, et näidata vaiketeksti poe keeles. Lülita nupp sisse menüüs Smaily Connect → Seaded → Campaign Intelligence või, ilma Campaign Intelligence'ita, menüüs Smaily Connect → Seaded → WooCommerce."
+msgid "The texts of the button Smaily Connect shows on an out-of-stock product. Leave a field empty for the default text in the shop's language. Switch the button on in Smaily Connect → Settings → WooCommerce, on the back-in-stock card."
+msgstr "Smaily Connecti nupu tekstid laost otsas toote lehel. Jäta väli tühjaks, et näidata vaiketeksti poe keeles. Lülita nupp sisse menüüs Smaily Connect → Seaded → WooCommerce, laoteavituse kaardil."
 
 #: includes/Integrations/WooCommerce/StockAlertButton.php:228
 msgid "Notify me when it's back"
@@ -870,7 +870,7 @@ msgstr "Smaily väli"
 
 #: integrations/elementor/form-action.class.php:173
 #: admin/src/components/steps/AutomationSection.tsx:84
-#: admin/src/components/steps/EngineAutomationsSection.tsx:379
+#: admin/src/components/steps/EngineAutomationsSection.tsx:390
 msgid "Workflow"
 msgstr "Töövoog"
 
@@ -1492,7 +1492,7 @@ msgstr "Ühendus Smaily Campaign Intelligence'iga ebaõnnestus. Kontrolli võrgu
 
 #: admin/src/api/recEngine.ts:17
 #: admin/src/api/recEngine.ts:35
-#: admin/src/components/steps/Step4Recommendations.tsx:450
+#: admin/src/components/steps/Step4Recommendations.tsx:427
 #: admin/src/components/wizard/Wizard.tsx:112
 msgid "Network error"
 msgstr "Võrguviga"
@@ -1518,7 +1518,7 @@ msgid "Import now"
 msgstr "Impordi kohe"
 
 #: admin/src/components/BackfillPanel.tsx:54
-#: admin/src/components/steps/EngineAutomationsSection.tsx:684
+#: admin/src/components/steps/EngineAutomationsSection.tsx:695
 #: admin/src/components/steps/Step2Subscribers.tsx:202
 msgid "Cancel"
 msgstr "Tühista"
@@ -1814,7 +1814,7 @@ msgstr "Sees"
 #: admin/src/components/dashboard/Dashboard.tsx:315
 #: admin/src/components/dashboard/Dashboard.tsx:319
 #: admin/src/components/steps/AutomationSection.tsx:29
-#: admin/src/components/steps/EngineAutomationsSection.tsx:240
+#: admin/src/components/steps/EngineAutomationsSection.tsx:241
 msgid "Off"
 msgstr "Väljas"
 
@@ -1913,13 +1913,13 @@ msgid "Attention"
 msgstr "Tähelepanu"
 
 #: admin/src/components/dashboard/Dashboard.tsx:311
-#: admin/src/components/steps/EngineAutomationsSection.tsx:241
-#: admin/src/components/steps/EngineAutomationsSection.tsx:513
+#: admin/src/components/steps/EngineAutomationsSection.tsx:242
+#: admin/src/components/steps/EngineAutomationsSection.tsx:524
 msgid "Test mode"
 msgstr "Testrežiim"
 
 #: admin/src/components/dashboard/Dashboard.tsx:313
-#: admin/src/components/steps/EngineAutomationsSection.tsx:243
+#: admin/src/components/steps/EngineAutomationsSection.tsx:244
 msgid "Stopped"
 msgstr "Peatatud"
 
@@ -2402,42 +2402,42 @@ msgstr "Aktiivne"
 #. translators: %s is the automation name, e.g. "welcome email".
 #. translators: %s is the automation name, e.g. "Replenishment due".
 #: admin/src/components/steps/AutomationSection.tsx:39
-#: admin/src/components/steps/EngineAutomationsSection.tsx:255
+#: admin/src/components/steps/EngineAutomationsSection.tsx:256
 #, js-format
 msgid "Enable %s"
 msgstr "Luba %s"
 
 #: admin/src/components/steps/AutomationSection.tsx:83
-#: admin/src/components/steps/EngineAutomationsSection.tsx:378
+#: admin/src/components/steps/EngineAutomationsSection.tsx:389
 msgid "Language"
 msgstr "Keel"
 
 #: admin/src/components/steps/AutomationSection.tsx:85
-#: admin/src/components/steps/EngineAutomationsSection.tsx:380
+#: admin/src/components/steps/EngineAutomationsSection.tsx:391
 msgid "Default fallback"
 msgstr "Vaikimisi varuvalik"
 
 #: admin/src/components/steps/AutomationSection.tsx:146
-#: admin/src/components/steps/EngineAutomationsSection.tsx:455
+#: admin/src/components/steps/EngineAutomationsSection.tsx:466
 msgid "inactive"
 msgstr "mitteaktiivne"
 
 #. translators: %s is the error message.
 #: admin/src/components/steps/AutomationSection.tsx:180
-#: admin/src/components/steps/EngineAutomationsSection.tsx:429
+#: admin/src/components/steps/EngineAutomationsSection.tsx:440
 #, js-format
 msgid "Couldn't load workflows: %s"
 msgstr "Töövooge ei õnnestunud laadida: %s"
 
 #: admin/src/components/steps/AutomationSection.tsx:186
 #: admin/src/components/steps/AutomationSection.tsx:203
-#: admin/src/components/steps/EngineAutomationsSection.tsx:463
+#: admin/src/components/steps/EngineAutomationsSection.tsx:474
 msgid "Loading workflows…"
 msgstr "Töövoogude laadimine…"
 
 #: admin/src/components/steps/AutomationSection.tsx:186
 #: admin/src/components/steps/AutomationSection.tsx:203
-#: admin/src/components/steps/EngineAutomationsSection.tsx:463
+#: admin/src/components/steps/EngineAutomationsSection.tsx:474
 msgid "— pick a workflow —"
 msgstr "— vali töövoog —"
 
@@ -2449,7 +2449,7 @@ msgstr "Ei õnnestunud laadida: %s"
 
 #. translators: %s is a locale code, e.g. en-US.
 #: admin/src/components/steps/AutomationSection.tsx:217
-#: admin/src/components/steps/EngineAutomationsSection.tsx:407
+#: admin/src/components/steps/EngineAutomationsSection.tsx:418
 #, js-format
 msgid "Mark %s as default fallback"
 msgstr "Märgi %s vaikimisi varuvalikuks"
@@ -2656,185 +2656,193 @@ msgstr "Võti on tühistatud või vahetatud. Ühenda Campaign Intelligence'i vah
 msgid "Couldn't load engine automations"
 msgstr "Mootori-automaatikate laadimine ebaõnnestus"
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:242
+#: admin/src/components/steps/EngineAutomationsSection.tsx:243
 msgid "Live — real sends on"
 msgstr "Aktiivne — päris saatmine sees"
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:265
+#: admin/src/components/steps/EngineAutomationsSection.tsx:266
 msgid "Smaily templates guide"
 msgstr "Smaily mallide juhend"
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:318
+#: admin/src/components/steps/EngineAutomationsSection.tsx:286
+msgid "Show the \"Notify me when it's back\" button on out-of-stock products"
+msgstr "Näita laost otsas toodetel nuppu „Teata, kui toode on tagasi“"
+
+#: admin/src/components/steps/EngineAutomationsSection.tsx:287
+msgid "Shoppers see it only while this email is live. Edit its texts in WooCommerce → Settings → Products → Inventory."
+msgstr "Ostjad näevad seda ainult siis, kui see kiri on päriselt saatmisel. Muuda selle tekste menüüs WooCommerce → Seaded → Tooted → Laoseis."
+
+#: admin/src/components/steps/EngineAutomationsSection.tsx:329
 msgid "Cooldown"
 msgstr "Puhkeaeg"
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:326
+#: admin/src/components/steps/EngineAutomationsSection.tsx:337
 msgid "days"
 msgstr "päeva"
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:332
+#: admin/src/components/steps/EngineAutomationsSection.tsx:343
 msgid "Minimum days between two fires of this automation for the same customer (1–365)."
 msgstr "Minimaalne päevade arv sama kliendi kahe käivituse vahel (1–365)."
 
 #. translators: %d is a number of days, e.g. 30.
-#: admin/src/components/steps/EngineAutomationsSection.tsx:335
+#: admin/src/components/steps/EngineAutomationsSection.tsx:346
 #, js-format
 msgid "Campaign Intelligence waits at least %d days between two of these emails to the same customer."
 msgstr "Campaign Intelligence hoiab sama kliendi kahe sellise kirja vahel vähemalt %d päeva."
 
 #. translators: 1: the cooldown the store set, 2: the minimum that applies instead, both in days.
-#: admin/src/components/steps/EngineAutomationsSection.tsx:340
+#: admin/src/components/steps/EngineAutomationsSection.tsx:351
 #, js-format
 msgid "Not applied: %1$d days is below the minimum, so Campaign Intelligence waits %2$d days."
 msgstr "Ei rakendu: %1$d päeva on alla miinimumi, seega ootab Campaign Intelligence %2$d päeva."
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:358
+#: admin/src/components/steps/EngineAutomationsSection.tsx:369
 msgid "Smaily workflow"
 msgstr "Smaily workflow"
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:375
+#: admin/src/components/steps/EngineAutomationsSection.tsx:386
 msgid "Smaily workflow per language"
 msgstr "Smaily workflow keele kohta"
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:442
+#: admin/src/components/steps/EngineAutomationsSection.tsx:453
 msgid "Workflow id, e.g. 123"
 msgstr "Workflow ID, nt 123"
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:446
+#: admin/src/components/steps/EngineAutomationsSection.tsx:457
 msgid "No active workflows found in Smaily — enter the workflow id manually or create the workflow first."
 msgstr "Smailyst ei leitud ühtegi aktiivset workflow'd — sisesta workflow ID käsitsi või loo workflow enne."
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:520
+#: admin/src/components/steps/EngineAutomationsSection.tsx:531
 msgid "Test addresses"
 msgstr "Test-aadressid"
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:534
+#: admin/src/components/steps/EngineAutomationsSection.tsx:545
 msgid "Comma-separated, up to 50 addresses."
 msgstr "Komadega eraldatult, kuni 50 aadressi."
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:535
+#: admin/src/components/steps/EngineAutomationsSection.tsx:546
 msgid "This automation is enabled in test mode without any test addresses — no emails will be sent to anyone until you add at least one address."
 msgstr "See automaatika on lubatud test-režiimis ilma test-aadressideta — kirju ei saadeta mitte kellelegi, kuni lisad vähemalt ühe aadressi."
 
 #. translators: %d is the number of emails, e.g. 25.
-#: admin/src/components/steps/EngineAutomationsSection.tsx:564
+#: admin/src/components/steps/EngineAutomationsSection.tsx:575
 #, js-format
 msgid "Sending to real customers · up to %d emails today"
 msgstr "Saadab päris klientidele · täna kuni %d kirja"
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:566
+#: admin/src/components/steps/EngineAutomationsSection.tsx:577
 msgid "Sending to real customers"
 msgstr "Saadab päris klientidele"
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:566
+#: admin/src/components/steps/EngineAutomationsSection.tsx:577
 msgid "The email goes to test addresses only."
 msgstr "Kiri läheb ainult test-aadressidele."
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:568
+#: admin/src/components/steps/EngineAutomationsSection.tsx:579
 msgid "Starts when your sender domain is verified in Smaily."
 msgstr "Algab, kui sinu saatja domeen on Smailys kinnitatud."
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:589
+#: admin/src/components/steps/EngineAutomationsSection.tsx:600
 msgid "Send a test email to"
 msgstr "Saada testkiri aadressile"
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:609
+#: admin/src/components/steps/EngineAutomationsSection.tsx:620
 msgid "Send test email"
 msgstr "Saada testkiri"
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:613
+#: admin/src/components/steps/EngineAutomationsSection.tsx:624
 msgid "This address is added to the Smaily list as a test contact."
 msgstr "See aadress lisatakse Smaily listi testkontaktina."
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:614
+#: admin/src/components/steps/EngineAutomationsSection.tsx:625
 msgid "The test shows the design your Smaily workflow holds."
 msgstr "Test näitab kujundust, mis on sinu Smaily töövoos."
 
 #. translators: %s is the email address the test was sent to.
-#: admin/src/components/steps/EngineAutomationsSection.tsx:617
+#: admin/src/components/steps/EngineAutomationsSection.tsx:628
 #, js-format
 msgid "Test email sent to %s. Check the inbox."
 msgstr "Testkiri saadeti aadressile %s. Vaata postkasti."
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:676
+#: admin/src/components/steps/EngineAutomationsSection.tsx:687
 msgid "Turn off test mode?"
 msgstr "Kas lülitada testrežiim välja?"
 
 #. translators: %s is the email's name, e.g. "Replenishment due".
-#: admin/src/components/steps/EngineAutomationsSection.tsx:679
+#: admin/src/components/steps/EngineAutomationsSection.tsx:690
 #, js-format
 msgid "“%s” will start going to your store's real customers, at first up to 10 emails a day, then 25 and 50."
 msgstr "„%s“ hakkab minema sinu poe päris klientidele, alguses kuni 10 kirja päevas, seejärel 25 ja 50."
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:685
+#: admin/src/components/steps/EngineAutomationsSection.tsx:696
 msgid "Turn off test mode"
 msgstr "Lülita testrežiim välja"
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:704
+#: admin/src/components/steps/EngineAutomationsSection.tsx:715
 msgid "The test email cannot be sent yet:"
 msgstr "Testkirja ei saa veel saata:"
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:706
+#: admin/src/components/steps/EngineAutomationsSection.tsx:717
 msgid "Test mode stays on until this is fixed:"
 msgstr "Testrežiim jääb sisse, kuni see on korras:"
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:708
+#: admin/src/components/steps/EngineAutomationsSection.tsx:719
 msgid "Smaily refused to send from your sender address: its domain is not verified in Smaily yet, or the address is not allowed. Real sends are not affected."
 msgstr "Smaily keeldus sinu saatja aadressilt saatmast: selle domeen pole Smailys veel kinnitatud või aadress pole lubatud. See ei mõjuta päris saatmist."
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:710
+#: admin/src/components/steps/EngineAutomationsSection.tsx:721
 msgid "Too many requests. Up to 10 test emails can be sent an hour. Try again later."
 msgstr "Liiga palju päringuid. Tunnis saab saata kuni 10 testkirja. Proovi hiljem uuesti."
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:712
+#: admin/src/components/steps/EngineAutomationsSection.tsx:723
 msgid "Smaily did not answer, so the test email was not sent. Press the button again to try once more."
 msgstr "Smaily ei vastanud, nii et testkirja ei saadetud. Vajuta nuppu uuesti, et veel kord proovida."
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:715
+#: admin/src/components/steps/EngineAutomationsSection.tsx:726
 msgid "Enter a valid email address."
 msgstr "Sisesta korrektne e-posti aadress."
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:717
+#: admin/src/components/steps/EngineAutomationsSection.tsx:728
 msgid "Campaign Intelligence did not take the request. Try again in a moment."
 msgstr "Campaign Intelligence ei võtnud päringut vastu. Proovi hetke pärast uuesti."
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:723
+#: admin/src/components/steps/EngineAutomationsSection.tsx:734
 msgid "No Smaily workflow is linked to this email."
 msgstr "Selle kirjaga pole seotud ühtegi Smaily töövoogu."
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:725
+#: admin/src/components/steps/EngineAutomationsSection.tsx:736
 msgid "The email's Smaily workflow is not active yet, for example because its sender domain is not verified."
 msgstr "Kirja Smaily töövoog pole veel aktiivne, näiteks seetõttu, et selle saatja domeen pole kinnitatud."
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:727
+#: admin/src/components/steps/EngineAutomationsSection.tsx:738
 msgid "The email has no design yet."
 msgstr "Kirjal pole veel kujundust."
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:729
+#: admin/src/components/steps/EngineAutomationsSection.tsx:740
 msgid "The design check failed — open the design to fix it."
 msgstr "Kujunduse kontroll ebaõnnestus — ava kujundus, et seda parandada."
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:731
+#: admin/src/components/steps/EngineAutomationsSection.tsx:742
 msgid "The email has no subject."
 msgstr "Kirjal pole teemarida."
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:733
+#: admin/src/components/steps/EngineAutomationsSection.tsx:744
 msgid "The email has no sender address."
 msgstr "Kirjal pole saatja aadressi."
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:735
+#: admin/src/components/steps/EngineAutomationsSection.tsx:746
 msgid "No customer has recommendations for this email yet."
 msgstr "Selle kirja jaoks pole veel ühelgi kliendil soovitusi."
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:737
+#: admin/src/components/steps/EngineAutomationsSection.tsx:748
 msgid "Smaily reviews this stop before the email can send again."
 msgstr "Smaily vaatab peatamise üle, enne kui kirja saab uuesti saata."
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:739
+#: admin/src/components/steps/EngineAutomationsSection.tsx:750
 msgid "A Smaily operator switches real sends on for this email."
 msgstr "Selle kirja päris saatmise lülitab sisse Smaily operaator."
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:741
+#: admin/src/components/steps/EngineAutomationsSection.tsx:752
 msgid "Setup is not complete."
 msgstr "Seadistus pole lõpetatud."
 
@@ -3402,79 +3410,63 @@ msgstr "Hangi WP Consent API plugin"
 msgid "Browsing telemetry only fires when the visitor has granted marketing consent. If your site doesn't have a consent banner installed, the beacon won't collect events."
 msgstr "Sirvimistelemeetria käivitub ainult siis, kui külastaja on andnud turundusnõusoleku. Kui sinu saidil pole küpsiste bännerit paigaldatud, ei kogu majakas sündmusi."
 
-#: admin/src/components/steps/Step4Recommendations.tsx:387
-msgid "\"Notify me when it's back\" button"
-msgstr "Nupp „Teata, kui toode on tagasi“"
-
 #: admin/src/components/steps/Step4Recommendations.tsx:388
-msgid "A shopper asks on the page of an out-of-stock product to be told when it is back. Campaign Intelligence sends one email with your back-in-stock automation when the product is back in stock."
-msgstr "Ostja palub laost otsas toote lehel, et talle teatataks, kui toode on tagasi. Campaign Intelligence saadab sinu tagasi-laos-automatsiooniga ühe e-kirja, kui toode on jälle laos."
-
-#: admin/src/components/steps/Step4Recommendations.tsx:398
-msgid "Show the button on out-of-stock products"
-msgstr "Näita nuppu laost otsas toodetel"
-
-#: admin/src/components/steps/Step4Recommendations.tsx:399
-msgid "Shoppers see it only while your back-in-stock email is live in Campaign Intelligence. Edit its texts in WooCommerce → Settings → Products → Inventory."
-msgstr "Ostjad näevad seda ainult siis, kui sinu tagasi-laos-kiri on Campaign Intelligence'is päriselt saatmisel. Muuda selle tekste menüüs WooCommerce → Seaded → Tooted → Laoseis."
-
-#: admin/src/components/steps/Step4Recommendations.tsx:411
 msgid "Add the Smaily Recommendations block to a page or post (in the block editor, search for \"Smaily\"), or put the shortcode [smaily_recommendations] where your page builder accepts shortcodes. Shoppers who accept marketing cookies see the products Smaily recommends to them."
 msgstr "Lisa lehele või postitusele plokk Smaily Recommendations (blokiredaktoris otsi „Smaily“) või pane lühikood [smaily_recommendations] lehekoostajas kohta, mis lühikoode lubab. Turundusküpsistega nõustunud ostjad näevad tooteid, mida Smaily neile soovitab."
 
-#: admin/src/components/steps/Step4Recommendations.tsx:415
+#: admin/src/components/steps/Step4Recommendations.tsx:392
 msgid "Show recommendations in your store"
 msgstr "Näita soovitusi oma poes"
 
-#: admin/src/components/steps/Step4Recommendations.tsx:429
+#: admin/src/components/steps/Step4Recommendations.tsx:406
 msgid "How to add it →"
 msgstr "Kuidas lisada →"
 
-#: admin/src/components/steps/Step4Recommendations.tsx:454
+#: admin/src/components/steps/Step4Recommendations.tsx:431
 msgid "Imports held back"
 msgstr "Impordid peatatud"
 
-#: admin/src/components/steps/Step4Recommendations.tsx:454
+#: admin/src/components/steps/Step4Recommendations.tsx:431
 msgid "The imports are cancelled. Start each one any time with its Import now below."
 msgstr "Impordid on katkestatud. Igaühe saad igal ajal käivitada allpool selle nupuga „Impordi kohe“."
 
-#: admin/src/components/steps/Step4Recommendations.tsx:463
+#: admin/src/components/steps/Step4Recommendations.tsx:440
 msgid "Imports started"
 msgstr "Impordid käivitusid"
 
-#: admin/src/components/steps/Step4Recommendations.tsx:472
+#: admin/src/components/steps/Step4Recommendations.tsx:449
 msgid "Hold back"
 msgstr "Peata import"
 
 #. translators: %d: minutes until the catalog import starts.
-#: admin/src/components/steps/Step4Recommendations.tsx:478
+#: admin/src/components/steps/Step4Recommendations.tsx:455
 #, js-format
 msgid "Your product catalog, then your customers, then your orders go to Campaign Intelligence once, one after another, in the background. The first products go out in about %d minutes. To hold the imports back, press Hold back before then: nothing is sent, and you can start each import later with its Import now below."
 msgstr "Sinu tootekataloog, seejärel kliendid ja siis tellimused saadetakse Campaign Intelligence'i üks kord, üksteise järel, taustal. Esimesed tooted lähevad teele umbes %d minuti pärast. Impordide peatamiseks vajuta enne seda „Peata import“: midagi ei saadeta ja iga impordi saad hiljem käivitada allpool selle nupuga „Impordi kohe“."
 
 #. translators: %s: error message.
-#: admin/src/components/steps/Step4Recommendations.tsx:486
+#: admin/src/components/steps/Step4Recommendations.tsx:463
 #, js-format
 msgid "Couldn't hold back the import: %s"
 msgstr "Importi ei õnnestunud peatada: %s"
 
-#: admin/src/components/steps/Step4Recommendations.tsx:496
+#: admin/src/components/steps/Step4Recommendations.tsx:473
 msgid "Setup URL not recognised"
 msgstr "Seadistus-URL-i ei tuvastatud"
 
-#: admin/src/components/steps/Step4Recommendations.tsx:498
+#: admin/src/components/steps/Step4Recommendations.tsx:475
 msgid "Setup link already used"
 msgstr "Seadistuslink on juba kasutatud"
 
-#: admin/src/components/steps/Step4Recommendations.tsx:500
+#: admin/src/components/steps/Step4Recommendations.tsx:477
 msgid "Setup link not found"
 msgstr "Seadistuslinki ei leitud"
 
-#: admin/src/components/steps/Step4Recommendations.tsx:502
+#: admin/src/components/steps/Step4Recommendations.tsx:479
 msgid "Setup link for another Smaily account"
 msgstr "Seadistuslink teise Smaily konto jaoks"
 
-#: admin/src/components/steps/Step4Recommendations.tsx:505
+#: admin/src/components/steps/Step4Recommendations.tsx:482
 msgid "Engine unreachable"
 msgstr "Mootor pole kättesaadav"
 

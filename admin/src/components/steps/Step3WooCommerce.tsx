@@ -37,9 +37,11 @@ export interface Step3WooCommerceProps {
  *
  * The abandoned-cart section gets an extra Cutoff input (10-min minimum
  * per PLUGIN.md §5.3c; maximum one sweep interval under the cart's lifetime,
- * CON-326), below its workflow. All three get the "Send a
- * discount code" setting (CON-199) as the card's last block. A card that is
- * switched off shows none of these (CON-255).
+ * CON-326), below its workflow. All four get the "Send a
+ * discount code" setting (CON-199, CON-530) as the card's last block; the
+ * transactional emails never do. A card that is switched off shows none of
+ * these (CON-255). The back-in-stock card has no "Edit design": it shows
+ * only without Campaign Intelligence, which "Edit design" needs.
  */
 export function Step3WooCommerce(props: Step3WooCommerceProps): React.JSX.Element {
   // "Edit design" on every email card below (CON-173) reads the engine's
@@ -174,6 +176,7 @@ function Step3Cards({
           onEnabledChange={(enabled) =>
             dispatch({ type: 'SET_STOCK_ALERT_OWN_ENABLED', payload: enabled })
           }
+          discount={<DiscountCodeSetting state={state} dispatch={dispatch} trigger="stock_alert" />}
         />
       )}
 

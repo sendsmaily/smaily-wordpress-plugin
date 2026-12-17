@@ -502,6 +502,11 @@ final class EnvDetectorTest extends TestCase {
 					'templateId' => 0,
 					'validDays'  => 7,
 				),
+				'stock_alert'    => array(
+					'enabled'    => false,
+					'templateId' => 0,
+					'validDays'  => 7,
+				),
 			),
 			$saved['automationDiscounts']
 		);

@@ -110,12 +110,14 @@ describe('hydrateState — the automations\' discount codes (CON-199)', () => {
       welcome: { enabled: true, templateId: 12, validDays: 14 },
       first_order: { enabled: false, templateId: 0, validDays: 7 },
       abandoned_cart: { enabled: true, templateId: 0, validDays: 3 },
+      stock_alert: { enabled: true, templateId: 12, validDays: 5 },
     };
 
     const s = hydrateState(payload, true);
 
     expect(s.automationDiscounts.welcome).toEqual({ enabled: true, templateId: 12, validDays: 14 });
     expect(s.automationDiscounts.abandoned_cart).toEqual({ enabled: true, templateId: 0, validDays: 3 });
+    expect(s.automationDiscounts.stock_alert).toEqual({ enabled: true, templateId: 12, validDays: 5 });
     expect(s.env.discountTemplates).toEqual([{ id: 12, label: 'WELCOME15 — Percentage discount: 15' }]);
     expect(s.env.newCouponUrl).toBe('https://shop.example.test/wp-admin/post-new.php?post_type=shop_coupon');
   });
@@ -126,5 +128,18 @@ describe('hydrateState — the automations\' discount codes (CON-199)', () => {
       templateId: 0,
       validDays: 7,
     });
+  });
+});
+
+describe('hydrateState — the "Notify me when it\'s back" button switch (CON-530)', () => {
+  it('reads the stored switch, so a button that was on stays on', () => {
+    const payload = boot(['first_name']);
+    payload.savedSettings.stockAlertButtonEnabled = true;
+
+    expect(hydrateState(payload, true).stockAlertButtonEnabled).toBe(true);
+  });
+
+  it('reads an absent switch as off', () => {
+    expect(hydrateState(boot(['first_name']), true).stockAlertButtonEnabled).toBe(false);
   });
 });
