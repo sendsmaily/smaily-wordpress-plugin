@@ -6,7 +6,8 @@
  * stops, so a shopper never gets two; a restock before the hand-over still
  * sends the store's email; a restock that meets the hand-over's lock waits;
  * a request the engine does not store is deleted quietly; a disconnect gives
- * the store's own email the requests the store still holds.
+ * the store's own email the requests the store still holds; a hand-over
+ * bigger than one pass goes in passes, each request once.
  *
  * @package Smaily\Connect\Tests\Integration
  */
@@ -31,6 +32,8 @@ use Smaily\Connect\Smaily\RecEngine\StockAlertRequests;
 use Smaily\Connect\Smaily\RecEngine\StockAlerts;
 use Smaily\Connect\Smaily\StockAlertEmail;
 use Smaily\Connect\Smaily\StockAlertGuests;
+use Smaily\Connect\Support\Options;
+use Smaily\Connect\Support\ScheduledActions;
 use Smaily\Connect\Tests\Integration\Fixtures\RecEngineMockServer;
 use Smaily\Connect\Tests\Integration\Support\EnvScrub;
 use Smaily\Connect\Tests\Integration\Support\OwnStockAlertFlow;
@@ -47,6 +50,11 @@ final class StockAlertHandOverTest extends TestCase {
 
 	private const GUEST = 'handover-guest@example.test';
 
+	private const SECOND_GUEST = 'handover-guest-2@example.test';
+
+	/** The pass limit of the chunked tests: 3 signed-in + 2 guest requests take three passes. */
+	private const SMALL_PASS = 2;
+
 	private const IMPORTS = array( 'products', 'customers', 'orders' );
 
 	/** Safety cap on the ticks one import may take. */
@@ -59,6 +67,13 @@ final class StockAlertHandOverTest extends TestCase {
 	private int $product_id = 0;
 
 	private int $user_id = 0;
+
+	/**
+	 * The signed-in shoppers the chunked tests add.
+	 *
+	 * @var array<int, int>
+	 */
+	private array $more_users = array();
 
 	/** When both requests were made: an hour before the test. */
 	private int $asked_at = 0;
@@ -111,10 +126,13 @@ final class StockAlertHandOverTest extends TestCase {
 				$product->delete( true );
 			}
 		}
-		if ( $this->user_id > 0 ) {
-			( new StockAlertRequests() )->delete_for_user( $this->user_id );
+		foreach ( array_merge( array( $this->user_id ), $this->more_users ) as $user_id ) {
+			if ( $user_id > 0 ) {
+				( new StockAlertRequests() )->delete_for_user( $user_id );
+			}
 		}
 		StockAlertGuests::when_ready()?->delete_for_address( self::GUEST );
+		StockAlertGuests::when_ready()?->delete_for_address( self::SECOND_GUEST );
 		$this->fixture->clean_up();
 		$this->forget_clients();
 		self::forget_transients();
@@ -197,7 +215,7 @@ final class StockAlertHandOverTest extends TestCase {
 		$this->run_job();
 		self::assertSame( 0, $this->email_rows() );
 		self::assertSame( StockAlertRequests::STATE_OPEN, $this->request_state(), 'The job closed nothing.' );
-		self::assertTrue( AbstractBackfillJob::action_pending( StockAlertEmail::RESTOCK_HOOK, StockAlertEmail::AS_GROUP, array( $this->product_id ) ), 'It runs again later.' );
+		self::assertTrue( ScheduledActions::pending( StockAlertEmail::RESTOCK_HOOK, StockAlertEmail::AS_GROUP, array( $this->product_id ) ), 'It runs again later.' );
 		$lock->release();
 
 		$this->run_hand_over();
@@ -240,7 +258,113 @@ final class StockAlertHandOverTest extends TestCase {
 		self::assertSame( StockAlertRequests::STATE_RESTOCKED, $this->request_state() );
 	}
 
+	public function test_a_hand_over_bigger_than_one_pass_goes_in_passes_and_each_request_reaches_the_engine_once(): void {
+		$this->add_requests();
+		$this->connect( 'tok_handover_passes' );
+		$hand_over = $this->small_hand_over();
+		$ids       = $this->request_ids();
+
+		$hand_over->run();
+		self::assertTrue( ScheduledActions::pending( StockAlertHandOver::HOOK, StockAlertEmail::AS_GROUP, array() ), 'A full pass queues the next one.' );
+		self::assertArrayNotHasKey( 'handed_over_at', $this->hand_over_state() );
+		self::assertSame( $ids[1], $this->hand_over_state()['handed_over_through'] ?? null, 'The pass records the last signed-in request it handed over.' );
+
+		as_unschedule_all_actions( StockAlertHandOver::HOOK, array(), StockAlertEmail::AS_GROUP );
+		$hand_over->run();
+		self::assertTrue( ScheduledActions::pending( StockAlertHandOver::HOOK, StockAlertEmail::AS_GROUP, array() ), 'The second pass was full too.' );
+		self::assertArrayNotHasKey( 'handed_over_at', $this->hand_over_state() );
+
+		as_unschedule_all_actions( StockAlertHandOver::HOOK, array(), StockAlertEmail::AS_GROUP );
+		$hand_over->run();
+		self::assertFalse( ScheduledActions::pending( StockAlertHandOver::HOOK, StockAlertEmail::AS_GROUP, array() ), 'A pass that found fewer ends the hand-over.' );
+		self::assertArrayHasKey( 'handed_over_at', $this->hand_over_state() );
+
+		$hand_over->run();
+		$this->flush_engine();
+
+		$signed_in = array();
+		$guests    = array();
+		foreach ( self::$engine->stock_alert_items() as $item ) {
+			if ( $item['requester'] === 'guest' ) {
+				$guests[] = $item['customer_email'];
+			} else {
+				$signed_in[] = $item['external_id'];
+			}
+		}
+		$expected = array_map( 'strval', array_merge( array( $this->user_id ), $this->more_users ) );
+		sort( $expected );
+		sort( $signed_in );
+		sort( $guests );
+		self::assertSame( $expected, $signed_in, 'Each signed-in request once.' );
+		$expected_guests = array( self::GUEST, self::SECOND_GUEST );
+		sort( $expected_guests );
+		self::assertSame( $expected_guests, $guests, 'Each guest request once.' );
+		self::assertSame( array(), StockAlertGuests::when_ready()->all_for_address( self::GUEST ) );
+		self::assertSame( array(), StockAlertGuests::when_ready()->all_for_address( self::SECOND_GUEST ) );
+	}
+
+	public function test_a_restock_between_passes_sends_the_stores_email_only_for_the_requests_not_handed_over_yet(): void {
+		$this->add_requests();
+		$this->connect( 'tok_handover_between_passes' );
+		$hand_over = $this->small_hand_over();
+
+		$hand_over->run();
+		as_unschedule_all_actions( StockAlertHandOver::HOOK, array(), StockAlertEmail::AS_GROUP );
+
+		$this->restock();
+		$this->run_job();
+		self::assertSame( 3, $this->email_rows(), 'The third signed-in request and both guests get the store\'s email; the two handed over do not.' );
+
+		$hand_over->run();
+		self::assertArrayHasKey( 'handed_over_at', $this->hand_over_state() );
+		$this->flush_engine();
+
+		$sent = array_map(
+			static function ( array $item ): string {
+				return (string) ( $item['external_id'] ?? '' );
+			},
+			self::$engine->stock_alert_items()
+		);
+		self::assertSame( array( (string) $this->user_id, (string) $this->more_users[0] ), $sent, 'Only the first pass reached the engine.' );
+	}
+
 	// --- helpers -----------------------------------------------------------
+
+	/** Two more signed-in requests and a second guest's, for the product, before the connection. */
+	private function add_requests(): void {
+		$at = gmdate( 'Y-m-d H:i:s', $this->asked_at );
+		foreach ( array( 'handover515b', 'handover515c' ) as $slug ) {
+			$user_id            = $this->fixture->make_customer( $slug );
+			$this->more_users[] = $user_id;
+			update_user_meta( $user_id, ContactAudience::OPTIN_META, '1' );
+			self::assertTrue( ( new StockAlertRequests() )->open( $user_id, $this->product_id, 'woo-' . $this->product_id, true, $at ) );
+		}
+		self::assertTrue( StockAlertGuests::when_ready()->open( self::SECOND_GUEST, $this->product_id, 'en', $at ) );
+	}
+
+	/** The hand-over with a pass of SMALL_PASS requests. */
+	private function small_hand_over(): StockAlertHandOver {
+		$bootstrap = Bootstrap::instance();
+
+		return new StockAlertHandOver( $bootstrap->rec_engine_settings(), $bootstrap->ingest_queue(), new StockAlertRequests(), self::SMALL_PASS );
+	}
+
+	/**
+	 * The signed-in requests' ids, in the order they were made.
+	 *
+	 * @return array<int, int>
+	 */
+	private function request_ids(): array {
+		$ids = array();
+		foreach ( array_merge( array( $this->user_id ), $this->more_users ) as $user_id ) {
+			foreach ( ( new StockAlertRequests() )->all_for_user( $user_id ) as $row ) {
+				$ids[] = (int) $row['id'];
+			}
+		}
+		sort( $ids );
+
+		return $ids;
+	}
 
 	private function connect( string $token ): void {
 		RestRequestHelper::login_as_admin();
@@ -279,9 +403,7 @@ final class StockAlertHandOverTest extends TestCase {
 	 * @return array<string, int>
 	 */
 	private function hand_over_state(): array {
-		wp_cache_delete( StockAlertHandOver::OPTION, 'options' );
-		wp_cache_delete( 'notoptions', 'options' );
-		$state = get_option( StockAlertHandOver::OPTION, array() );
+		$state = Options::read_fresh( StockAlertHandOver::OPTION, array() );
 
 		return is_array( $state ) ? $state : array();
 	}

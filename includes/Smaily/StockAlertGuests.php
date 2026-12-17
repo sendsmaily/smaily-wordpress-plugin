@@ -108,29 +108,40 @@ class StockAlertGuests extends AbstractStockAlertTable {
 	}
 
 	/**
-	 * Every open request, oldest first — handed to Campaign Intelligence
-	 * once when the store connects it (CON-515, StockAlertHandOver).
+	 * The oldest open requests, at most $limit — handed to Campaign
+	 * Intelligence once when the store connects it, a pass at a time
+	 * (CON-515, StockAlertHandOver).
 	 *
 	 * @return array<int, array{id: string, email: string, product_id: string, requested_at: string}>
 	 */
-	public function open_all(): array {
+	public function open_all( int $limit ): array {
 		global $wpdb;
 		$table = $this->table();
 
 		$rows = $wpdb->get_results(
-			$wpdb->prepare( "SELECT id, email, product_id, requested_at FROM {$table} WHERE state = %s ORDER BY id", self::STATE_OPEN ),
+			$wpdb->prepare( "SELECT id, email, product_id, requested_at FROM {$table} WHERE state = %s ORDER BY id LIMIT %d", self::STATE_OPEN, $limit ),
 			ARRAY_A
 		);
 
 		return is_array( $rows ) ? $rows : array();
 	}
 
-	/** Delete one open request — handed to Campaign Intelligence, which keeps the only copy (§6c rule 8). */
-	public function delete_open( int $id ): void {
+	/**
+	 * Delete the open requests among $ids, in one statement — handed to
+	 * Campaign Intelligence, which keeps the only copy (§6c rule 8).
+	 *
+	 * @param array<int, int> $ids
+	 */
+	public function delete_open( array $ids ): void {
 		global $wpdb;
 		$table = $this->table();
+		$ids   = array_values( array_map( 'intval', $ids ) );
+		if ( $ids === array() ) {
+			return;
+		}
+		$placeholders = implode( ', ', array_fill( 0, count( $ids ), '%d' ) );
 
-		$wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE id = %d AND state = %s", $id, self::STATE_OPEN ) );
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE id IN ({$placeholders}) AND state = %s", array_merge( $ids, array( self::STATE_OPEN ) ) ) );
 	}
 
 	/**

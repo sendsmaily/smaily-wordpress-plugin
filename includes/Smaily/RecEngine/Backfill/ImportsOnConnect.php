@@ -16,6 +16,7 @@ use Smaily\Connect\DB\Migrator;
 use Smaily\Connect\Settings\RecEngineSettings;
 use Smaily\Connect\Smaily\BackfillJobInterface;
 use Smaily\Connect\Smaily\EventQueue;
+use Smaily\Connect\Support\Options;
 
 /**
  * CON-247 (supersedes PRO-3743's "customers and orders start only by hand"),
@@ -339,10 +340,7 @@ final class ImportsOnConnect {
 	 * @phpstan-impure
 	 */
 	private static function rerun_decided_meanwhile(): bool {
-		wp_cache_delete( self::OPTION_RERUN_CHECKED, 'options' );
-		wp_cache_delete( 'notoptions', 'options' );
-
-		return (string) get_option( self::OPTION_RERUN_CHECKED, '' ) !== '';
+		return (string) Options::read_fresh( self::OPTION_RERUN_CHECKED, '' ) !== '';
 	}
 
 	/**

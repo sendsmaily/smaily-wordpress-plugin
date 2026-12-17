@@ -469,9 +469,7 @@ final class Bootstrap {
 		// products import lets the store's own back-in-stock requests go to
 		// the engine (CON-515).
 		if ( $job instanceof AbstractBackfillJob ) {
-			if ( $job_type === 'products' ) {
-				$this->stock_alert_hand_over()->after_products_import();
-			}
+			$this->stock_alert_hand_over()->after_import( $job_type );
 			$this->imports_on_connect()->advance();
 		}
 	}

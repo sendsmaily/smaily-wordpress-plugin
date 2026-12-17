@@ -2126,13 +2126,16 @@ the store was not connected; Disconnect deletes it. A COMPLETED products
 import (`Bootstrap::on_backfill_tick()`) queues the job
 `smly_rec_stock_alert_hand_over`: the open signed-in requests made before
 `connected_at` go as `stock_alert.request` (`source: import`), the open
-guest rows as `stock_alert.guest_request` and are deleted; the own switch on
+guest rows as `stock_alert.guest_request` and are deleted — at most
+`PASS_LIMIT` (500) rows a job, a full pass queuing the next as a new job
+and recording the last signed-in id (`handed_over_through`); the own switch on
 turns the engine's button switch on; the marker gets `handed_over_at`.
 Until then a restock still sends the store's email for the requests made
-before the connection — `StockAlertHandOver::own_until()` is the one rule
+before the connection that no pass handed over —
+`StockAlertHandOver::own_until()` and `handed_over_through()` are the one rule
 (PHP_INT_MAX not connected, `connected_at` before the hand-over, null
 after); never branch on the marker anywhere else. The restock job and the
-hand-over share ONE lock (`StockAlertHandOver::lock()`, an `UpgradeLock` on
+hand-over share ONE lock (`StockAlertHandOver::lock()`, an `OptionLock` on
 its own option row) and re-read the marker inside it, past the option
 cache; a job that finds it taken runs again a minute later — keep a new
 path that sends a store request inside that lock.

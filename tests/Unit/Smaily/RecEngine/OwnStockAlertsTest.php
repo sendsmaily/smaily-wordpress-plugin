@@ -30,7 +30,7 @@ use Smaily\Connect\Smaily\RecEngine\StockAlerts;
 use Smaily\Connect\Smaily\StockAlertEmail;
 use Smaily\Connect\Smaily\StockAlertGuests;
 use Smaily\Connect\Smaily\RecEngine\PrivacyRequests;
-use Smaily\Connect\Support\UpgradeLock;
+use Smaily\Connect\Support\OptionLock;
 use Smaily\Connect\Tests\Unit\Support\FakeRecEngineSettings;
 use Smaily\Connect\Tests\Unit\Support\FakeStockAlertProduct;
 use Smaily\Connect\Tests\Unit\Support\SchemaColumnWpdb;
@@ -485,7 +485,7 @@ final class OwnStockAlertsTest extends TestCase {
 				$this->test->scheduled[] = $product_id;
 			}
 
-			protected function hand_over_lock(): UpgradeLock {
+			protected function hand_over_lock(): OptionLock {
 				return $this->test->lock();
 			}
 
@@ -496,8 +496,8 @@ final class OwnStockAlertsTest extends TestCase {
 	}
 
 	/** The hand-over's lock: free, or held by the hand-over (CON-515). */
-	public function lock(): UpgradeLock {
-		return new class( $this->lock_free ) extends UpgradeLock {
+	public function lock(): OptionLock {
+		return new class( $this->lock_free ) extends OptionLock {
 			private bool $free;
 
 			public function __construct( bool $free ) {

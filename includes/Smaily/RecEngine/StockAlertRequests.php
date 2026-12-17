@@ -124,23 +124,27 @@ class StockAlertRequests extends AbstractStockAlertTable {
 	}
 
 	/**
-	 * Every open request made before a time, oldest first — the requests the
-	 * store's own email held when the store connected Campaign Intelligence,
-	 * handed to the engine once (CON-515, StockAlertHandOver).
+	 * Open requests made before a time, in id order from after an id, at
+	 * most $limit — the requests the store's own email held when the store
+	 * connected Campaign Intelligence, handed to the engine once, a pass at
+	 * a time (CON-515, StockAlertHandOver).
 	 *
-	 * @param string $before UTC 'Y-m-d H:i:s'.
+	 * @param string $before   UTC 'Y-m-d H:i:s'.
+	 * @param int    $after_id Only rows with a higher id (the last pass's last row).
 	 *
 	 * @return array<int, array{id: string, user_id: string, product_id: string, requested_at: string, marketing_consent: string}>
 	 */
-	public function open_before( string $before ): array {
+	public function open_before( string $before, int $after_id, int $limit ): array {
 		global $wpdb;
 		$table = $this->table();
 
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT id, user_id, product_id, requested_at, marketing_consent FROM {$table} WHERE state = %s AND requested_at < %s ORDER BY id",
+				"SELECT id, user_id, product_id, requested_at, marketing_consent FROM {$table} WHERE state = %s AND requested_at < %s AND id > %d ORDER BY id LIMIT %d",
 				self::STATE_OPEN,
-				$before
+				$before,
+				$after_id,
+				$limit
 			),
 			ARRAY_A
 		);
