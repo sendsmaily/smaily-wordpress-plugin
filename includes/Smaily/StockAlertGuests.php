@@ -24,7 +24,9 @@ use Smaily\Connect\DB\Migrator;
  * deletes the row once its email is done (StockAlertEmail::forget()); an
  * unanswered request expires after OPEN_DAYS and goes CLOSED_DAYS later
  * (prune(), the daily janitor). GdprHandler exports and erases the rows by
- * the address's keyed hash (OptOutMemory::key()).
+ * the address's digest (EventQueue::contact_key()) — salt-free, so a change
+ * of the site's salts never hides a row the address still sits in (3.33.0
+ * audit L1).
  *
  * Callers get the table through when_ready(): before migration 017 no query
  * names the table.
@@ -64,7 +66,7 @@ class StockAlertGuests extends AbstractStockAlertTable {
 					VALUES (%s, %s, %d, %s, %s, %s, NULL)
 					ON DUPLICATE KEY UPDATE email = VALUES(email), language = VALUES(language),
 						requested_at = VALUES(requested_at), state = VALUES(state), closed_at = NULL",
-				OptOutMemory::key( $email ),
+				EventQueue::contact_key( $email ),
 				trim( $email ),
 				$product_id,
 				$language,
@@ -168,7 +170,7 @@ class StockAlertGuests extends AbstractStockAlertTable {
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
 				"SELECT id, product_id, requested_at, state, closed_at FROM {$table} WHERE address_hash = %s ORDER BY id",
-				OptOutMemory::key( $email )
+				EventQueue::contact_key( $email )
 			),
 			ARRAY_A
 		);
@@ -186,7 +188,7 @@ class StockAlertGuests extends AbstractStockAlertTable {
 	 */
 	public function delete_for_address( string $email ) {
 		global $wpdb;
-		$result = $wpdb->delete( $this->table(), array( 'address_hash' => OptOutMemory::key( $email ) ), array( '%s' ) );
+		$result = $wpdb->delete( $this->table(), array( 'address_hash' => EventQueue::contact_key( $email ) ), array( '%s' ) );
 
 		return $result === false ? false : (int) $result;
 	}

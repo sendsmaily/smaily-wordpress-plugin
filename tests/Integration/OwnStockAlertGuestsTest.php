@@ -134,7 +134,7 @@ final class OwnStockAlertGuestsTest extends TestCase {
 		$kept = $this->guest_rows();
 		self::assertCount( 1, $kept );
 		self::assertSame( self::GUEST, $kept[0]['email'] );
-		self::assertSame( OptOutMemory::key( self::GUEST ), $kept[0]['address_hash'] );
+		self::assertSame( EventQueue::contact_key( self::GUEST ), $kept[0]['address_hash'] );
 		self::assertSame( (string) $this->product_id, (string) $kept[0]['product_id'] );
 		self::assertSame( StockAlertGuests::STATE_OPEN, $kept[0]['state'] );
 		self::assertSame( array(), $this->guest_request_rows(), 'The row that held the typed address is gone.' );
@@ -262,6 +262,30 @@ final class OwnStockAlertGuestsTest extends TestCase {
 		self::assertFalse( $result['items_retained'] );
 		self::assertSame( array(), $this->guest_rows() );
 		self::assertSame( array(), $this->guest_request_rows(), 'The waiting request goes too.' );
+	}
+
+	public function test_a_change_of_the_sites_salts_never_hides_a_guests_request_from_the_exporter_or_the_eraser(): void {
+		// 3.33.0 audit L1: the row is keyed by a salt-free digest, so a new
+		// salt (a security plugin's "change salts", a host's rotation) still
+		// finds the address that sits in the row in clear.
+		$this->ask_and_keep();
+		$salt = static function (): string {
+			return 'a-salt-changed-after-the-request';
+		};
+		add_filter( 'salt', $salt );
+		try {
+			$guests = StockAlertGuests::when_ready();
+			self::assertCount( 1, (array) $guests->all_for_address( self::GUEST ), 'The exporter finds it.' );
+
+			// Asking again keeps one row.
+			$guests->open( self::GUEST, $this->product_id, 'en', gmdate( 'Y-m-d H:i:s' ) );
+			self::assertCount( 1, $this->guest_rows() );
+
+			self::assertSame( 1, $guests->delete_for_address( strtoupper( self::GUEST ) ), 'The eraser deletes it.' );
+			self::assertSame( array(), $this->guest_rows() );
+		} finally {
+			remove_filter( 'salt', $salt );
+		}
 	}
 
 	public function test_the_janitor_expires_an_unanswered_request_after_90_days_and_deletes_it_30_days_later(): void {

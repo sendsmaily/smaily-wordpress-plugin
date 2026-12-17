@@ -478,9 +478,8 @@ final class OptOutMemory {
 
 	/**
 	 * A keyed hash of the address, so neither option ever holds it in clear.
-	 * The guests' back-in-stock requests are looked up by it too (CON-515).
 	 */
-	public static function key( string $email ): string {
+	private static function key( string $email ): string {
 		return md5( wp_hash( strtolower( trim( $email ) ) ) );
 	}
 }

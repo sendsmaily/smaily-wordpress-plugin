@@ -111,6 +111,20 @@ final class SchemaMigrationTest extends TestCase {
 		self::assertNull( $column['Default'] );
 	}
 
+	public function test_the_guest_requests_key_holds_a_salt_free_sha256_digest(): void {
+		// Migration 017 (CON-515, 3.33.0 audit L1): address_hash is
+		// EventQueue::contact_key(), 64 hex characters. A database that ran
+		// the first draft of 017 (CHAR(32), the salted md5) needs the table
+		// made again: drop it and set smly_plus_schema_version back to 16.
+		global $wpdb;
+		$table = $wpdb->prefix . 'smly_plus_stock_alert_guest';
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared
+		$column = $wpdb->get_row( "SHOW COLUMNS FROM {$table} LIKE 'address_hash'", ARRAY_A );
+
+		self::assertIsArray( $column );
+		self::assertSame( 'char(64)', strtolower( (string) $column['Type'] ) );
+	}
+
 	public function test_event_queue_table_has_unique_event_uuid_constraint(): void {
 		// Tighter assertion: dbDelta failures sometimes succeed at the
 		// CREATE but quietly drop indexes / UNIQUE clauses. The Faas-2
