@@ -1114,6 +1114,12 @@ through `RetryPolicy` (`opt_out_read_failed`), the contact import stops
 failed like a failed Smaily read; nothing is sent. A new caller of
 `holds_back()` ends the same way, never in a send or a terminal skip
 (`SmailyOptOutReadFailureTest` breaks the read on the `query` filter).
+The privacy reads throw the same exception (CON-529): `erase()` throws
+before it changes anything, and `GdprHandler::erase()` answers
+`items_retained` true with a plugin-worded message (a rerun erases it);
+`remembered_at()` / `suppressed()` throw, and `GdprHandler::export()`
+page 1 answers a `WP_Error` (`opt_out_read_failed`) before the engine
+call, never an export without the record.
 **Integration-test trap:** `EnvScrub` TRUNCATEs
 the table and keeps the two option names in its flush list for the move
 test; a test that drops the table or moves the schema version restores both
