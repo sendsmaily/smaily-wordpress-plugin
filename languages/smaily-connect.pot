@@ -2,50 +2,50 @@
 # This file is distributed under the GPL-3.0+.
 msgid ""
 msgstr ""
+"Content-Transfer-Encoding: 8bit\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"MIME-Version: 1.0\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"POT-Creation-Date: 2026-12-17T08:13:39+00:00\n"
 "Project-Id-Version: Smaily Connect 3.31.0\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/smaily-connect\n"
-"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
-"Language-Team: LANGUAGE <LL@li.org>\n"
-"MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=UTF-8\n"
-"Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-27T12:43:55+00:00\n"
-"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: smaily-connect\n"
+"X-Generator: WP-CLI 3.0.1\n"
 
 #. Plugin Name of the plugin
-#: smaily-connect.php
-#: admin/wizard.php:49
+#: smaily-connect.php:13
+#: admin/wizard.php:50
 #: integrations/cf7/service.class.php:41
 msgid "Smaily Connect"
 msgstr ""
 
 #. Plugin URI of the plugin
-#: smaily-connect.php
+#: smaily-connect.php:14
 msgid "https://smaily.com/help/user-manual/smaily-connect-for-wordpress/"
 msgstr ""
 
 #. Description of the plugin
-#: smaily-connect.php
+#: smaily-connect.php:5
 msgid "Connect your WooCommerce shop to Smaily for email marketing, automation, and personalised recommendations."
 msgstr ""
 
 #. Author of the plugin
-#: smaily-connect.php
+#: smaily-connect.php:4
 #: integrations/elementor/admin.class.php:30
 #: integrations/elementor/form-action.class.php:47
 #: integrations/elementor/form-action.class.php:85
-#: admin/src/components/dashboard/Dashboard.tsx:120
-#: admin/src/components/dashboard/Dashboard.tsx:354
-#: admin/src/components/dashboard/Dashboard.tsx:389
-#: admin/src/components/settings/EventLog.tsx:202
-#: admin/src/components/settings/EventLog.tsx:254
+#: admin/src/components/dashboard/Dashboard.tsx:127
+#: admin/src/components/dashboard/Dashboard.tsx:361
+#: admin/src/components/dashboard/Dashboard.tsx:396
+#: admin/src/components/settings/EventLog.tsx:250
+#: admin/src/components/settings/EventLog.tsx:302
 msgid "Smaily"
 msgstr ""
 
 #. Author URI of the plugin
-#: smaily-connect.php
+#: smaily-connect.php:3
 msgid "https://smaily.com"
 msgstr ""
 
@@ -53,66 +53,54 @@ msgstr ""
 msgid "Multiple Contact Form 7 forms detected! Please review Smaily Connect integration settings for your forms. You can now configure each form individually."
 msgstr ""
 
-#: admin/wizard.php:61
 #: admin/wizard.php:62
+#: admin/wizard.php:63
 msgid "Dashboard"
 msgstr ""
 
-#: admin/wizard.php:70
 #: admin/wizard.php:71
-#: admin/src/components/dashboard/Dashboard.tsx:415
+#: admin/wizard.php:72
+#: admin/src/components/dashboard/Dashboard.tsx:422
 msgid "Initial setup"
 msgstr ""
 
-#: admin/wizard.php:79
 #: admin/wizard.php:80
-#: includes/smaily.class.php:270
+#: admin/wizard.php:81
+#: includes/smaily.class.php:271
 #: blocks/landingpage/src/edit.js:89
-#: admin/src/components/dashboard/Dashboard.tsx:403
+#: admin/src/components/dashboard/Dashboard.tsx:410
 msgid "Settings"
 msgstr ""
 
-#: admin/wizard.php:88
 #: admin/wizard.php:89
-#: admin/src/components/dashboard/Dashboard.tsx:409
+#: admin/wizard.php:90
+#: admin/src/components/dashboard/Dashboard.tsx:416
 msgid "Log"
 msgstr ""
 
 #: admin/wizard.php:102
 #: admin/wizard.php:103
-#: admin/src/components/banners/McpInvitationBanner.tsx:17
+#: admin/src/components/banners/McpInvitationBanner.tsx:10
 msgid "AI assistant"
 msgstr ""
 
-#: admin/src/components/banners/McpInvitationBanner.tsx:18
-msgid "Ask your AI assistant how your shop and campaigns are doing"
-msgstr ""
-
-#: admin/src/components/banners/McpInvitationBanner.tsx:19
-msgid "Connect it to the Smaily MCP by signing in with Google. It reads your figures and changes nothing in your shop."
-msgstr ""
-
-#: admin/src/components/banners/McpInvitationBanner.tsx:37
-msgid "Not now"
-msgstr ""
-
-#: admin/wizard.php:122
-#: admin/wizard.php:133
-#: admin/wizard.php:144
-#: admin/wizard.php:155
+#: admin/wizard.php:150
+#: admin/wizard.php:161
+#: admin/wizard.php:172
+#: admin/wizard.php:183
 #: includes/REST/DashboardEndpoint.php:89
-#: includes/REST/NoticesEndpoint.php:56
-#: includes/REST/TransactionalOrderFieldsEndpoint.php:50
+#: includes/REST/NoticesEndpoint.php:59
+#: includes/REST/TransactionalOrderFieldsEndpoint.php:51
 msgid "You do not have permission to view this page."
 msgstr ""
 
-#: admin/wizard.php:186
-#: includes/smaily.class.php:274
-#: includes/smaily.class.php:290
+#: admin/wizard.php:214
+#: includes/smaily.class.php:275
+#: includes/smaily.class.php:291
 msgid "Documentation"
 msgstr ""
 
-#: admin/wizard.php:221
+#: admin/wizard.php:249
 msgid "Smaily Connect admin bundle not built. Run `npm run build` in the plugin directory."
 msgstr ""
 
@@ -134,172 +122,254 @@ msgid "Smaily Landing Page"
 msgstr ""
 
 #. translators: %s: the code of the coupon the discount code was copied from.
-#: includes/Integrations/WooCommerce/AutomationDiscount.php:642
+#: includes/Integrations/WooCommerce/AutomationDiscount.php:657
 #, php-format
 msgid "A single-use code Smaily Connect made from the coupon %s for one shopper."
+msgstr ""
+
+#: includes/Integrations/WooCommerce/StockAlertAccount.php:75
+msgid "Stock alerts"
+msgstr ""
+
+#: includes/Integrations/WooCommerce/StockAlertAccount.php:90
+msgid "You have no stock alerts."
+msgstr ""
+
+#: includes/Integrations/WooCommerce/StockAlertAccount.php:94
+msgid "We'll email you once when one of these products is back in stock."
+msgstr ""
+
+#: includes/Integrations/WooCommerce/StockAlertAccount.php:100
+msgid "A product no longer in the shop"
+msgstr ""
+
+#: includes/Integrations/WooCommerce/StockAlertAccount.php:107
+#: includes/Integrations/WooCommerce/StockAlertButton.php:127
+msgid "Cancel the alert"
+msgstr ""
+
+#: includes/Integrations/WooCommerce/StockAlertAccount.php:124
+msgid "The stock alert is cancelled."
+msgstr ""
+
+#: includes/Integrations/WooCommerce/StockAlertButton.php:139
+msgid "Leave this field empty"
+msgstr ""
+
+#: includes/Integrations/WooCommerce/StockAlertButton.php:189
+#: integrations/elementor/newsletter-widget.class.php:927
+msgid "Button"
+msgstr ""
+
+#: includes/Integrations/WooCommerce/StockAlertButton.php:190
+msgid "After a logged-in shopper asks"
+msgstr ""
+
+#: includes/Integrations/WooCommerce/StockAlertButton.php:191
+msgid "Email field label (guests)"
+msgstr ""
+
+#: includes/Integrations/WooCommerce/StockAlertButton.php:192
+msgid "After a guest asks"
+msgstr ""
+
+#: includes/Integrations/WooCommerce/StockAlertButton.php:193
+msgid "Newsletter link text"
+msgstr ""
+
+#: includes/Integrations/WooCommerce/StockAlertButton.php:194
+msgid "Newsletter signup page address"
+msgstr ""
+
+#: includes/Integrations/WooCommerce/StockAlertButton.php:198
+msgid "\"Notify me when it's back\" (Smaily)"
+msgstr ""
+
+#: includes/Integrations/WooCommerce/StockAlertButton.php:200
+msgid "The texts of the button Smaily Connect shows on an out-of-stock product. Leave a field empty for the default text in the shop's language. Switch the button on in Smaily Connect → Settings → Campaign Intelligence."
+msgstr ""
+
+#: includes/Integrations/WooCommerce/StockAlertButton.php:228
+msgid "Notify me when it's back"
+msgstr ""
+
+#: includes/Integrations/WooCommerce/StockAlertButton.php:229
+msgid "We'll email you once when it's back in stock."
+msgstr ""
+
+#: includes/Integrations/WooCommerce/StockAlertButton.php:230
+msgid "Your email address"
+msgstr ""
+
+#: includes/Integrations/WooCommerce/StockAlertButton.php:231
+msgid "If this address is on our email list, we'll email you once when it's back in stock. Not on our list yet?"
+msgstr ""
+
+#: includes/Integrations/WooCommerce/StockAlertButton.php:232
+msgid "Subscribe to our newsletter."
 msgstr ""
 
 #: includes/Integrations/WooCommerce/StorefrontRecommendations.php:268
 msgid "Recommended for you"
 msgstr ""
 
-#: includes/Notifications/NotificationManager.php:425
+#: includes/Notifications/NotificationManager.php:448
 msgid "View Event Log"
 msgstr ""
 
-#: includes/Notifications/NotificationManager.php:475
+#: includes/Notifications/NotificationManager.php:502
 msgid "Smaily Connect: connect your store to Smaily to sync contacts and set up automated emails."
 msgstr ""
 
-#: includes/Notifications/NotificationManager.php:525
-#: admin/src/components/banners/SmailyInvitationBanner.tsx:15
-msgid "Connect your store to Smaily to sync contacts and set up automated emails."
-msgstr ""
-
-#: includes/Notifications/NotificationManager.php:476
-#: includes/Notifications/NotificationManager.php:527
+#: includes/Notifications/NotificationManager.php:503
+#: includes/Notifications/NotificationManager.php:553
 #: admin/src/components/banners/SmailyInvitationBanner.tsx:17
 #: admin/src/components/steps/Step1Connect.tsx:47
 msgid "Connect your Smaily account"
 msgstr ""
 
-#: includes/Notifications/NotificationManager.php:477
-#: includes/Notifications/NotificationManager.php:528
+#: includes/Notifications/NotificationManager.php:504
+#: includes/Notifications/NotificationManager.php:554
 #: admin/src/components/banners/SmailyInvitationBanner.tsx:18
 msgid "Create a Smaily account"
 msgstr ""
 
-#: includes/Notifications/NotificationManager.php:478
+#: includes/Notifications/NotificationManager.php:505
 #: admin/src/components/steps/Step1Connect.tsx:62
 msgid "User guide to create API credentials"
 msgstr ""
 
-#: includes/Notifications/NotificationManager.php:514
+#: includes/Notifications/NotificationManager.php:540
 #: admin/src/components/banners/SmailyInvitationBanner.tsx:27
-#: admin/src/components/dashboard/Dashboard.tsx:319
-#: admin/src/components/steps/Step3WooCommerce.tsx:59
+#: admin/src/components/dashboard/Dashboard.tsx:326
+#: admin/src/components/steps/Step3WooCommerce.tsx:55
 #: admin/src/components/steps/Step6Done.tsx:85
 #: admin/src/state/workflow-removal.ts:76
 msgid "Welcome email"
 msgstr ""
 
-#: includes/Notifications/NotificationManager.php:515
+#: includes/Notifications/NotificationManager.php:541
 #: admin/src/components/banners/SmailyInvitationBanner.tsx:28
 msgid "Abandoned cart reminder"
 msgstr ""
 
-#: includes/Notifications/NotificationManager.php:516
+#: includes/Notifications/NotificationManager.php:542
 #: admin/src/components/banners/SmailyInvitationBanner.tsx:29
-#: admin/src/components/dashboard/Dashboard.tsx:324
-#: admin/src/components/steps/TransactionalTriggersSection.tsx:141
+#: admin/src/components/dashboard/Dashboard.tsx:331
+#: admin/src/components/steps/TransactionalTriggersSection.tsx:142
 #: admin/src/state/workflow-removal.ts:88
 msgid "Payment reminder"
 msgstr ""
 
-#: includes/Notifications/NotificationManager.php:530
+#: includes/Notifications/NotificationManager.php:551
+#: admin/src/components/banners/SmailyInvitationBanner.tsx:15
+msgid "Connect your store to Smaily to sync contacts and set up automated emails."
+msgstr ""
+
+#: includes/Notifications/NotificationManager.php:556
 #: admin/src/components/banners/SmailyInvitationBanner.tsx:20
 msgid "Log in to Smaily: gear icon → Integrations → Create a new user (API username and password)."
 msgstr ""
 
-#: includes/Notifications/NotificationManager.php:533
+#: includes/Notifications/NotificationManager.php:559
 #: admin/src/components/banners/SmailyInvitationBanner.tsx:25
 msgid "Smaily in action"
 msgstr ""
 
-#: includes/Notifications/NotificationManager.php:538
+#: includes/Notifications/NotificationManager.php:564
 #: admin/src/components/banners/SmailyInvitationBanner.tsx:31
 msgid "Automated"
 msgstr ""
 
-#: includes/Notifications/NotificationManager.php:542
-#: includes/Notifications/NotificationManager.php:877
+#: includes/Notifications/NotificationManager.php:568
+#: includes/Notifications/NotificationManager.php:1006
 #: admin/src/components/banners/PromoBanner.tsx:80
 msgid "Dismiss"
 msgstr ""
 
-#: includes/Notifications/NotificationManager.php:671
+#: includes/Notifications/NotificationManager.php:700
 msgid "Smaily Connect: your Smaily Campaign Intelligence account has been deactivated, so no product, customer or order data is being sent to it. Contact Smaily to reactivate it. Nothing is lost in the meantime — queued data waits, and syncing resumes once you connect the reactivated account."
 msgstr ""
 
-#: includes/Notifications/NotificationManager.php:703
+#: includes/Notifications/NotificationManager.php:732
 msgid "Smaily Connect: browse tracking is on, but the WP Consent API plugin is not installed, so no browse data is being collected. Install the free plugin and connect your consent banner (CookieYes, Complianz, Real Cookie Banner, …) to it: only a visitor's yes in that banner counts as consent."
 msgstr ""
 
-#: includes/Notifications/NotificationManager.php:733
+#: includes/Notifications/NotificationManager.php:762
 msgid "Smaily Connect: your saved list of contact fields to sync could not be read, so every supported field is being synced. Open the Subscribers settings, tick the fields you want and save to fix it."
 msgstr ""
 
-#: includes/Notifications/NotificationManager.php:737
+#: includes/Notifications/NotificationManager.php:766
 msgid "Open Subscribers settings"
 msgstr ""
 
 #. translators: %s: the Smaily workflow the forms used, e.g. "#12".
-#: includes/Notifications/NotificationManager.php:767
+#: includes/Notifications/NotificationManager.php:788
 #, php-format
 msgid "Smaily Connect: your newsletter forms now start the store's welcome email. They used workflow %s, so it is now the welcome email's workflow, and the welcome email is switched on."
 msgstr ""
 
 #. translators: %s: the Smaily workflows the forms used, e.g. "#12, #34".
-#: includes/Notifications/NotificationManager.php:773
+#: includes/Notifications/NotificationManager.php:794
 #, php-format
 msgid "Smaily Connect: your newsletter forms now start the store's welcome email instead of their own workflows. They used several workflows (%s), so choose the welcome email's workflow and switch it on."
 msgstr ""
 
-#: includes/Notifications/NotificationManager.php:781
+#: includes/Notifications/NotificationManager.php:802
 msgid "Open the welcome email settings"
 msgstr ""
 
-#: includes/Notifications/NotificationManager.php:746
+#: includes/Notifications/NotificationManager.php:811
 msgid "Install WP Consent API"
 msgstr ""
 
-#: includes/Notifications/NotificationManager.php:801
+#: includes/Notifications/NotificationManager.php:866
 msgid "Invalid request."
 msgstr ""
 
 #. translators: %d: number of failed sync events in the last 24 hours.
-#: includes/Notifications/NotificationManager.php:832
+#: includes/Notifications/NotificationManager.php:961
 #, php-format
 msgid "Smaily Connect: %d sync event failed in the last 24 hours."
 msgid_plural "Smaily Connect: %d sync events failed in the last 24 hours."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/Notifications/NotificationManager.php:843
+#: includes/Notifications/NotificationManager.php:972
 msgid "Smaily Connect: Smaily Campaign Intelligence has been unreachable for over an hour — sync is queued and will resume automatically when it recovers."
 msgstr ""
 
-#: includes/Notifications/NotificationManager.php:850
+#: includes/Notifications/NotificationManager.php:979
 msgid "Smaily Connect: the Smaily API has been unreachable for over an hour — contact sync and email automations are paused until the connection recovers."
 msgstr ""
 
-#: includes/Notifications/NotificationManager.php:857
+#: includes/Notifications/NotificationManager.php:986
 msgid "Smaily Connect: Smaily is refusing every request because this account's package does not include API access. Contact sync and email automations stay stopped until the account is on a package that includes it — waiting will not restore them, and the credentials cannot be checked until then."
 msgstr ""
 
-#: includes/Notifications/NotificationManager.php:864
+#: includes/Notifications/NotificationManager.php:993
 msgid "Smaily Connect: Smaily is rejecting the saved API credentials, so contact sync and email automations have stopped. Check the subdomain, API username and password under Settings → Connection."
 msgstr ""
 
-#: includes/Notifications/NotificationManager.php:870
+#: includes/Notifications/NotificationManager.php:999
 msgid "Smaily Connect: a sync health check needs your attention."
 msgstr ""
 
-#: includes/Privacy/GdprHandler.php:195
-#: includes/Privacy/GdprHandler.php:208
+#: includes/Privacy/GdprHandler.php:202
+#: includes/Privacy/GdprHandler.php:215
 msgid "Smaily Connect data"
 msgstr ""
 
-#: includes/Privacy/GdprHandler.php:309
+#: includes/Privacy/GdprHandler.php:329
 msgid "Campaign Intelligence gets the deletion request in the background. It is sent again until Campaign Intelligence accepts it."
 msgstr ""
 
-#: includes/Privacy/GdprHandler.php:313
+#: includes/Privacy/GdprHandler.php:333
 msgid "This request does not remove the contact from your Smaily account. Remove it in Smaily too if needed."
 msgstr ""
 
 #. translators: %d: number of queued Smaily messages deleted.
-#: includes/Privacy/GdprHandler.php:657
+#: includes/Privacy/GdprHandler.php:756
 #, php-format
 msgid "Removed %d Smaily message that was still queued for this address."
 msgid_plural "Removed %d Smaily messages that were still queued for this address."
@@ -307,7 +377,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of already-sent Smaily event-log records anonymised.
-#: includes/Privacy/GdprHandler.php:670
+#: includes/Privacy/GdprHandler.php:769
 #, php-format
 msgid "Anonymised %d already-sent Smaily record in the event log."
 msgid_plural "Anonymised %d already-sent Smaily records in the event log."
@@ -387,23 +457,27 @@ msgstr ""
 msgid "The import could not be started. Try again in a few minutes."
 msgstr ""
 
-#: includes/REST/BackfillEndpoint.php:307
+#: includes/REST/BackfillEndpoint.php:300
 msgid "The import status could not be read from the database. Try again in a few minutes."
 msgstr ""
 
-#: includes/REST/BackfillEndpoint.php:407
+#: includes/REST/BackfillEndpoint.php:400
 msgid "This import cannot run: the plugin did not finish its database update. Contact Smaily support."
 msgstr ""
 
-#: includes/REST/BackfillEndpoint.php:428
+#: includes/REST/BackfillEndpoint.php:421
 msgid "The import stopped running in the background."
 msgstr ""
 
-#: includes/REST/BackfillEndpoint.php:664
+#: includes/REST/BackfillEndpoint.php:665
 msgid "Unsupported job_type."
 msgstr ""
 
-#: includes/REST/EventsEndpoint.php:142
+#: includes/REST/ConsoleEntryEndpoint.php:112
+msgid "Campaign Intelligence answered with a link that does not lead to Campaign Intelligence, so it was not opened. Try again later, and contact Smaily if this keeps happening."
+msgstr ""
+
+#: includes/REST/EventsEndpoint.php:144
 msgid "You do not have permission to view the event log."
 msgstr ""
 
@@ -413,10 +487,6 @@ msgstr ""
 
 #: includes/REST/RecEngineEndpoint.php:185
 msgid "Setup URL must include the engine host (e.g. https://<host>/setup/<token>)."
-msgstr ""
-
-#: includes/REST/ConsoleEntryEndpoint.php:112
-msgid "Campaign Intelligence answered with a link that does not lead to Campaign Intelligence, so it was not opened. Try again later, and contact Smaily if this keeps happening."
 msgstr ""
 
 #: includes/REST/RecEngineEndpoint.php:199
@@ -451,42 +521,42 @@ msgstr ""
 msgid "The connection check failed (error code: %s)."
 msgstr ""
 
-#: includes/REST/SettingsEndpoint.php:151
+#: includes/REST/SettingsEndpoint.php:153
 msgid "You do not have permission to save Smaily Connect settings."
 msgstr ""
 
-#: includes/REST/SettingsEndpoint.php:168
+#: includes/REST/SettingsEndpoint.php:170
 msgid "Unknown settings tab."
 msgstr ""
 
-#: includes/REST/SettingsEndpoint.php:180
+#: includes/REST/SettingsEndpoint.php:182
 msgid "Payload must be an object."
 msgstr ""
 
-#: includes/REST/SettingsEndpoint.php:260
+#: includes/REST/SettingsEndpoint.php:262
 msgid "Subdomain + username are required."
 msgstr ""
 
 #. translators: 1: the shortest delay in days, 2: the longest.
-#: includes/REST/SettingsEndpoint.php:562
+#: includes/REST/SettingsEndpoint.php:564
 #, php-format
 msgid "The follow-up email delay must be a whole number of days from %1$d to %2$d."
 msgstr ""
 
 #. translators: 1: the shortest delay in minutes, 2: the longest.
-#: includes/REST/SettingsEndpoint.php:579
+#: includes/REST/SettingsEndpoint.php:581
 #, php-format
 msgid "The payment reminder delay must be a whole number of minutes from %1$d to %2$d."
 msgstr ""
 
 #. translators: 1: the shortest validity in days, 2: the longest.
-#: includes/REST/SettingsEndpoint.php:598
+#: includes/REST/SettingsEndpoint.php:600
 #, php-format
 msgid "A discount code must be valid for a whole number of days from %1$d to %2$d."
 msgstr ""
 
 #. translators: 1: the shortest cutoff in minutes, 2: the longest.
-#: includes/REST/SettingsEndpoint.php:625
+#: includes/REST/SettingsEndpoint.php:627
 #, php-format
 msgid "The abandoned-cart cutoff time must be from %1$d to %2$d minutes. A longer cutoff would send no reminder."
 msgstr ""
@@ -552,55 +622,30 @@ msgstr ""
 msgid "Smaily Classic Subscription Widget"
 msgstr ""
 
-#: includes/smaily-widget.class.php:136
+#: includes/smaily-widget.class.php:126
 msgid "Title"
 msgstr ""
 
-#: includes/smaily-widget.class.php:141
-#: blocks/newsletter-signup/src/edit.js:183
+#: includes/smaily-widget.class.php:131
+#: blocks/newsletter-signup/src/edit.js:169
 msgid "Display name field"
 msgstr ""
 
-#: includes/smaily-widget.class.php:144
-#: integrations/elementor/newsletter-widget.class.php:507
-#: blocks/newsletter-signup/src/edit.js:268
+#: includes/smaily-widget.class.php:134
+#: integrations/elementor/newsletter-widget.class.php:428
+#: blocks/newsletter-signup/src/edit.js:254
 msgid "Success URL"
 msgstr ""
 
-#: includes/smaily-widget.class.php:148
-#: integrations/elementor/newsletter-widget.class.php:520
-#: blocks/newsletter-signup/src/edit.js:280
+#: includes/smaily-widget.class.php:138
+#: integrations/elementor/newsletter-widget.class.php:441
+#: blocks/newsletter-signup/src/edit.js:266
 msgid "Failure URL"
 msgstr ""
 
-#: includes/smaily-widget.class.php:151
-#: integrations/elementor/newsletter-widget.class.php:525
+#: includes/smaily-widget.class.php:141
+#: integrations/elementor/newsletter-widget.class.php:446
 msgid "Note: URLs are optional. If left empty, the current page URL will be used."
-msgstr ""
-
-#: includes/smaily-widget.class.php:153
-msgid "Autoresponder ID"
-msgstr ""
-
-#: includes/smaily-widget.class.php:155
-#: integrations/cf7/partials/smaily-cf7-admin.php:58
-#: integrations/elementor/newsletter-widget.class.php:357
-#: blocks/newsletter-signup/src/edit.js:300
-msgid "No autoresponder"
-msgstr ""
-
-#. translators: %d: Smaily workflow ID.
-#: includes/smaily-widget.class.php:161
-#: integrations/cf7/partials/smaily-cf7-admin.php:65
-#: blocks/newsletter-signup/src/edit.js:311
-#, php-format,js-format
-msgid "Workflow #%d (disabled in Smaily)"
-msgstr ""
-
-#: includes/smaily-widget.class.php:173
-#: integrations/cf7/partials/smaily-cf7-admin.php:83
-#: blocks/newsletter-signup/src/edit.js:326
-msgid "This workflow is disabled in Smaily (or no longer exists) — form submissions will not trigger anything until you enable it in Smaily or pick another workflow."
 msgstr ""
 
 #. translators: %s: how the run was stopped and where, e.g. "PHP time limit at Client.php:210".
@@ -645,6 +690,14 @@ msgstr ""
 
 #: includes/Smaily/StaleSubscription.php:75
 msgid "The shopper has since changed their newsletter subscription, and the newer choice already reached Smaily. This older change is not sent again."
+msgstr ""
+
+#: includes/Smaily/TransactionalOrderFields.php:354
+msgid "Billing company"
+msgstr ""
+
+#: includes/Smaily/TransactionalOrderFields.php:359
+msgid "Delivery company"
 msgstr ""
 
 #: includes/Smaily/TransactionalResend.php:91
@@ -692,9 +745,21 @@ msgid "Enable Smaily for this form"
 msgstr ""
 
 #: integrations/cf7/partials/smaily-cf7-admin.php:53
-#: integrations/elementor/newsletter-widget.class.php:485
-#: blocks/newsletter-signup/src/edit.js:292
 msgid "Autoresponder"
+msgstr ""
+
+#: integrations/cf7/partials/smaily-cf7-admin.php:58
+msgid "No autoresponder"
+msgstr ""
+
+#. translators: %d: Smaily workflow ID.
+#: integrations/cf7/partials/smaily-cf7-admin.php:65
+#, php-format
+msgid "Workflow #%d (disabled in Smaily)"
+msgstr ""
+
+#: integrations/cf7/partials/smaily-cf7-admin.php:83
+msgid "This workflow is disabled in Smaily (or no longer exists) — form submissions will not trigger anything until you enable it in Smaily or pick another workflow."
 msgstr ""
 
 #: integrations/cf7/public.class.php:122
@@ -797,7 +862,7 @@ msgstr ""
 
 #: integrations/elementor/form-action.class.php:173
 #: admin/src/components/steps/AutomationSection.tsx:84
-#: admin/src/components/steps/EngineAutomationsSection.tsx:366
+#: admin/src/components/steps/EngineAutomationsSection.tsx:379
 msgid "Workflow"
 msgstr ""
 
@@ -819,7 +884,7 @@ msgid "embed"
 msgstr ""
 
 #: integrations/elementor/landingpage-widget.class.php:61
-#: integrations/elementor/newsletter-widget.class.php:81
+#: integrations/elementor/newsletter-widget.class.php:74
 msgid "smaily"
 msgstr ""
 
@@ -836,8 +901,8 @@ msgid "Copy the address of a landing page of your own Smaily account. Any other 
 msgstr ""
 
 #: integrations/elementor/landingpage-widget.class.php:117
-#: integrations/elementor/newsletter-widget.class.php:794
-#: integrations/elementor/newsletter-widget.class.php:1051
+#: integrations/elementor/newsletter-widget.class.php:715
+#: integrations/elementor/newsletter-widget.class.php:972
 #: blocks/landingpage/src/edit.js:133
 msgid "Height"
 msgstr ""
@@ -859,352 +924,339 @@ msgstr ""
 msgid "Add the address of a landing page of your connected Smaily account."
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:46
+#: integrations/elementor/newsletter-widget.class.php:39
 #: blocks/newsletter-signup/src/index.js:30
 msgid "Smaily Opt-In Form"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:77
+#: integrations/elementor/newsletter-widget.class.php:70
 #: blocks/checkout-optin/src/index.js:35
 #: blocks/landingpage/src/index.js:48
 #: blocks/newsletter-signup/src/index.js:37
 msgid "newsletter"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:78
+#: integrations/elementor/newsletter-widget.class.php:71
 #: blocks/landingpage/src/index.js:47
 #: blocks/newsletter-signup/src/index.js:36
 msgid "email"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:79
+#: integrations/elementor/newsletter-widget.class.php:72
 msgid "subscribe"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:80
+#: integrations/elementor/newsletter-widget.class.php:73
 msgid "form"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:118
-#: integrations/elementor/newsletter-widget.class.php:263
+#: integrations/elementor/newsletter-widget.class.php:111
+#: integrations/elementor/newsletter-widget.class.php:229
 msgid "Please configure the Smaily Connect plugin settings first."
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:372
+#: integrations/elementor/newsletter-widget.class.php:315
 msgid "Visible Fields"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:380
+#: integrations/elementor/newsletter-widget.class.php:323
 msgid "Email Label"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:382
-#: public/partials/smaily-public-basic.php:34
+#: integrations/elementor/newsletter-widget.class.php:325
+#: public/partials/smaily-public-basic.php:32
 msgid "Email"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:383
-#: integrations/elementor/newsletter-widget.class.php:392
-#: integrations/elementor/newsletter-widget.class.php:393
+#: integrations/elementor/newsletter-widget.class.php:326
+#: integrations/elementor/newsletter-widget.class.php:335
+#: integrations/elementor/newsletter-widget.class.php:336
 msgid "Enter your email"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:390
+#: integrations/elementor/newsletter-widget.class.php:333
 msgid "Email Placeholder"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:400
+#: integrations/elementor/newsletter-widget.class.php:343
 msgid "Show Name Field"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:402
+#: integrations/elementor/newsletter-widget.class.php:345
 msgid "Yes"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:403
+#: integrations/elementor/newsletter-widget.class.php:346
 msgid "No"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:412
+#: integrations/elementor/newsletter-widget.class.php:355
 msgid "Name Label"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:414
-#: integrations/elementor/newsletter-widget.class.php:539
-#: public/partials/smaily-public-basic.php:38
-#: blocks/newsletter-signup/src/edit.js:393
+#: integrations/elementor/newsletter-widget.class.php:357
+#: integrations/elementor/newsletter-widget.class.php:460
+#: public/partials/smaily-public-basic.php:36
+#: blocks/newsletter-signup/src/edit.js:338
 #: admin/src/components/steps/RssFeedSection.tsx:81
 msgid "Name"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:415
-#: integrations/elementor/newsletter-widget.class.php:427
-#: integrations/elementor/newsletter-widget.class.php:428
+#: integrations/elementor/newsletter-widget.class.php:358
+#: integrations/elementor/newsletter-widget.class.php:370
+#: integrations/elementor/newsletter-widget.class.php:371
 msgid "Enter your name"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:425
+#: integrations/elementor/newsletter-widget.class.php:368
 msgid "Name Placeholder"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:438
+#: integrations/elementor/newsletter-widget.class.php:381
 msgid "Button Text"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:440
-#: public/partials/smaily-public-basic.php:43
+#: integrations/elementor/newsletter-widget.class.php:383
+#: public/partials/smaily-public-basic.php:41
 msgid "Subscribe"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:441
+#: integrations/elementor/newsletter-widget.class.php:384
 msgid "Enter button text"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:448
+#: integrations/elementor/newsletter-widget.class.php:391
 msgid "Success Message"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:450
+#: integrations/elementor/newsletter-widget.class.php:393
 msgid "Thank you for subscribing!"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:451
+#: integrations/elementor/newsletter-widget.class.php:394
 msgid "Enter success message"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:458
+#: integrations/elementor/newsletter-widget.class.php:401
 msgid "Error Message"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:460
+#: integrations/elementor/newsletter-widget.class.php:403
 msgid "An error occurred. Please try again."
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:461
+#: integrations/elementor/newsletter-widget.class.php:404
 msgid "Enter error message"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:477
+#: integrations/elementor/newsletter-widget.class.php:420
 msgid "Hidden Fields"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:500
-msgid "Select an autoresponder if you want to target a specific automation workflow."
-msgstr ""
-
-#: integrations/elementor/newsletter-widget.class.php:500
-msgid "If a previously selected workflow no longer appears here, it may have been disabled or deleted in Smaily — your existing selection is kept; check Smaily before choosing a different one."
-msgstr ""
-
-#: integrations/elementor/newsletter-widget.class.php:513
+#: integrations/elementor/newsletter-widget.class.php:434
 msgid "Enter success URL"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:527
+#: integrations/elementor/newsletter-widget.class.php:448
 msgid "Enter failure URL"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:534
+#: integrations/elementor/newsletter-widget.class.php:455
 msgid "Custom Fields"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:542
+#: integrations/elementor/newsletter-widget.class.php:463
 msgid "Enter field name"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:546
-#: blocks/newsletter-signup/src/edit.js:401
+#: integrations/elementor/newsletter-widget.class.php:467
+#: blocks/newsletter-signup/src/edit.js:346
 msgid "Value"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:549
+#: integrations/elementor/newsletter-widget.class.php:470
 msgid "Enter field value"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:554
+#: integrations/elementor/newsletter-widget.class.php:475
 msgid "Add custom hidden fields to include additional data in the subscription."
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:573
+#: integrations/elementor/newsletter-widget.class.php:494
 msgid "Container"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:581
+#: integrations/elementor/newsletter-widget.class.php:502
 msgid "Orientation"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:585
+#: integrations/elementor/newsletter-widget.class.php:506
 msgid "Vertical"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:586
+#: integrations/elementor/newsletter-widget.class.php:507
 msgid "Horizontal"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:597
-#: integrations/elementor/newsletter-widget.class.php:775
-#: integrations/elementor/newsletter-widget.class.php:907
-#: integrations/elementor/newsletter-widget.class.php:1025
-#: integrations/elementor/newsletter-widget.class.php:1177
-#: integrations/elementor/newsletter-widget.class.php:1324
-#: integrations/elementor/newsletter-widget.class.php:1421
+#: integrations/elementor/newsletter-widget.class.php:518
+#: integrations/elementor/newsletter-widget.class.php:696
+#: integrations/elementor/newsletter-widget.class.php:828
+#: integrations/elementor/newsletter-widget.class.php:946
+#: integrations/elementor/newsletter-widget.class.php:1098
+#: integrations/elementor/newsletter-widget.class.php:1245
+#: integrations/elementor/newsletter-widget.class.php:1342
 msgid "Background Color"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:608
+#: integrations/elementor/newsletter-widget.class.php:529
 msgid "Padding"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:627
-#: integrations/elementor/newsletter-widget.class.php:817
-#: integrations/elementor/newsletter-widget.class.php:918
-#: integrations/elementor/newsletter-widget.class.php:1097
-#: integrations/elementor/newsletter-widget.class.php:1199
-#: integrations/elementor/newsletter-widget.class.php:1335
-#: integrations/elementor/newsletter-widget.class.php:1432
+#: integrations/elementor/newsletter-widget.class.php:548
+#: integrations/elementor/newsletter-widget.class.php:738
+#: integrations/elementor/newsletter-widget.class.php:839
+#: integrations/elementor/newsletter-widget.class.php:1018
+#: integrations/elementor/newsletter-widget.class.php:1120
+#: integrations/elementor/newsletter-widget.class.php:1256
+#: integrations/elementor/newsletter-widget.class.php:1353
 msgid "Border Style"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:631
-#: integrations/elementor/newsletter-widget.class.php:821
-#: integrations/elementor/newsletter-widget.class.php:922
-#: integrations/elementor/newsletter-widget.class.php:1101
-#: integrations/elementor/newsletter-widget.class.php:1203
-#: integrations/elementor/newsletter-widget.class.php:1339
-#: integrations/elementor/newsletter-widget.class.php:1436
+#: integrations/elementor/newsletter-widget.class.php:552
+#: integrations/elementor/newsletter-widget.class.php:742
+#: integrations/elementor/newsletter-widget.class.php:843
+#: integrations/elementor/newsletter-widget.class.php:1022
+#: integrations/elementor/newsletter-widget.class.php:1124
+#: integrations/elementor/newsletter-widget.class.php:1260
+#: integrations/elementor/newsletter-widget.class.php:1357
 msgid "None"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:632
-#: integrations/elementor/newsletter-widget.class.php:822
-#: integrations/elementor/newsletter-widget.class.php:923
-#: integrations/elementor/newsletter-widget.class.php:1102
-#: integrations/elementor/newsletter-widget.class.php:1204
-#: integrations/elementor/newsletter-widget.class.php:1340
-#: integrations/elementor/newsletter-widget.class.php:1437
+#: integrations/elementor/newsletter-widget.class.php:553
+#: integrations/elementor/newsletter-widget.class.php:743
+#: integrations/elementor/newsletter-widget.class.php:844
+#: integrations/elementor/newsletter-widget.class.php:1023
+#: integrations/elementor/newsletter-widget.class.php:1125
+#: integrations/elementor/newsletter-widget.class.php:1261
+#: integrations/elementor/newsletter-widget.class.php:1358
 msgid "Solid"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:633
-#: integrations/elementor/newsletter-widget.class.php:823
-#: integrations/elementor/newsletter-widget.class.php:924
-#: integrations/elementor/newsletter-widget.class.php:1103
-#: integrations/elementor/newsletter-widget.class.php:1205
-#: integrations/elementor/newsletter-widget.class.php:1341
-#: integrations/elementor/newsletter-widget.class.php:1438
+#: integrations/elementor/newsletter-widget.class.php:554
+#: integrations/elementor/newsletter-widget.class.php:744
+#: integrations/elementor/newsletter-widget.class.php:845
+#: integrations/elementor/newsletter-widget.class.php:1024
+#: integrations/elementor/newsletter-widget.class.php:1126
+#: integrations/elementor/newsletter-widget.class.php:1262
+#: integrations/elementor/newsletter-widget.class.php:1359
 msgid "Dashed"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:634
-#: integrations/elementor/newsletter-widget.class.php:824
-#: integrations/elementor/newsletter-widget.class.php:925
-#: integrations/elementor/newsletter-widget.class.php:1104
-#: integrations/elementor/newsletter-widget.class.php:1206
-#: integrations/elementor/newsletter-widget.class.php:1342
-#: integrations/elementor/newsletter-widget.class.php:1439
+#: integrations/elementor/newsletter-widget.class.php:555
+#: integrations/elementor/newsletter-widget.class.php:745
+#: integrations/elementor/newsletter-widget.class.php:846
+#: integrations/elementor/newsletter-widget.class.php:1025
+#: integrations/elementor/newsletter-widget.class.php:1127
+#: integrations/elementor/newsletter-widget.class.php:1263
+#: integrations/elementor/newsletter-widget.class.php:1360
 msgid "Dotted"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:635
-#: integrations/elementor/newsletter-widget.class.php:825
-#: integrations/elementor/newsletter-widget.class.php:926
-#: integrations/elementor/newsletter-widget.class.php:1105
-#: integrations/elementor/newsletter-widget.class.php:1207
-#: integrations/elementor/newsletter-widget.class.php:1343
-#: integrations/elementor/newsletter-widget.class.php:1440
+#: integrations/elementor/newsletter-widget.class.php:556
+#: integrations/elementor/newsletter-widget.class.php:746
+#: integrations/elementor/newsletter-widget.class.php:847
+#: integrations/elementor/newsletter-widget.class.php:1026
+#: integrations/elementor/newsletter-widget.class.php:1128
+#: integrations/elementor/newsletter-widget.class.php:1264
+#: integrations/elementor/newsletter-widget.class.php:1361
 msgid "Double"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:636
-#: integrations/elementor/newsletter-widget.class.php:826
-#: integrations/elementor/newsletter-widget.class.php:927
-#: integrations/elementor/newsletter-widget.class.php:1106
-#: integrations/elementor/newsletter-widget.class.php:1208
-#: integrations/elementor/newsletter-widget.class.php:1344
-#: integrations/elementor/newsletter-widget.class.php:1441
+#: integrations/elementor/newsletter-widget.class.php:557
+#: integrations/elementor/newsletter-widget.class.php:747
+#: integrations/elementor/newsletter-widget.class.php:848
+#: integrations/elementor/newsletter-widget.class.php:1027
+#: integrations/elementor/newsletter-widget.class.php:1129
+#: integrations/elementor/newsletter-widget.class.php:1265
+#: integrations/elementor/newsletter-widget.class.php:1362
 msgid "Groove"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:647
-#: integrations/elementor/newsletter-widget.class.php:837
-#: integrations/elementor/newsletter-widget.class.php:938
-#: integrations/elementor/newsletter-widget.class.php:1117
-#: integrations/elementor/newsletter-widget.class.php:1219
-#: integrations/elementor/newsletter-widget.class.php:1355
-#: integrations/elementor/newsletter-widget.class.php:1452
+#: integrations/elementor/newsletter-widget.class.php:568
+#: integrations/elementor/newsletter-widget.class.php:758
+#: integrations/elementor/newsletter-widget.class.php:859
+#: integrations/elementor/newsletter-widget.class.php:1038
+#: integrations/elementor/newsletter-widget.class.php:1140
+#: integrations/elementor/newsletter-widget.class.php:1276
+#: integrations/elementor/newsletter-widget.class.php:1373
 msgid "Border Color"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:661
-#: integrations/elementor/newsletter-widget.class.php:854
-#: integrations/elementor/newsletter-widget.class.php:952
-#: integrations/elementor/newsletter-widget.class.php:1131
-#: integrations/elementor/newsletter-widget.class.php:1233
-#: integrations/elementor/newsletter-widget.class.php:1370
-#: integrations/elementor/newsletter-widget.class.php:1467
+#: integrations/elementor/newsletter-widget.class.php:582
+#: integrations/elementor/newsletter-widget.class.php:775
+#: integrations/elementor/newsletter-widget.class.php:873
+#: integrations/elementor/newsletter-widget.class.php:1052
+#: integrations/elementor/newsletter-widget.class.php:1154
+#: integrations/elementor/newsletter-widget.class.php:1291
+#: integrations/elementor/newsletter-widget.class.php:1388
 msgid "Border Width"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:676
-#: integrations/elementor/newsletter-widget.class.php:876
-#: integrations/elementor/newsletter-widget.class.php:974
-#: integrations/elementor/newsletter-widget.class.php:1146
-#: integrations/elementor/newsletter-widget.class.php:1248
-#: integrations/elementor/newsletter-widget.class.php:1392
-#: integrations/elementor/newsletter-widget.class.php:1489
+#: integrations/elementor/newsletter-widget.class.php:597
+#: integrations/elementor/newsletter-widget.class.php:797
+#: integrations/elementor/newsletter-widget.class.php:895
+#: integrations/elementor/newsletter-widget.class.php:1067
+#: integrations/elementor/newsletter-widget.class.php:1169
+#: integrations/elementor/newsletter-widget.class.php:1313
+#: integrations/elementor/newsletter-widget.class.php:1410
 msgid "Border Radius"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:697
+#: integrations/elementor/newsletter-widget.class.php:618
 msgid "Labels"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:705
+#: integrations/elementor/newsletter-widget.class.php:626
 msgid "Color"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:727
+#: integrations/elementor/newsletter-widget.class.php:648
 msgid "Bottom Gap"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:756
+#: integrations/elementor/newsletter-widget.class.php:677
 msgid "Input Fields"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:768
-#: integrations/elementor/newsletter-widget.class.php:1018
+#: integrations/elementor/newsletter-widget.class.php:689
+#: integrations/elementor/newsletter-widget.class.php:939
 msgid "Normal"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:900
-#: integrations/elementor/newsletter-widget.class.php:1170
+#: integrations/elementor/newsletter-widget.class.php:821
+#: integrations/elementor/newsletter-widget.class.php:1091
 msgid "Hover"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:1006
-#: includes/Integrations/WooCommerce/StockAlertButton.php:189
-msgid "Button"
-msgstr ""
-
-#: integrations/elementor/newsletter-widget.class.php:1039
-#: integrations/elementor/newsletter-widget.class.php:1188
-#: integrations/elementor/newsletter-widget.class.php:1288
+#: integrations/elementor/newsletter-widget.class.php:960
+#: integrations/elementor/newsletter-widget.class.php:1109
+#: integrations/elementor/newsletter-widget.class.php:1209
 msgid "Text Color"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:1074
+#: integrations/elementor/newsletter-widget.class.php:995
 msgid "Top Gap"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:1280
+#: integrations/elementor/newsletter-widget.class.php:1201
 msgid "Feedback Messages"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:1316
+#: integrations/elementor/newsletter-widget.class.php:1237
 msgid "Success Messages"
 msgstr ""
 
-#: integrations/elementor/newsletter-widget.class.php:1413
+#: integrations/elementor/newsletter-widget.class.php:1334
 msgid "Error Messages"
 msgstr ""
 
@@ -1255,7 +1307,7 @@ msgstr ""
 msgid "Input does not contain a recognizable email address."
 msgstr ""
 
-#: public/partials/smaily-public-basic.php:49
+#: public/partials/smaily-public-basic.php:47
 msgid "Smaily credentials not validated. Subscription form will not work!"
 msgstr ""
 
@@ -1327,68 +1379,68 @@ msgstr ""
 msgid "Use Smaily Landing page for collecting subscribers."
 msgstr ""
 
-#: blocks/newsletter-signup/src/edit.js:113
+#: blocks/newsletter-signup/src/edit.js:99
 msgid "Plugin setup is not complete!"
 msgstr ""
 
-#: blocks/newsletter-signup/src/edit.js:116
+#: blocks/newsletter-signup/src/edit.js:102
 msgid "Please connect your Smaily account before adding a form!"
 msgstr ""
 
-#: blocks/newsletter-signup/src/edit.js:126
+#: blocks/newsletter-signup/src/edit.js:112
 msgid "Go to plugin settings"
 msgstr ""
 
-#: blocks/newsletter-signup/src/edit.js:181
+#: blocks/newsletter-signup/src/edit.js:167
 msgid "Visible fields"
 msgstr ""
 
-#: blocks/newsletter-signup/src/edit.js:194
+#: blocks/newsletter-signup/src/edit.js:180
 msgid "Name field label"
 msgstr ""
 
-#: blocks/newsletter-signup/src/edit.js:203
+#: blocks/newsletter-signup/src/edit.js:189
 msgid "Email field label"
 msgstr ""
 
-#: blocks/newsletter-signup/src/edit.js:211
+#: blocks/newsletter-signup/src/edit.js:197
 msgid "Subscribe button label"
 msgstr ""
 
-#: blocks/newsletter-signup/src/edit.js:222
+#: blocks/newsletter-signup/src/edit.js:208
 msgid "Full width subscribe button"
 msgstr ""
 
-#: blocks/newsletter-signup/src/edit.js:237
+#: blocks/newsletter-signup/src/edit.js:223
 msgid "Button border radius"
 msgstr ""
 
-#: blocks/newsletter-signup/src/edit.js:247
+#: blocks/newsletter-signup/src/edit.js:233
 msgid "Success message"
 msgstr ""
 
-#: blocks/newsletter-signup/src/edit.js:255
+#: blocks/newsletter-signup/src/edit.js:241
 msgid "Error message"
 msgstr ""
 
-#: blocks/newsletter-signup/src/edit.js:264
+#: blocks/newsletter-signup/src/edit.js:250
 msgid "Hidden fields"
 msgstr ""
 
-#: blocks/newsletter-signup/src/edit.js:274
-#: blocks/newsletter-signup/src/edit.js:286
+#: blocks/newsletter-signup/src/edit.js:260
+#: blocks/newsletter-signup/src/edit.js:272
 msgid "Defaults to current page URL."
 msgstr ""
 
-#: blocks/newsletter-signup/src/edit.js:379
+#: blocks/newsletter-signup/src/edit.js:324
 msgid "Custom fields"
 msgstr ""
 
-#: blocks/newsletter-signup/src/edit.js:414
+#: blocks/newsletter-signup/src/edit.js:359
 msgid "Remove"
 msgstr ""
 
-#: blocks/newsletter-signup/src/edit.js:421
+#: blocks/newsletter-signup/src/edit.js:366
 msgid "Add field"
 msgstr ""
 
@@ -1402,6 +1454,14 @@ msgstr ""
 
 #: blocks/recommendations/src/edit.js:15
 msgid "Shoppers who accepted marketing cookies see their personal product recommendations here a moment after the page loads: when logged in, or as a guest who came to the store from a Smaily email before. Other visitors see nothing."
+msgstr ""
+
+#: blocks/stock-alert/src/edit.js:14
+msgid "Smaily Notify Me When It's Back"
+msgstr ""
+
+#: blocks/stock-alert/src/edit.js:18
+msgid "On the page of an out-of-stock product, the button that lets a shopper ask to be told when it is back shows here instead of under the stock line. It shows while the button is switched on and your back-in-stock email is live in Campaign Intelligence."
 msgstr ""
 
 #: admin/src/api/automations.ts:35
@@ -1424,7 +1484,7 @@ msgstr ""
 
 #: admin/src/api/recEngine.ts:17
 #: admin/src/api/recEngine.ts:35
-#: admin/src/components/steps/Step4Recommendations.tsx:427
+#: admin/src/components/steps/Step4Recommendations.tsx:450
 #: admin/src/components/wizard/Wizard.tsx:112
 msgid "Network error"
 msgstr ""
@@ -1450,7 +1510,7 @@ msgid "Import now"
 msgstr ""
 
 #: admin/src/components/BackfillPanel.tsx:54
-#: admin/src/components/steps/EngineAutomationsSection.tsx:671
+#: admin/src/components/steps/EngineAutomationsSection.tsx:684
 #: admin/src/components/steps/Step2Subscribers.tsx:202
 msgid "Cancel"
 msgstr ""
@@ -1630,9 +1690,9 @@ msgid "Open console"
 msgstr ""
 
 #: admin/src/components/banners/IntelligenceStart.tsx:185
-#: admin/src/components/dashboard/Dashboard.tsx:130
-#: admin/src/components/dashboard/Dashboard.tsx:361
-#: admin/src/components/dashboard/Dashboard.tsx:389
+#: admin/src/components/dashboard/Dashboard.tsx:137
+#: admin/src/components/dashboard/Dashboard.tsx:368
+#: admin/src/components/dashboard/Dashboard.tsx:396
 #: admin/src/components/settings/Settings.tsx:42
 #: admin/src/components/steps/Step4Recommendations.tsx:31
 #: admin/src/components/steps/Step6Done.tsx:113
@@ -1641,7 +1701,7 @@ msgid "Campaign Intelligence"
 msgstr ""
 
 #: admin/src/components/banners/IntelligenceStart.tsx:209
-#: admin/src/components/settings/EventLog.tsx:378
+#: admin/src/components/settings/EventLog.tsx:429
 #: admin/src/components/steps/EmailDesigns.tsx:296
 msgid "Close"
 msgstr ""
@@ -1650,309 +1710,326 @@ msgstr ""
 msgid "Opening the setup window…"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:42
+#: admin/src/components/banners/McpInvitationBanner.tsx:11
+msgid "Ask your AI assistant how your shop and campaigns are doing"
+msgstr ""
+
+#: admin/src/components/banners/McpInvitationBanner.tsx:12
+msgid "Connect it to the Smaily MCP by signing in with Google. It reads your figures and changes nothing in your shop."
+msgstr ""
+
+#: admin/src/components/banners/McpInvitationBanner.tsx:25
+#: admin/src/components/steps/Step4Recommendations.tsx:134
+msgid "Connect"
+msgstr ""
+
+#: admin/src/components/banners/McpInvitationBanner.tsx:28
+msgid "Not now"
+msgstr ""
+
+#: admin/src/components/dashboard/Dashboard.tsx:43
 msgid "The Dashboard could not be loaded. Reload the page to try again."
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:72
+#: admin/src/components/dashboard/Dashboard.tsx:78
 msgid "Smaily Connect — Dashboard"
 msgstr ""
 
 #. translators: %d is the number of events that failed in the last 24 hours.
-#: admin/src/components/dashboard/Dashboard.tsx:92
+#: admin/src/components/dashboard/Dashboard.tsx:99
 #, js-format
 msgid "%d event failed in the last 24 hours"
 msgid_plural "%d events failed in the last 24 hours"
 msgstr[0] ""
 msgstr[1] ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:100
+#: admin/src/components/dashboard/Dashboard.tsx:107
 #: admin/src/components/dashboard/verdict.ts:64
 msgid "Review failures"
 msgstr ""
 
 #. translators: %d is the number of nights (3 or more) with no product list sent.
-#: admin/src/components/dashboard/Dashboard.tsx:109
+#: admin/src/components/dashboard/Dashboard.tsx:116
 #, js-format
 msgid "No nightly product list has gone to Campaign Intelligence for %d nights"
 msgstr ""
 
 #. translators: %s is the Smaily account's subdomain.
 #. translators: %s is the Campaign Intelligence account's name.
-#: admin/src/components/dashboard/Dashboard.tsx:124
-#: admin/src/components/dashboard/Dashboard.tsx:235
+#: admin/src/components/dashboard/Dashboard.tsx:131
+#: admin/src/components/dashboard/Dashboard.tsx:242
 #, js-format
 msgid "Connected (%s)"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:126
+#: admin/src/components/dashboard/Dashboard.tsx:133
 msgid "Package does not include API access"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:126
+#: admin/src/components/dashboard/Dashboard.tsx:133
 msgid "Credentials missing or invalid"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:127
-#: admin/src/components/dashboard/Dashboard.tsx:233
+#: admin/src/components/dashboard/Dashboard.tsx:134
+#: admin/src/components/dashboard/Dashboard.tsx:240
 #: admin/src/components/steps/Step4Recommendations.tsx:228
 msgid "Connected"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:127
-#: admin/src/components/dashboard/Dashboard.tsx:207
+#: admin/src/components/dashboard/Dashboard.tsx:134
+#: admin/src/components/dashboard/Dashboard.tsx:214
 #: admin/src/components/dashboard/verdict.ts:8
 msgid "Not connected"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:134
+#: admin/src/components/dashboard/Dashboard.tsx:141
 msgid "Browse tracking"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:136
+#: admin/src/components/dashboard/Dashboard.tsx:143
 msgid "Script live on storefront"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:136
+#: admin/src/components/dashboard/Dashboard.tsx:143
 msgid "Disabled"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:137
-#: admin/src/components/dashboard/Dashboard.tsx:238
-#: admin/src/components/dashboard/Dashboard.tsx:302
-#: admin/src/components/dashboard/Dashboard.tsx:312
+#: admin/src/components/dashboard/Dashboard.tsx:144
+#: admin/src/components/dashboard/Dashboard.tsx:245
+#: admin/src/components/dashboard/Dashboard.tsx:309
+#: admin/src/components/dashboard/Dashboard.tsx:319
 msgid "On"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:137
-#: admin/src/components/dashboard/Dashboard.tsx:207
-#: admin/src/components/dashboard/Dashboard.tsx:308
-#: admin/src/components/dashboard/Dashboard.tsx:312
+#: admin/src/components/dashboard/Dashboard.tsx:144
+#: admin/src/components/dashboard/Dashboard.tsx:214
+#: admin/src/components/dashboard/Dashboard.tsx:315
+#: admin/src/components/dashboard/Dashboard.tsx:319
 #: admin/src/components/steps/AutomationSection.tsx:29
-#: admin/src/components/steps/EngineAutomationsSection.tsx:239
+#: admin/src/components/steps/EngineAutomationsSection.tsx:240
 msgid "Off"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:212
+#: admin/src/components/dashboard/Dashboard.tsx:219
 msgid "Account not active on the Smaily side"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:213
+#: admin/src/components/dashboard/Dashboard.tsx:220
 msgid "Not active"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:219
+#: admin/src/components/dashboard/Dashboard.tsx:226
 #: admin/src/components/dashboard/verdict.ts:24
 msgid "Campaign Intelligence rejected the stored API key."
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:220
+#: admin/src/components/dashboard/Dashboard.tsx:227
 msgid "Key rejected"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:226
+#: admin/src/components/dashboard/Dashboard.tsx:233
 msgid "Currently unreachable"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:227
+#: admin/src/components/dashboard/Dashboard.tsx:234
 msgid "Unreachable"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:242
+#: admin/src/components/dashboard/Dashboard.tsx:249
 msgid "Never run"
 msgstr ""
 
 #. translators: %s is the date and time Smaily Connect's background tasks last ran.
-#: admin/src/components/dashboard/Dashboard.tsx:244
+#: admin/src/components/dashboard/Dashboard.tsx:251
 #, js-format
 msgid "Last run %s"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:251
-#: admin/src/components/dashboard/Dashboard.tsx:261
+#: admin/src/components/dashboard/Dashboard.tsx:258
+#: admin/src/components/dashboard/Dashboard.tsx:268
 msgid "Background tasks"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:254
+#: admin/src/components/dashboard/Dashboard.tsx:261
 msgid "Running"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:264
+#: admin/src/components/dashboard/Dashboard.tsx:271
 msgid "Not running"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:265
+#: admin/src/components/dashboard/Dashboard.tsx:272
 msgid "WP-Cron is switched off on this site (DISABLE_WP_CRON), so the server's cron has to call wp-cron.php. Ask your host to set it up."
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:268
+#: admin/src/components/dashboard/Dashboard.tsx:275
 msgid "Action Scheduler runs them through WP-Cron, which needs visits to the site. Ask your host for a server cron that calls wp-cron.php every minute."
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:278
+#: admin/src/components/dashboard/Dashboard.tsx:285
 msgid "Contact syncs"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:278
-#: admin/src/components/dashboard/Dashboard.tsx:279
+#: admin/src/components/dashboard/Dashboard.tsx:285
+#: admin/src/components/dashboard/Dashboard.tsx:286
 msgid "delivered, last 30 days"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:279
+#: admin/src/components/dashboard/Dashboard.tsx:286
 msgid "Catalog items"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:280
+#: admin/src/components/dashboard/Dashboard.tsx:287
 msgid "Queued today"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:280
+#: admin/src/components/dashboard/Dashboard.tsx:287
 msgid "events waiting to send"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:281
-#: admin/src/components/settings/EventLog.tsx:219
+#: admin/src/components/dashboard/Dashboard.tsx:288
+#: admin/src/components/settings/EventLog.tsx:267
 msgid "Failed"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:281
+#: admin/src/components/dashboard/Dashboard.tsx:288
 msgid "View failed deliveries"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:281
+#: admin/src/components/dashboard/Dashboard.tsx:288
 msgid "last 24 hours"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:293
+#: admin/src/components/dashboard/Dashboard.tsx:300
 msgid "Attention"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:304
-#: admin/src/components/steps/EngineAutomationsSection.tsx:240
-#: admin/src/components/steps/EngineAutomationsSection.tsx:500
+#: admin/src/components/dashboard/Dashboard.tsx:311
+#: admin/src/components/steps/EngineAutomationsSection.tsx:241
+#: admin/src/components/steps/EngineAutomationsSection.tsx:513
 msgid "Test mode"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:306
-#: admin/src/components/steps/EngineAutomationsSection.tsx:242
+#: admin/src/components/dashboard/Dashboard.tsx:313
+#: admin/src/components/steps/EngineAutomationsSection.tsx:243
 msgid "Stopped"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:320
-#: admin/src/components/steps/Step3WooCommerce.tsx:73
+#: admin/src/components/dashboard/Dashboard.tsx:327
+#: admin/src/components/steps/Step3WooCommerce.tsx:69
 #: admin/src/components/steps/Step6Done.tsx:94
 #: admin/src/state/workflow-removal.ts:78
 msgid "First-order email"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:321
-#: admin/src/components/steps/Step3WooCommerce.tsx:87
+#: admin/src/components/dashboard/Dashboard.tsx:328
+#: admin/src/components/steps/Step3WooCommerce.tsx:83
 #: admin/src/components/steps/Step6Done.tsx:103
 #: admin/src/state/workflow-removal.ts:80
 msgid "Abandoned-cart reminder"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:322
-#: admin/src/components/steps/TransactionalTriggersSection.tsx:35
+#: admin/src/components/dashboard/Dashboard.tsx:329
+#: admin/src/components/steps/TransactionalTriggersSection.tsx:36
 #: admin/src/state/workflow-removal.ts:82
 msgid "Order confirmation"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:323
-#: admin/src/components/steps/TransactionalTriggersSection.tsx:58
+#: admin/src/components/dashboard/Dashboard.tsx:330
+#: admin/src/components/steps/TransactionalTriggersSection.tsx:59
 #: admin/src/state/workflow-removal.ts:84
 msgid "Shipping confirmation"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:325
-#: admin/src/components/steps/TransactionalTriggersSection.tsx:94
+#: admin/src/components/dashboard/Dashboard.tsx:332
+#: admin/src/components/steps/TransactionalTriggersSection.tsx:95
 #: admin/src/state/workflow-removal.ts:86
 msgid "Follow-up email"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:329
+#: admin/src/components/dashboard/Dashboard.tsx:336
 msgid "Needs a Campaign Intelligence connection."
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:343
-#: admin/src/components/steps/EngineAutomationsSection.tsx:190
+#: admin/src/components/dashboard/Dashboard.tsx:350
+#: admin/src/components/steps/EngineAutomationsSection.tsx:191
 msgid "Loading engine automations…"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:345
+#: admin/src/components/dashboard/Dashboard.tsx:352
 msgid "The state of the Campaign Intelligence emails is not available right now."
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:350
+#: admin/src/components/dashboard/Dashboard.tsx:357
 msgid "Automations"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:351
+#: admin/src/components/dashboard/Dashboard.tsx:358
 msgid "Manage in Settings"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:372
+#: admin/src/components/dashboard/Dashboard.tsx:379
 msgid "Recent activity"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:373
+#: admin/src/components/dashboard/Dashboard.tsx:380
 #: admin/src/components/dashboard/verdict.ts:97
 msgid "View full log"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:375
+#: admin/src/components/dashboard/Dashboard.tsx:382
 msgid "No deliveries yet. Once contacts, orders or catalog changes start flowing, the latest queue rows show up here."
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:381
-#: admin/src/components/settings/EventLog.tsx:241
+#: admin/src/components/dashboard/Dashboard.tsx:388
+#: admin/src/components/settings/EventLog.tsx:289
 msgid "Time (UTC)"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:382
-#: admin/src/components/settings/EventLog.tsx:242
-#: admin/src/components/settings/EventLog.tsx:382
+#: admin/src/components/dashboard/Dashboard.tsx:389
+#: admin/src/components/settings/EventLog.tsx:290
+#: admin/src/components/settings/EventLog.tsx:433
 msgid "Source"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:383
-#: admin/src/components/settings/EventLog.tsx:243
+#: admin/src/components/dashboard/Dashboard.tsx:390
+#: admin/src/components/settings/EventLog.tsx:291
 msgid "Event"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:384
-#: admin/src/components/settings/EventLog.tsx:244
-#: admin/src/components/settings/EventLog.tsx:390
+#: admin/src/components/dashboard/Dashboard.tsx:391
+#: admin/src/components/settings/EventLog.tsx:292
+#: admin/src/components/settings/EventLog.tsx:441
 msgid "Entity"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:385
-#: admin/src/components/settings/EventLog.tsx:245
-#: admin/src/components/settings/EventLog.tsx:386
+#: admin/src/components/dashboard/Dashboard.tsx:392
+#: admin/src/components/settings/EventLog.tsx:293
+#: admin/src/components/settings/EventLog.tsx:437
 msgid "Status"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:404
+#: admin/src/components/dashboard/Dashboard.tsx:411
 msgid "connection, contacts, automations, Intelligence and RSS in one tabbed page"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:410
+#: admin/src/components/dashboard/Dashboard.tsx:417
 msgid "every delivery with retry for failed rows"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:416
+#: admin/src/components/dashboard/Dashboard.tsx:423
 msgid "re-run the guided setup at any time; your settings are kept"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:423
+#: admin/src/components/dashboard/Dashboard.tsx:430
 msgid "User Guide"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:424
+#: admin/src/components/dashboard/Dashboard.tsx:431
 msgid "the full merchant documentation: every feature, setting and troubleshooting steps"
 msgstr ""
 
-#: admin/src/components/dashboard/Dashboard.tsx:428
+#: admin/src/components/dashboard/Dashboard.tsx:435
 msgid "Quick links"
 msgstr ""
 
@@ -2022,225 +2099,226 @@ msgstr ""
 msgid "(optional)"
 msgstr ""
 
-#: admin/src/components/settings/EventLog.tsx:31
+#: admin/src/components/settings/EventLog.tsx:40
+#: admin/src/components/settings/EventLog.tsx:57
 msgid "cancelled"
 msgstr ""
 
-#: admin/src/components/settings/EventLog.tsx:34
+#: admin/src/components/settings/EventLog.tsx:43
 msgid "skipped"
 msgstr ""
 
-#: admin/src/components/settings/EventLog.tsx:37
+#: admin/src/components/settings/EventLog.tsx:46
 msgid "scheduled"
 msgstr ""
 
+#: admin/src/components/settings/EventLog.tsx:53
+msgid "completed"
+msgstr ""
+
+#: admin/src/components/settings/EventLog.tsx:55
+msgid "stopped with an error"
+msgstr ""
+
+#: admin/src/components/settings/EventLog.tsx:59
+msgid "stopped running"
+msgstr ""
+
+#. translators: %1$d contacts sent, %2$d refused by Smaily, %3$d whose data could not be read, %4$d held back.
 #: admin/src/components/settings/EventLog.tsx:67
+#, js-format
+msgid "%1$d sent, %2$d refused by Smaily, %3$d could not be read, %4$d held back because they unsubscribed or were deleted in Smaily."
+msgstr ""
+
+#. translators: %1$d is the number of days sent events are kept, %2$d the number of days failed events are kept.
+#: admin/src/components/settings/EventLog.tsx:83
+#, js-format
+msgid "Sent events are kept for %1$d days and failed events for %2$d days."
+msgstr ""
+
+#: admin/src/components/settings/EventLog.tsx:116
 msgid "Failed to load the event log."
 msgstr ""
 
 #. translators: %d is the number of failed records put back in the queue.
-#: admin/src/components/settings/EventLog.tsx:110
+#: admin/src/components/settings/EventLog.tsx:159
 #, js-format
 msgid "%d record is back in the queue — it will be sent at the next scheduled pass, within about a minute."
 msgid_plural "%d records are back in the queue — they will be sent at the next scheduled pass, within about a minute."
 msgstr[0] ""
 msgstr[1] ""
 
-#: admin/src/components/settings/EventLog.tsx:118
+#: admin/src/components/settings/EventLog.tsx:167
 msgid "Retry failed."
 msgstr ""
 
-#: admin/src/components/settings/EventLog.tsx:123
+#: admin/src/components/settings/EventLog.tsx:172
 msgid "This sends the customer a second confirmation."
 msgstr ""
 
-#: admin/src/components/settings/EventLog.tsx:128
+#: admin/src/components/settings/EventLog.tsx:177
 msgid "A second confirmation is queued — it will be sent at the next scheduled pass, within about a minute."
 msgstr ""
 
-#: admin/src/components/settings/EventLog.tsx:132
+#: admin/src/components/settings/EventLog.tsx:181
 msgid "Sending again failed."
 msgstr ""
 
+#: admin/src/components/settings/EventLog.tsx:187
+msgid "Sync activity across the Smaily and recommendation-engine queues. Read-only."
+msgstr ""
+
 #. translators: %d is the number of failed events in the last 24 hours.
-#: admin/src/components/settings/EventLog.tsx:145
+#: admin/src/components/settings/EventLog.tsx:196
 #, js-format
 msgid "%d failed event in the last 24 hours"
 msgid_plural "%d failed events in the last 24 hours"
 msgstr[0] ""
 msgstr[1] ""
 
-#: admin/src/components/settings/EventLog.tsx:163
+#: admin/src/components/settings/EventLog.tsx:214
 msgid "View only failed"
 msgstr ""
 
-#: admin/src/components/settings/EventLog.tsx:173
-#: admin/src/components/settings/EventLog.tsx:233
+#: admin/src/components/settings/EventLog.tsx:224
+#: admin/src/components/settings/EventLog.tsx:281
 msgid "Retry all failed"
 msgstr ""
 
-#: admin/src/components/settings/EventLog.tsx:177
+#: admin/src/components/settings/EventLog.tsx:228
 msgid "Some records didn’t reach their destination. Review them below."
 msgstr ""
 
-#: admin/src/components/settings/EventLog.tsx:183
+#: admin/src/components/settings/EventLog.tsx:234
 msgid "Event log"
 msgstr ""
 
-#: admin/src/components/settings/EventLog.tsx:297
-msgid "Sync activity across the Smaily and recommendation-engine queues. Read-only."
-msgstr ""
-
-#. translators: %1$d is the number of days sent events are kept, %2$d the number of days failed events are kept.
-#: admin/src/components/settings/EventLog.tsx:111
-#, js-format
-msgid "Sent events are kept for %1$d days and failed events for %2$d days."
-msgstr ""
-
-#. translators: %1$d contacts sent, %2$d refused by Smaily, %3$d whose data could not be read, %4$d held back.
-#: admin/src/components/settings/EventLog.tsx:94
-#, js-format
-msgid "%1$d sent, %2$d refused by Smaily, %3$d could not be read, %4$d held back because they unsubscribed or were deleted in Smaily."
-msgstr ""
-
-#. translators: %1$s is when the run started, %2$s when it ended.
-#: admin/src/components/settings/EventLog.tsx:599
-#, js-format
-msgid "Ran from %1$s to %2$s."
-msgstr ""
-
-#: admin/src/components/settings/EventLog.tsx:77
-msgid "completed"
-msgstr ""
-
-#: admin/src/components/settings/EventLog.tsx:79
-msgid "stopped with an error"
-msgstr ""
-
-#: admin/src/components/settings/EventLog.tsx:83
-msgid "stopped running"
-msgstr ""
-
-#: admin/src/components/settings/EventLog.tsx:193
+#: admin/src/components/settings/EventLog.tsx:241
 msgid "Filter by source"
 msgstr ""
 
-#: admin/src/components/settings/EventLog.tsx:200
+#: admin/src/components/settings/EventLog.tsx:248
 msgid "All sources"
 msgstr ""
 
-#: admin/src/components/settings/EventLog.tsx:201
+#: admin/src/components/settings/EventLog.tsx:249
 msgid "Recommendations engine"
 msgstr ""
 
-#: admin/src/components/settings/EventLog.tsx:209
+#: admin/src/components/settings/EventLog.tsx:257
 msgid "Filter by status"
 msgstr ""
 
-#: admin/src/components/settings/EventLog.tsx:216
+#: admin/src/components/settings/EventLog.tsx:264
 msgid "All statuses"
 msgstr ""
 
-#: admin/src/components/settings/EventLog.tsx:217
+#: admin/src/components/settings/EventLog.tsx:265
 msgid "Pending"
 msgstr ""
 
-#: admin/src/components/settings/EventLog.tsx:218
+#: admin/src/components/settings/EventLog.tsx:266
 msgid "Sent"
 msgstr ""
 
-#: admin/src/components/settings/EventLog.tsx:220
+#: admin/src/components/settings/EventLog.tsx:268
 msgid "Blocked"
 msgstr ""
 
-#: admin/src/components/settings/EventLog.tsx:224
+#: admin/src/components/settings/EventLog.tsx:272
 msgid "Refresh"
 msgstr ""
 
-#: admin/src/components/settings/EventLog.tsx:246
-#: admin/src/components/settings/EventLog.tsx:394
+#: admin/src/components/settings/EventLog.tsx:294
+#: admin/src/components/settings/EventLog.tsx:445
 msgid "Attempts"
 msgstr ""
 
-#: admin/src/components/settings/EventLog.tsx:247
-#: admin/src/components/settings/EventLog.tsx:407
+#: admin/src/components/settings/EventLog.tsx:295
+#: admin/src/components/settings/EventLog.tsx:468
 msgid "Last error"
 msgstr ""
 
-#: admin/src/components/settings/EventLog.tsx:251
+#: admin/src/components/settings/EventLog.tsx:299
 msgid "No events yet."
 msgstr ""
 
-#: admin/src/components/settings/EventLog.tsx:254
+#: admin/src/components/settings/EventLog.tsx:302
 msgid "Rec"
 msgstr ""
 
 #. translators: %s is the date and time the follow-up email will be sent.
-#: admin/src/components/settings/EventLog.tsx:266
+#: admin/src/components/settings/EventLog.tsx:317
 #, js-format
 msgid "Sends on %s."
 msgstr ""
 
-#: admin/src/components/settings/EventLog.tsx:285
-#: admin/src/components/steps/EngineAutomationsSection.tsx:209
+#: admin/src/components/settings/EventLog.tsx:336
+#: admin/src/components/steps/EngineAutomationsSection.tsx:210
 msgid "Retry"
 msgstr ""
 
-#: admin/src/components/settings/EventLog.tsx:295
+#: admin/src/components/settings/EventLog.tsx:346
 msgid "Send again"
 msgstr ""
 
-#: admin/src/components/settings/EventLog.tsx:298
+#: admin/src/components/settings/EventLog.tsx:349
 msgid "Details"
 msgstr ""
 
 #. translators: %d is the total number of events.
-#: admin/src/components/settings/EventLog.tsx:307
+#: admin/src/components/settings/EventLog.tsx:358
 #, js-format
 msgid "%d event"
 msgid_plural "%d events"
 msgstr[0] ""
 msgstr[1] ""
 
-#: admin/src/components/settings/EventLog.tsx:310
+#: admin/src/components/settings/EventLog.tsx:361
 msgid " · loading…"
 msgstr ""
 
-#: admin/src/components/settings/EventLog.tsx:320
+#: admin/src/components/settings/EventLog.tsx:371
 msgid "Previous"
 msgstr ""
 
 #. translators: %1$d is the current page number, %2$d is the total page count.
-#: admin/src/components/settings/EventLog.tsx:325
+#: admin/src/components/settings/EventLog.tsx:376
 #, js-format
 msgid "Page %1$d of %2$d"
 msgstr ""
 
-#: admin/src/components/settings/EventLog.tsx:336
+#: admin/src/components/settings/EventLog.tsx:387
 msgid "Next"
 msgstr ""
 
-#: admin/src/components/settings/EventLog.tsx:370
+#: admin/src/components/settings/EventLog.tsx:421
 msgid "Close details"
 msgstr ""
 
-#: admin/src/components/settings/EventLog.tsx:401
+#: admin/src/components/settings/EventLog.tsx:452
 msgid "Created (UTC)"
 msgstr ""
 
-#: admin/src/components/settings/EventLog.tsx:411
+#. translators: %1$s is when the run started, %2$s when it ended.
+#: admin/src/components/settings/EventLog.tsx:460
+#, js-format
+msgid "Ran from %1$s to %2$s."
+msgstr ""
+
+#: admin/src/components/settings/EventLog.tsx:472
 msgid "Request sent to the engine"
 msgstr ""
 
-#: admin/src/components/settings/EventLog.tsx:412
+#: admin/src/components/settings/EventLog.tsx:473
 msgid "— nothing recorded (not sent, or the row predates this version)"
 msgstr ""
 
-#: admin/src/components/settings/EventLog.tsx:415
+#: admin/src/components/settings/EventLog.tsx:476
 msgid "Engine response"
 msgstr ""
 
-#: admin/src/components/settings/EventLog.tsx:419
+#: admin/src/components/settings/EventLog.tsx:480
 msgid "Enqueued payload"
 msgstr ""
 
@@ -2316,42 +2394,42 @@ msgstr ""
 #. translators: %s is the automation name, e.g. "welcome email".
 #. translators: %s is the automation name, e.g. "Replenishment due".
 #: admin/src/components/steps/AutomationSection.tsx:39
-#: admin/src/components/steps/EngineAutomationsSection.tsx:254
+#: admin/src/components/steps/EngineAutomationsSection.tsx:255
 #, js-format
 msgid "Enable %s"
 msgstr ""
 
 #: admin/src/components/steps/AutomationSection.tsx:83
-#: admin/src/components/steps/EngineAutomationsSection.tsx:365
+#: admin/src/components/steps/EngineAutomationsSection.tsx:378
 msgid "Language"
 msgstr ""
 
 #: admin/src/components/steps/AutomationSection.tsx:85
-#: admin/src/components/steps/EngineAutomationsSection.tsx:367
+#: admin/src/components/steps/EngineAutomationsSection.tsx:380
 msgid "Default fallback"
 msgstr ""
 
 #: admin/src/components/steps/AutomationSection.tsx:146
-#: admin/src/components/steps/EngineAutomationsSection.tsx:442
+#: admin/src/components/steps/EngineAutomationsSection.tsx:455
 msgid "inactive"
 msgstr ""
 
 #. translators: %s is the error message.
 #: admin/src/components/steps/AutomationSection.tsx:180
-#: admin/src/components/steps/EngineAutomationsSection.tsx:416
+#: admin/src/components/steps/EngineAutomationsSection.tsx:429
 #, js-format
 msgid "Couldn't load workflows: %s"
 msgstr ""
 
 #: admin/src/components/steps/AutomationSection.tsx:186
 #: admin/src/components/steps/AutomationSection.tsx:203
-#: admin/src/components/steps/EngineAutomationsSection.tsx:450
+#: admin/src/components/steps/EngineAutomationsSection.tsx:463
 msgid "Loading workflows…"
 msgstr ""
 
 #: admin/src/components/steps/AutomationSection.tsx:186
 #: admin/src/components/steps/AutomationSection.tsx:203
-#: admin/src/components/steps/EngineAutomationsSection.tsx:450
+#: admin/src/components/steps/EngineAutomationsSection.tsx:463
 msgid "— pick a workflow —"
 msgstr ""
 
@@ -2363,7 +2441,7 @@ msgstr ""
 
 #. translators: %s is a locale code, e.g. en-US.
 #: admin/src/components/steps/AutomationSection.tsx:217
-#: admin/src/components/steps/EngineAutomationsSection.tsx:394
+#: admin/src/components/steps/EngineAutomationsSection.tsx:407
 #, js-format
 msgid "Mark %s as default fallback"
 msgstr ""
@@ -2517,238 +2595,238 @@ msgstr ""
 msgid "Design check failed — open the design to fix it"
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:49
+#: admin/src/components/steps/EngineAutomationsSection.tsx:50
 msgid "Campaign Intelligence automation workflows"
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:50
+#: admin/src/components/steps/EngineAutomationsSection.tsx:51
 msgid "Following automated emails are sent by Smaily’s Campaign Intelligence tool that triggers Smaily’s automation workflows at the predicted moment (a replenishment running out, a customer at risk of churning, etc.), based on customer’s previous purchase history and behaviour."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:63
+#: admin/src/components/steps/EngineAutomationsSection.tsx:64
 msgid "Connect Campaign Intelligence to unlock"
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:73
+#: admin/src/components/steps/EngineAutomationsSection.tsx:74
 #: admin/src/components/steps/OpenConsoleButton.tsx:37
 msgid "Open Campaign Intelligence"
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:77
+#: admin/src/components/steps/EngineAutomationsSection.tsx:78
 msgid "Replenishment reminders, win-back campaigns and other engine-run automations sent at the right moment for each customer through Smaily workflows."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:82
+#: admin/src/components/steps/EngineAutomationsSection.tsx:83
 msgid "Connect Smaily Campaign Intelligence on the Campaign Intelligence tab to set them up."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:82
+#: admin/src/components/steps/EngineAutomationsSection.tsx:83
 msgid "You can connect Campaign Intelligence at the next setup step."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:135
+#: admin/src/components/steps/EngineAutomationsSection.tsx:136
 msgid "No engine automations are available for your store yet. New triggers appear here automatically when the engine adds them."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:149
+#: admin/src/components/steps/EngineAutomationsSection.tsx:150
 msgid "Engine automations not saved"
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:156
+#: admin/src/components/steps/EngineAutomationsSection.tsx:157
 msgid "Engine automations saved."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:202
+#: admin/src/components/steps/EngineAutomationsSection.tsx:203
 msgid "Campaign Intelligence rejected the stored API key"
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:202
+#: admin/src/components/steps/EngineAutomationsSection.tsx:203
 msgid "The key was revoked or rotated. Disconnect and reconnect with a fresh setup link on the Campaign Intelligence tab, then come back here."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:208
+#: admin/src/components/steps/EngineAutomationsSection.tsx:209
 msgid "Couldn't load engine automations"
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:241
+#: admin/src/components/steps/EngineAutomationsSection.tsx:242
 msgid "Live — real sends on"
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:264
+#: admin/src/components/steps/EngineAutomationsSection.tsx:265
 msgid "Smaily templates guide"
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:316
+#: admin/src/components/steps/EngineAutomationsSection.tsx:318
 msgid "Cooldown"
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:324
+#: admin/src/components/steps/EngineAutomationsSection.tsx:326
 msgid "days"
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:330
+#: admin/src/components/steps/EngineAutomationsSection.tsx:332
 msgid "Minimum days between two fires of this automation for the same customer (1–365)."
 msgstr ""
 
 #. translators: %d is a number of days, e.g. 30.
-#: admin/src/components/steps/EngineAutomationsSection.tsx:535
+#: admin/src/components/steps/EngineAutomationsSection.tsx:335
 #, js-format
 msgid "Campaign Intelligence waits at least %d days between two of these emails to the same customer."
 msgstr ""
 
 #. translators: 1: the cooldown the store set, 2: the minimum that applies instead, both in days.
-#: admin/src/components/steps/EngineAutomationsSection.tsx:544
+#: admin/src/components/steps/EngineAutomationsSection.tsx:340
 #, js-format
 msgid "Not applied: %1$d days is below the minimum, so Campaign Intelligence waits %2$d days."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:345
+#: admin/src/components/steps/EngineAutomationsSection.tsx:358
 msgid "Smaily workflow"
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:362
+#: admin/src/components/steps/EngineAutomationsSection.tsx:375
 msgid "Smaily workflow per language"
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:429
+#: admin/src/components/steps/EngineAutomationsSection.tsx:442
 msgid "Workflow id, e.g. 123"
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:433
+#: admin/src/components/steps/EngineAutomationsSection.tsx:446
 msgid "No active workflows found in Smaily — enter the workflow id manually or create the workflow first."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:507
+#: admin/src/components/steps/EngineAutomationsSection.tsx:520
 msgid "Test addresses"
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:521
+#: admin/src/components/steps/EngineAutomationsSection.tsx:534
 msgid "Comma-separated, up to 50 addresses."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:522
+#: admin/src/components/steps/EngineAutomationsSection.tsx:535
 msgid "This automation is enabled in test mode without any test addresses — no emails will be sent to anyone until you add at least one address."
 msgstr ""
 
 #. translators: %d is the number of emails, e.g. 25.
-#: admin/src/components/steps/EngineAutomationsSection.tsx:551
+#: admin/src/components/steps/EngineAutomationsSection.tsx:564
 #, js-format
 msgid "Sending to real customers · up to %d emails today"
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:553
+#: admin/src/components/steps/EngineAutomationsSection.tsx:566
 msgid "Sending to real customers"
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:553
+#: admin/src/components/steps/EngineAutomationsSection.tsx:566
 msgid "The email goes to test addresses only."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:555
+#: admin/src/components/steps/EngineAutomationsSection.tsx:568
 msgid "Starts when your sender domain is verified in Smaily."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:576
+#: admin/src/components/steps/EngineAutomationsSection.tsx:589
 msgid "Send a test email to"
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:596
+#: admin/src/components/steps/EngineAutomationsSection.tsx:609
 msgid "Send test email"
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:600
+#: admin/src/components/steps/EngineAutomationsSection.tsx:613
 msgid "This address is added to the Smaily list as a test contact."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:601
+#: admin/src/components/steps/EngineAutomationsSection.tsx:614
 msgid "The test shows the design your Smaily workflow holds."
 msgstr ""
 
 #. translators: %s is the email address the test was sent to.
-#: admin/src/components/steps/EngineAutomationsSection.tsx:604
+#: admin/src/components/steps/EngineAutomationsSection.tsx:617
 #, js-format
 msgid "Test email sent to %s. Check the inbox."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:663
+#: admin/src/components/steps/EngineAutomationsSection.tsx:676
 msgid "Turn off test mode?"
 msgstr ""
 
 #. translators: %s is the email's name, e.g. "Replenishment due".
-#: admin/src/components/steps/EngineAutomationsSection.tsx:666
+#: admin/src/components/steps/EngineAutomationsSection.tsx:679
 #, js-format
 msgid "“%s” will start going to your store's real customers, at first up to 10 emails a day, then 25 and 50."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:672
+#: admin/src/components/steps/EngineAutomationsSection.tsx:685
 msgid "Turn off test mode"
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:691
+#: admin/src/components/steps/EngineAutomationsSection.tsx:704
 msgid "The test email cannot be sent yet:"
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:693
+#: admin/src/components/steps/EngineAutomationsSection.tsx:706
 msgid "Test mode stays on until this is fixed:"
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:695
+#: admin/src/components/steps/EngineAutomationsSection.tsx:708
 msgid "Smaily refused to send from your sender address: its domain is not verified in Smaily yet, or the address is not allowed. Real sends are not affected."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:697
+#: admin/src/components/steps/EngineAutomationsSection.tsx:710
 msgid "Too many requests. Up to 10 test emails can be sent an hour. Try again later."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:699
+#: admin/src/components/steps/EngineAutomationsSection.tsx:712
 msgid "Smaily did not answer, so the test email was not sent. Press the button again to try once more."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:702
+#: admin/src/components/steps/EngineAutomationsSection.tsx:715
 msgid "Enter a valid email address."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:704
+#: admin/src/components/steps/EngineAutomationsSection.tsx:717
 msgid "Campaign Intelligence did not take the request. Try again in a moment."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:710
+#: admin/src/components/steps/EngineAutomationsSection.tsx:723
 msgid "No Smaily workflow is linked to this email."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:712
+#: admin/src/components/steps/EngineAutomationsSection.tsx:725
 msgid "The email's Smaily workflow is not active yet, for example because its sender domain is not verified."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:714
+#: admin/src/components/steps/EngineAutomationsSection.tsx:727
 msgid "The email has no design yet."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:716
+#: admin/src/components/steps/EngineAutomationsSection.tsx:729
 msgid "The design check failed — open the design to fix it."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:718
+#: admin/src/components/steps/EngineAutomationsSection.tsx:731
 msgid "The email has no subject."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:720
+#: admin/src/components/steps/EngineAutomationsSection.tsx:733
 msgid "The email has no sender address."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:722
+#: admin/src/components/steps/EngineAutomationsSection.tsx:735
 msgid "No customer has recommendations for this email yet."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:724
+#: admin/src/components/steps/EngineAutomationsSection.tsx:737
 msgid "Smaily reviews this stop before the email can send again."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:726
+#: admin/src/components/steps/EngineAutomationsSection.tsx:739
 msgid "A Smaily operator switches real sends on for this email."
 msgstr ""
 
-#: admin/src/components/steps/EngineAutomationsSection.tsx:728
+#: admin/src/components/steps/EngineAutomationsSection.tsx:741
 msgid "Setup is not complete."
 msgstr ""
 
@@ -2848,13 +2926,13 @@ msgstr ""
 
 #: admin/src/components/steps/RssFeedSection.tsx:133
 #: admin/src/components/steps/Step5Integrations.tsx:81
-#: admin/src/components/steps/TransactionalOrderFieldsCard.tsx:160
+#: admin/src/components/steps/TransactionalOrderFieldsCard.tsx:102
 msgid "Copied ✓"
 msgstr ""
 
 #: admin/src/components/steps/RssFeedSection.tsx:133
 #: admin/src/components/steps/Step5Integrations.tsx:81
-#: admin/src/components/steps/TransactionalOrderFieldsCard.tsx:160
+#: admin/src/components/steps/TransactionalOrderFieldsCard.tsx:102
 msgid "Copy"
 msgstr ""
 
@@ -3144,24 +3222,24 @@ msgstr ""
 msgid "Read more here."
 msgstr ""
 
-#: admin/src/components/steps/Step3WooCommerce.tsx:60
+#: admin/src/components/steps/Step3WooCommerce.tsx:56
 msgid "Sent when a shopper subscribes to marketing emails in your store through a newsletter form, with the checkout box or in My Account, whatever the contact sync setting. Creating an account alone does not send it, nor does an opt-in added in WordPress admin or by an import. A shopper who subscribes again gets it again."
 msgstr ""
 
-#: admin/src/components/steps/Step3WooCommerce.tsx:74
+#: admin/src/components/steps/Step3WooCommerce.tsx:70
 msgid "Sent when a customer purchases for the first time."
 msgstr ""
 
-#: admin/src/components/steps/Step3WooCommerce.tsx:88
+#: admin/src/components/steps/Step3WooCommerce.tsx:84
 msgid "Sent when the cart has been abandoned for a set amount of time. Note! Abandoned cart check runs every 15 minutes."
 msgstr ""
 
-#: admin/src/components/steps/Step3WooCommerce.tsx:92
+#: admin/src/components/steps/Step3WooCommerce.tsx:88
 msgid "Cutoff time"
 msgstr ""
 
 #. translators: %d: the longest cutoff in minutes.
-#: admin/src/components/steps/Step3WooCommerce.tsx:109
+#: admin/src/components/steps/Step3WooCommerce.tsx:105
 #, js-format
 msgid "From 10 to %d minutes. Abandoned carts older than the set period are checked."
 msgstr ""
@@ -3192,11 +3270,6 @@ msgstr ""
 
 #: admin/src/components/steps/Step4Recommendations.tsx:108
 msgid "Setup URL"
-msgstr ""
-
-#: admin/src/components/steps/Step4Recommendations.tsx:134
-#: admin/src/components/banners/McpInvitationBanner.tsx:34
-msgid "Connect"
 msgstr ""
 
 #: admin/src/components/steps/Step4Recommendations.tsx:148
@@ -3312,63 +3385,79 @@ msgstr ""
 msgid "Browsing telemetry only fires when the visitor has granted marketing consent. If your site doesn't have a consent banner installed, the beacon won't collect events."
 msgstr ""
 
+#: admin/src/components/steps/Step4Recommendations.tsx:387
+msgid "\"Notify me when it's back\" button"
+msgstr ""
+
 #: admin/src/components/steps/Step4Recommendations.tsx:388
+msgid "A shopper asks on the page of an out-of-stock product to be told when it is back. Campaign Intelligence sends one email with your back-in-stock automation when the product is back in stock."
+msgstr ""
+
+#: admin/src/components/steps/Step4Recommendations.tsx:398
+msgid "Show the button on out-of-stock products"
+msgstr ""
+
+#: admin/src/components/steps/Step4Recommendations.tsx:399
+msgid "Shoppers see it only while your back-in-stock email is live in Campaign Intelligence. Edit its texts in WooCommerce → Settings → Products → Inventory."
+msgstr ""
+
+#: admin/src/components/steps/Step4Recommendations.tsx:411
 msgid "Add the Smaily Recommendations block to a page or post (in the block editor, search for \"Smaily\"), or put the shortcode [smaily_recommendations] where your page builder accepts shortcodes. Shoppers who accept marketing cookies see the products Smaily recommends to them."
 msgstr ""
 
-#: admin/src/components/steps/Step4Recommendations.tsx:392
+#: admin/src/components/steps/Step4Recommendations.tsx:415
 msgid "Show recommendations in your store"
 msgstr ""
 
-#: admin/src/components/steps/Step4Recommendations.tsx:406
+#: admin/src/components/steps/Step4Recommendations.tsx:429
 msgid "How to add it →"
 msgstr ""
 
-#: admin/src/components/steps/Step4Recommendations.tsx:431
+#: admin/src/components/steps/Step4Recommendations.tsx:454
 msgid "Imports held back"
 msgstr ""
 
-#: admin/src/components/steps/Step4Recommendations.tsx:431
+#: admin/src/components/steps/Step4Recommendations.tsx:454
 msgid "The imports are cancelled. Start each one any time with its Import now below."
 msgstr ""
 
-#: admin/src/components/steps/Step4Recommendations.tsx:440
+#: admin/src/components/steps/Step4Recommendations.tsx:463
 msgid "Imports started"
 msgstr ""
 
-#: admin/src/components/steps/Step4Recommendations.tsx:449
+#: admin/src/components/steps/Step4Recommendations.tsx:472
 msgid "Hold back"
 msgstr ""
 
 #. translators: %d: minutes until the catalog import starts.
-#: admin/src/components/steps/Step4Recommendations.tsx:455
+#: admin/src/components/steps/Step4Recommendations.tsx:478
 #, js-format
 msgid "Your product catalog, then your customers, then your orders go to Campaign Intelligence once, one after another, in the background. The first products go out in about %d minutes. To hold the imports back, press Hold back before then: nothing is sent, and you can start each import later with its Import now below."
 msgstr ""
 
 #. translators: %s: error message.
-#: admin/src/components/steps/Step4Recommendations.tsx:463
+#: admin/src/components/steps/Step4Recommendations.tsx:486
 #, js-format
 msgid "Couldn't hold back the import: %s"
 msgstr ""
 
-#: admin/src/components/steps/Step4Recommendations.tsx:473
+#: admin/src/components/steps/Step4Recommendations.tsx:496
 msgid "Setup URL not recognised"
 msgstr ""
 
-#: admin/src/components/steps/Step4Recommendations.tsx:475
+#: admin/src/components/steps/Step4Recommendations.tsx:498
 msgid "Setup link already used"
 msgstr ""
 
-#: admin/src/components/steps/Step4Recommendations.tsx:477
+#: admin/src/components/steps/Step4Recommendations.tsx:500
 msgid "Setup link not found"
 msgstr ""
 
-#: admin/src/components/steps/Step4Recommendations.tsx:479
+#: admin/src/components/steps/Step4Recommendations.tsx:502
 msgid "Setup link for another Smaily account"
 msgstr ""
 
-#: admin/src/components/steps/Step4Recommendations.tsx:482
+#: admin/src/components/steps/Step4Recommendations.tsx:505
 msgid "Engine unreachable"
 msgstr ""
 
@@ -3589,7 +3678,7 @@ msgid "Not connected (optional)"
 msgstr ""
 
 #: admin/src/components/steps/TransactionalEmailsSection.tsx:33
-#: admin/src/components/steps/TransactionalTriggersSection.tsx:22
+#: admin/src/components/steps/TransactionalTriggersSection.tsx:23
 msgid "Transactional emails"
 msgstr ""
 
@@ -3615,6 +3704,43 @@ msgstr ""
 
 #: admin/src/components/steps/TransactionalEmailsSection.tsx:70
 msgid "Once the connection has been made, set up order and shipping confirmations under Automations setup step."
+msgstr ""
+
+#: admin/src/components/steps/TransactionalOrderFieldsCard.tsx:26
+msgid "Order fields"
+msgstr ""
+
+#: admin/src/components/steps/TransactionalOrderFieldsCard.tsx:27
+msgid "Fields your recent orders carry besides the ones the emails already send — a delivery time or a tracking code a delivery plugin keeps on the order, say. Tick a field to send it with every transactional email, then put its merge tag in your Smaily template. An order without the field sends it empty."
+msgstr ""
+
+#: admin/src/components/steps/TransactionalOrderFieldsCard.tsx:29
+msgid "Reading your recent orders…"
+msgstr ""
+
+#: admin/src/components/steps/TransactionalOrderFieldsCard.tsx:30
+msgid "The order fields could not be read. Reload the page to try again."
+msgstr ""
+
+#: admin/src/components/steps/TransactionalOrderFieldsCard.tsx:31
+msgid "Your last 50 orders carry no other fields."
+msgstr ""
+
+#: admin/src/components/steps/TransactionalOrderFieldsCard.tsx:66
+#: admin/src/components/steps/TransactionalOrderFieldsCard.tsx:67
+msgid "Search by field name"
+msgstr ""
+
+#. translators: %d: how many order fields the list holds.
+#: admin/src/components/steps/TransactionalOrderFieldsCard.tsx:73
+#, js-format
+msgid "Show all (%d)"
+msgstr ""
+
+#. translators: %s: a merge tag, e.g. {{order_meta_delivery_time}}.
+#: admin/src/components/steps/TransactionalOrderFieldsCard.tsx:100
+#, js-format
+msgid "Copy %s"
 msgstr ""
 
 #. translators: %s is why the email is not sent, e.g. "No workflow is chosen for this email."
@@ -3657,73 +3783,73 @@ msgstr ""
 msgid "This email goes out through Smaily’s transactional sending: Smaily sends the chosen workflow’s email straight away, so delays set in the workflow do not apply and the workflow shows no runs. Each send, and each confirmation that could not be sent, is listed in the Event Log."
 msgstr ""
 
-#: admin/src/components/steps/TransactionalTriggersSection.tsx:23
+#: admin/src/components/steps/TransactionalTriggersSection.tsx:24
 msgid "Send transactional emails via transactional Smaily account, which you can connect in the first setup step. Transactional emails should be sent from a separate account than marketing emails."
 msgstr ""
 
-#: admin/src/components/steps/TransactionalTriggersSection.tsx:36
+#: admin/src/components/steps/TransactionalTriggersSection.tsx:37
 msgid "Sent once the order is paid, or put on hold for a bank transfer or cheque."
 msgstr ""
 
-#: admin/src/components/steps/TransactionalTriggersSection.tsx:59
+#: admin/src/components/steps/TransactionalTriggersSection.tsx:60
 msgid "Sent when the order has been completed and is ready to be sent."
 msgstr ""
 
-#: admin/src/components/steps/TransactionalTriggersSection.tsx:77
+#: admin/src/components/steps/TransactionalTriggersSection.tsx:78
 msgid "Counts as shipped"
 msgstr ""
 
-#: admin/src/components/steps/TransactionalTriggersSection.tsx:78
+#: admin/src/components/steps/TransactionalTriggersSection.tsx:79
 msgid "Order statuses that trigger the shipping-confirmation email."
 msgstr ""
 
-#: admin/src/components/steps/TransactionalTriggersSection.tsx:95
+#: admin/src/components/steps/TransactionalTriggersSection.tsx:96
 msgid "Sent a set number of days after an order reaches a ticked status — a feedback request, say."
 msgstr ""
 
-#: admin/src/components/steps/TransactionalTriggersSection.tsx:113
+#: admin/src/components/steps/TransactionalTriggersSection.tsx:114
 msgid "Days to wait"
 msgstr ""
 
-#: admin/src/components/steps/TransactionalTriggersSection.tsx:117
+#: admin/src/components/steps/TransactionalTriggersSection.tsx:118
 msgid "From 1 to 90 days after the order reaches a ticked status."
 msgstr ""
 
-#: admin/src/components/steps/TransactionalTriggersSection.tsx:124
+#: admin/src/components/steps/TransactionalTriggersSection.tsx:125
 msgid "Starts the wait"
 msgstr ""
 
-#: admin/src/components/steps/TransactionalTriggersSection.tsx:125
+#: admin/src/components/steps/TransactionalTriggersSection.tsx:126
 msgid "Order statuses that start the follow-up email’s wait. It is sent only if the order is still at one of them when the wait ends, and never for a cancelled, refunded or failed order."
 msgstr ""
 
-#: admin/src/components/steps/TransactionalTriggersSection.tsx:142
+#: admin/src/components/steps/TransactionalTriggersSection.tsx:143
 msgid "Sent when an order placed at your checkout is still unpaid a set number of minutes later — the shopper left the payment page, or the payment failed. Never for bank transfer, cheque or cash on delivery orders."
 msgstr ""
 
-#: admin/src/components/steps/TransactionalTriggersSection.tsx:160
+#: admin/src/components/steps/TransactionalTriggersSection.tsx:161
 msgid "Minutes to wait"
 msgstr ""
 
 #. translators: 1: the shortest wait in minutes, 2: the longest.
-#: admin/src/components/steps/TransactionalTriggersSection.tsx:166
+#: admin/src/components/steps/TransactionalTriggersSection.tsx:167
 #, js-format
 msgid "From %1$d to %2$d minutes. The payment link in the email works until WooCommerce cancels the unpaid order — its “Hold stock (minutes)” setting under WooCommerce → Settings → Products → Inventory — so keep the wait shorter than that."
 msgstr ""
 
-#: admin/src/components/steps/TransactionalTriggersSection.tsx:178
+#: admin/src/components/steps/TransactionalTriggersSection.tsx:179
 msgid "Customer details"
 msgstr ""
 
-#: admin/src/components/steps/TransactionalTriggersSection.tsx:179
+#: admin/src/components/steps/TransactionalTriggersSection.tsx:180
 msgid "Personal data sent with the transactional emails. Off by default — switch it on only if your email template shows these details."
 msgstr ""
 
-#: admin/src/components/steps/TransactionalTriggersSection.tsx:186
+#: admin/src/components/steps/TransactionalTriggersSection.tsx:187
 msgid "Include addresses, phone and order note"
 msgstr ""
 
-#: admin/src/components/steps/TransactionalTriggersSection.tsx:187
+#: admin/src/components/steps/TransactionalTriggersSection.tsx:188
 msgid "The billing and delivery address, the delivery name, the phone number and the customer's order note."
 msgstr ""
 
@@ -3834,15 +3960,15 @@ msgstr ""
 msgid "Continue →"
 msgstr ""
 
-#: admin/src/hooks/useBackfillProgress.ts:112
+#: admin/src/hooks/useBackfillProgress.ts:114
 msgid "Failed to fetch backfill status"
 msgstr ""
 
-#: admin/src/hooks/useBackfillProgress.ts:165
+#: admin/src/hooks/useBackfillProgress.ts:168
 msgid "Failed to start backfill"
 msgstr ""
 
-#: admin/src/hooks/useBackfillProgress.ts:178
+#: admin/src/hooks/useBackfillProgress.ts:181
 msgid "Failed to cancel backfill"
 msgstr ""
 
@@ -3915,47 +4041,47 @@ msgstr ""
 msgid "The shopper has since changed their newsletter subscription, and the newer choice already reached Smaily."
 msgstr ""
 
-#: admin/src/lib/transactional-reasons.ts:61
+#: admin/src/lib/transactional-reasons.ts:63
 msgid "The shopper unsubscribed or was deleted in Smaily and has not subscribed again since, so the store does not create or subscribe them again."
 msgstr ""
 
-#: admin/src/lib/transactional-reasons.ts:63
+#: admin/src/lib/transactional-reasons.ts:70
 msgid "Smaily refused this contact in the contact import, so it was not imported. The details show Smaily’s answer code."
 msgstr ""
 
-#: admin/src/state/engine-automations.ts:106
+#: admin/src/state/engine-automations.ts:112
 msgid "Workflow id must be a numeric string."
 msgstr ""
 
-#: admin/src/state/engine-automations.ts:111
+#: admin/src/state/engine-automations.ts:117
 msgid "Pick a workflow before enabling this automation."
 msgstr ""
 
-#: admin/src/state/engine-automations.ts:116
+#: admin/src/state/engine-automations.ts:122
 msgid "Mark one language as the default fallback before enabling."
 msgstr ""
 
-#: admin/src/state/engine-automations.ts:121
+#: admin/src/state/engine-automations.ts:127
 msgid "Cooldown must be between 1 and 365 days."
 msgstr ""
 
-#: admin/src/state/engine-automations.ts:124
+#: admin/src/state/engine-automations.ts:130
 msgid "At most 50 test addresses are allowed."
 msgstr ""
 
-#: admin/src/state/engine-automations.ts:132
+#: admin/src/state/engine-automations.ts:138
 msgid "Invalid email address."
 msgstr ""
 
-#: admin/src/state/engine-automations.ts:185
+#: admin/src/state/engine-automations.ts:191
 msgid "Fix the highlighted fields, then save again."
 msgstr ""
 
-#: admin/src/state/engine-automations.ts:207
+#: admin/src/state/engine-automations.ts:213
 msgid "The engine rejected the configuration — nothing was saved. Fix the highlighted fields and save again."
 msgstr ""
 
-#: admin/src/state/engine-automations.ts:219
+#: admin/src/state/engine-automations.ts:225
 msgid "The engine rejected the stored API key — reconnect Campaign Intelligence, then save again."
 msgstr ""
 
@@ -4043,152 +4169,6 @@ msgstr ""
 #: blocks/recommendations/src/block.json
 msgctxt "block keyword"
 msgid "products"
-msgstr ""
-
-#: includes/Smaily/TransactionalOrderFields.php:331
-msgid "Billing company"
-msgstr ""
-
-#: includes/Smaily/TransactionalOrderFields.php:334
-msgid "Delivery company"
-msgstr ""
-
-#: admin/src/components/steps/TransactionalOrderFieldsCard.tsx:52
-msgid "Order fields"
-msgstr ""
-
-#: admin/src/components/steps/TransactionalOrderFieldsCard.tsx:53
-msgid "Fields your recent orders carry besides the ones the emails already send — a delivery time or a tracking code a delivery plugin keeps on the order, say. Tick a field to send it with every transactional email, then put its merge tag in your Smaily template. An order without the field sends it empty."
-msgstr ""
-
-#: admin/src/components/steps/TransactionalOrderFieldsCard.tsx:56
-msgid "Reading your recent orders…"
-msgstr ""
-
-#: admin/src/components/steps/TransactionalOrderFieldsCard.tsx:59
-msgid "The order fields could not be read. Reload the page to try again."
-msgstr ""
-
-#: admin/src/components/steps/TransactionalOrderFieldsCard.tsx:62
-msgid "Your last 50 orders carry no other fields."
-msgstr ""
-
-#: admin/src/components/steps/TransactionalOrderFieldsCard.tsx:107
-#: admin/src/components/steps/TransactionalOrderFieldsCard.tsx:108
-msgid "Search by field name"
-msgstr ""
-
-#. translators: %d: how many order fields the list holds.
-#: admin/src/components/steps/TransactionalOrderFieldsCard.tsx:119
-#, js-format
-msgid "Show all (%d)"
-msgstr ""
-
-#. translators: %s: a merge tag, e.g. {{order_meta_delivery_time}}.
-#: admin/src/components/steps/TransactionalOrderFieldsCard.tsx:157
-#, js-format
-msgid "Copy %s"
-msgstr ""
-
-#: includes/Integrations/WooCommerce/StockAlertButton.php:127
-#: includes/Integrations/WooCommerce/StockAlertAccount.php:107
-msgid "Cancel the alert"
-msgstr ""
-
-#: includes/Integrations/WooCommerce/StockAlertButton.php:139
-msgid "Leave this field empty"
-msgstr ""
-
-#: includes/Integrations/WooCommerce/StockAlertButton.php:190
-msgid "After a logged-in shopper asks"
-msgstr ""
-
-#: includes/Integrations/WooCommerce/StockAlertButton.php:191
-msgid "Email field label (guests)"
-msgstr ""
-
-#: includes/Integrations/WooCommerce/StockAlertButton.php:192
-msgid "After a guest asks"
-msgstr ""
-
-#: includes/Integrations/WooCommerce/StockAlertButton.php:193
-msgid "Newsletter link text"
-msgstr ""
-
-#: includes/Integrations/WooCommerce/StockAlertButton.php:194
-msgid "Newsletter signup page address"
-msgstr ""
-
-#: includes/Integrations/WooCommerce/StockAlertButton.php:198
-msgid "\"Notify me when it's back\" (Smaily)"
-msgstr ""
-
-#: includes/Integrations/WooCommerce/StockAlertButton.php:200
-msgid "The texts of the button Smaily Connect shows on an out-of-stock product. Leave a field empty for the default text in the shop's language. Switch the button on in Smaily Connect → Settings → Campaign Intelligence."
-msgstr ""
-
-#: includes/Integrations/WooCommerce/StockAlertButton.php:228
-msgid "Notify me when it's back"
-msgstr ""
-
-#: includes/Integrations/WooCommerce/StockAlertButton.php:229
-msgid "We'll email you once when it's back in stock."
-msgstr ""
-
-#: includes/Integrations/WooCommerce/StockAlertButton.php:230
-msgid "Your email address"
-msgstr ""
-
-#: includes/Integrations/WooCommerce/StockAlertButton.php:231
-msgid "If this address is on our email list, we'll email you once when it's back in stock. Not on our list yet?"
-msgstr ""
-
-#: includes/Integrations/WooCommerce/StockAlertButton.php:232
-msgid "Subscribe to our newsletter."
-msgstr ""
-
-#: includes/Integrations/WooCommerce/StockAlertAccount.php:75
-msgid "Stock alerts"
-msgstr ""
-
-#: includes/Integrations/WooCommerce/StockAlertAccount.php:90
-msgid "You have no stock alerts."
-msgstr ""
-
-#: includes/Integrations/WooCommerce/StockAlertAccount.php:94
-msgid "We'll email you once when one of these products is back in stock."
-msgstr ""
-
-#: includes/Integrations/WooCommerce/StockAlertAccount.php:100
-msgid "A product no longer in the shop"
-msgstr ""
-
-#: includes/Integrations/WooCommerce/StockAlertAccount.php:124
-msgid "The stock alert is cancelled."
-msgstr ""
-
-#: admin/src/components/steps/Step4Recommendations.tsx:492
-msgid "\"Notify me when it's back\" button"
-msgstr ""
-
-#: admin/src/components/steps/Step4Recommendations.tsx:493
-msgid "A shopper asks on the page of an out-of-stock product to be told when it is back. Campaign Intelligence sends one email with your back-in-stock automation when the product is back in stock."
-msgstr ""
-
-#: admin/src/components/steps/Step4Recommendations.tsx:502
-msgid "Show the button on out-of-stock products"
-msgstr ""
-
-#: admin/src/components/steps/Step4Recommendations.tsx:503
-msgid "Shoppers see it only while your back-in-stock email is live in Campaign Intelligence. Edit its texts in WooCommerce → Settings → Products → Inventory."
-msgstr ""
-
-#: blocks/stock-alert/src/edit.js:14
-msgid "Smaily Notify Me When It's Back"
-msgstr ""
-
-#: blocks/stock-alert/src/edit.js:18
-msgid "On the page of an out-of-stock product, the button that lets a shopper ask to be told when it is back shows here instead of under the stock line. It shows while the button is switched on and your back-in-stock email is live in Campaign Intelligence."
 msgstr ""
 
 #: blocks/stock-alert/src/block.json
