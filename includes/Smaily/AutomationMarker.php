@@ -55,6 +55,8 @@ final class AutomationMarker {
 		'welcome'        => 'welcome_automation_at',
 		'first_order'    => 'first_order_automation_at',
 		'abandoned_cart' => 'abandoned_cart_automation_at',
+		// The store's own back-in-stock email (CON-515).
+		'stock_alert'    => 'stock_alert_automation_at',
 	);
 
 	/**
