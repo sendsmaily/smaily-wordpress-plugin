@@ -158,6 +158,20 @@ describe('Step3WooCommerce — Edit design', () => {
     expect(within(cardOf('Welcome email')).getByRole('button', { name: 'Edit design' })).toBeInTheDocument();
   });
 
+  it('shows no button on any card without Campaign Intelligence, and reads no list (CON-530)', async () => {
+    vi.mocked(getEmailDesigns).mockResolvedValue({
+      emails: CARDS.map(([, key]) => item(key, key.startsWith('transactional.') ? 'transactional' : key.startsWith('plugin.') ? 'plugin' : 'engine')),
+    });
+
+    render(<Harness initial={{ ...connectedState(), recEngineConnection: { kind: 'idle' }, stockAlertOwnEnabled: true }} inSettings />);
+
+    // The store's own back-in-stock card shows only without Campaign Intelligence, so it never has the button.
+    await screen.findByRole('heading', { name: 'Back-in-stock alert' });
+    await screen.findAllByRole('option', { name: '— pick a workflow —' });
+    expect(screen.queryByRole('button', { name: 'Edit design' })).not.toBeInTheDocument();
+    expect(getEmailDesigns).not.toHaveBeenCalled();
+  });
+
   it('shows no button on a card whose email the list leaves out', async () => {
     vi.mocked(getEmailDesigns).mockResolvedValue({ emails: [item('plugin.welcome', 'plugin')] });
 
