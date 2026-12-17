@@ -883,9 +883,9 @@ final class Bootstrap {
 			$this->multilingual_detector()
 		);
 		add_action( 'save_post_product', array( $catalog, 'on_save_product' ), 10, 1 );
-		// CON-527: see CatalogHookHandler::on_update_product().
+		// CON-527: see CatalogHookHandler::on_update_product() / on_update_variation().
 		add_action( 'woocommerce_update_product', array( $catalog, 'on_update_product' ), 10, 2 );
-		add_action( 'woocommerce_update_product_variation', array( $catalog, 'on_update_product' ), 10, 2 );
+		add_action( 'woocommerce_update_product_variation', array( $catalog, 'on_update_variation' ), 10, 2 );
 		add_action( 'woocommerce_product_set_stock_status', array( $catalog, 'on_stock_change' ), 10, 3 );
 		// Variations fire their OWN stock hook, not the parent's — without
 		// this a variation selling out never refreshes its catalog row's
