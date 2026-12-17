@@ -12,10 +12,15 @@ namespace Smaily\Connect\Smaily\RecEngine;
 defined( 'ABSPATH' ) || exit;
 
 use Smaily\Connect\DB\Migrator;
+use Smaily\Connect\Multilingual\Router;
+use Smaily\Connect\Notifications\NotificationManager;
 use Smaily\Connect\Settings\RecEngineSettings;
 use Smaily\Connect\Smaily\ContactAudience;
+use Smaily\Connect\Smaily\EventQueue;
 use Smaily\Connect\Smaily\RecEngine\Support\IsoDate;
 use Smaily\Connect\Smaily\RecEngine\Support\SkuResolver;
+use Smaily\Connect\Smaily\StockAlertEmail;
+use Smaily\Connect\Support\ContactLanguageResolver;
 use Smaily\Connect\Support\DebugLog;
 
 /**
@@ -44,12 +49,39 @@ use Smaily\Connect\Support\DebugLog;
  *     closes its open requests in that copy (CON-516) — the engine tells
  *     the store nothing when it sends the email. Nothing is sent.
  *
+ * A store NOT connected to Campaign Intelligence (`is_connected()` false —
+ * a refused connection is still connected, so a deactivated engine account
+ * never quietly restarts the store's own emails) sends the email itself
+ * (CON-515, §6c rule 10, route (b)):
+ *
+ *   - enabled(): the store's own switch (OPTION_OWN, Settings → WooCommerce,
+ *     default off), a Smaily marketing account connected, and a workflow
+ *     chosen for the `stock_alert` automation — local reads only; live()
+ *     reads no engine;
+ *   - may_ask(): `user_newsletter` = 1 and a workflow for the shopper's
+ *     language (ContactLanguageResolver) — no CustomerScope, an engine rule;
+ *   - request() / cancel(): the store's copy only, nothing queued for the
+ *     engine. A guest sees nothing and request_guest() stores nothing
+ *     (guests come with CON-515's second change);
+ *   - on_stock_change(): with the switch on, ONE Action Scheduler job per
+ *     product (StockAlertEmail::RESTOCK_HOOK) — never a send in the admin
+ *     save or the checkout request; on_restock() closes each open request
+ *     and queues one `automation.stock_alert` email row for it. With the
+ *     switch off the requests close as before, nothing sent.
+ *
  * Not final: unit tests double the clock and the product lookup.
  */
 class StockAlerts {
 
 	/** The merchant's switch, saved by the Campaign Intelligence settings. Default off. */
 	public const OPTION_ENABLED = 'smly_plus_rec_stock_alerts';
+
+	/**
+	 * The store's own email's switch (CON-515), saved by Settings →
+	 * WooCommerce as '1' / '' (an unsaved option written false writes
+	 * nothing). Read only while not connected to Campaign Intelligence.
+	 */
+	public const OPTION_OWN = 'smly_plus_stock_alert_own';
 
 	/** §12 cache: 'live' or 'off'. */
 	public const LIVE_CACHE_KEY = 'smly_rec_stock_alerts_live';
@@ -89,24 +121,41 @@ class StockAlerts {
 	/** @var callable(): Client */
 	private $client_factory;
 
+	/** The Smaily queue the store's own emails go into (CON-515); null: built when first needed. */
+	private ?EventQueue $email_queue;
+
 	/**
 	 * @param callable(): Client $client_factory A single-attempt client with a short timeout.
 	 */
-	public function __construct( RecEngineSettings $settings, IngestQueue $queue, StockAlertRequests $requests, CustomerScope $scope, callable $client_factory ) {
+	public function __construct( RecEngineSettings $settings, IngestQueue $queue, StockAlertRequests $requests, CustomerScope $scope, callable $client_factory, ?EventQueue $email_queue = null ) {
 		$this->settings       = $settings;
 		$this->queue          = $queue;
 		$this->requests       = $requests;
 		$this->scope          = $scope;
 		$this->client_factory = $client_factory;
+		$this->email_queue    = $email_queue;
 	}
 
-	/** The switch is on and the plugin may send to the engine. */
+	/**
+	 * Connected: the switch is on and the plugin may send to the engine.
+	 * Not connected: the store's own email can go out (own_enabled()).
+	 */
 	public function enabled(): bool {
+		if ( $this->own() ) {
+			return $this->own_enabled();
+		}
 		return (bool) get_option( self::OPTION_ENABLED, false ) && $this->settings->sending_allowed();
 	}
 
-	/** Rule 1: the store's back-in-stock email is live and §6c is there. */
+	/**
+	 * Rule 1: the store's back-in-stock email is live and §6c is there. The
+	 * store's own email reads no engine: enabled() has decided.
+	 */
 	public function live(): bool {
+		if ( $this->own() ) {
+			return true;
+		}
+
 		if ( false !== get_transient( self::UNAVAILABLE_KEY ) ) {
 			return false;
 		}
@@ -177,10 +226,10 @@ class StockAlerts {
 		return $product !== null && $this->live() ? $product : null;
 	}
 
-	/** What this shopper sees for the product. */
+	/** What this shopper sees for the product. A guest sees nothing from the store's own email yet. */
 	public function state( int $user_id, \WC_Product $product ): string {
 		if ( $user_id <= 0 ) {
-			return self::STATE_GUEST;
+			return $this->own() ? self::STATE_NONE : self::STATE_GUEST;
 		}
 		if ( ! $this->may_ask( $user_id ) ) {
 			return self::STATE_NONE;
@@ -193,6 +242,9 @@ class StockAlerts {
 	 * store marketing email consent.
 	 */
 	public function may_ask( int $user_id ): bool {
+		if ( $this->own() ) {
+			return $this->consent( $user_id ) && $this->own_workflow_for_user( $user_id );
+		}
 		return $this->consent( $user_id ) && $this->scope->includes_user( $user_id );
 	}
 
@@ -210,6 +262,9 @@ class StockAlerts {
 		$id      = (int) $product->get_id();
 		if ( ! $this->requests->open( $user_id, $id, SkuResolver::resolve( $product ), $consent, gmdate( 'Y-m-d H:i:s', $now ) ) ) {
 			return false;
+		}
+		if ( $this->own() ) {
+			return true; // The store's own email: nothing goes to the engine.
 		}
 
 		return $this->enqueue(
@@ -234,6 +289,9 @@ class StockAlerts {
 		$now = $this->now();
 		if ( $user_id <= 0 || ! $this->requests->cancel( $user_id, $product_id, gmdate( 'Y-m-d H:i:s', $now ) ) ) {
 			return false;
+		}
+		if ( $this->own() ) {
+			return true;
 		}
 
 		return $this->enqueue(
@@ -267,7 +325,52 @@ class StockAlerts {
 		if ( ! $product instanceof \WC_Product || ! $product->is_in_stock() || ! Migrator::schema_ready() ) {
 			return;
 		}
-		$this->requests->close_restocked( (int) $product->get_id(), gmdate( 'Y-m-d H:i:s', $this->now() ) );
+
+		$id = (int) $product->get_id();
+		if ( $this->own() && $this->own_enabled() ) {
+			// CON-515: the emails are queued in a job, never in this request.
+			if ( $this->requests->open_for_product( $id ) !== array() ) {
+				$this->schedule_restock( $id );
+			}
+			return;
+		}
+		$this->requests->close_restocked( $id, gmdate( 'Y-m-d H:i:s', $this->now() ) );
+	}
+
+	/**
+	 * The StockAlertEmail::RESTOCK_HOOK job (CON-515): the product is back,
+	 * so each open request closes as restocked, and — while the store's own
+	 * email can go out — the call that closed it queues its one email row.
+	 * A product sold out again before the job ran keeps its requests open.
+	 * The Flusher checks the product again, and the shopper, when it sends.
+	 *
+	 * @param int|string $product_id
+	 */
+	public function on_restock( $product_id ): void {
+		if ( ! Migrator::schema_ready() ) {
+			return;
+		}
+		$product = $this->load_product( (int) $product_id );
+		if ( $product === null || ! $product->is_in_stock() ) {
+			return;
+		}
+
+		$send      = $this->own() && $this->own_enabled();
+		$closed_at = gmdate( 'Y-m-d H:i:s', $this->now() );
+		foreach ( $this->requests->open_for_product( (int) $product->get_id() ) as $request ) {
+			if ( ! $this->requests->close_one_restocked( (int) $request['id'], $closed_at ) || ! $send ) {
+				continue;
+			}
+			$user = $this->user( (int) $request['user_id'] );
+			if ( $user === null || (string) $user->user_email === '' ) {
+				continue;
+			}
+			$this->email_queue()->enqueue(
+				StockAlertEmail::EVENT_TYPE,
+				'stock_alert:' . (int) $request['id'],
+				StockAlertEmail::payload( (string) $user->user_email, (int) $user->ID, $request, $this->language( $user ) )
+			);
+		}
 	}
 
 	/**
@@ -276,6 +379,9 @@ class StockAlerts {
 	 * privacy eraser finds it and the Event Log shows no address.
 	 */
 	public function request_guest( string $email, \WC_Product $product ): bool {
+		if ( $this->own() ) {
+			return false; // Not before CON-515's guest change: nothing is stored.
+		}
 		$email = trim( $email );
 
 		return $this->enqueue(
@@ -304,6 +410,68 @@ class StockAlerts {
 	 */
 	private function enqueue( string $event_type, string $entity_id, array $payload ): bool {
 		return null !== $this->queue->enqueue( $event_type, $entity_id, $payload, null, StockAlertFlusher::FLUSH_HOOK, StockAlertFlusher::AS_GROUP );
+	}
+
+	/** CON-515: no Campaign Intelligence connection — the store sends the email itself. */
+	private function own(): bool {
+		return ! $this->settings->is_connected();
+	}
+
+	/**
+	 * The store's own email can go out: its switch is on, a Smaily
+	 * marketing account is connected and a workflow is chosen for it.
+	 */
+	private function own_enabled(): bool {
+		return get_option( self::OPTION_OWN, '' ) === '1' && $this->smaily_account_connected() && $this->own_workflow_chosen();
+	}
+
+	/** Schedule the restock job once per product. Protected for unit tests. */
+	protected function schedule_restock( int $product_id ): void {
+		if ( ! function_exists( 'as_enqueue_async_action' ) || ! function_exists( 'as_has_scheduled_action' ) ) {
+			return;
+		}
+		if ( ! as_has_scheduled_action( StockAlertEmail::RESTOCK_HOOK, array( $product_id ), StockAlertEmail::AS_GROUP ) ) {
+			as_enqueue_async_action( StockAlertEmail::RESTOCK_HOOK, array( $product_id ), StockAlertEmail::AS_GROUP );
+		}
+	}
+
+	/** Whether a Smaily marketing account is connected. Protected for unit tests. */
+	protected function smaily_account_connected(): bool {
+		return NotificationManager::smaily_account_connected();
+	}
+
+	/** A workflow is chosen for the `stock_alert` automation in some language. Protected for unit tests. */
+	protected function own_workflow_chosen(): bool {
+		foreach ( ( new Router() )->mapped_triggers_by_account() as $triggers ) {
+			if ( in_array( StockAlertEmail::TRIGGER, $triggers, true ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** A workflow takes the email in the shopper's language (or the fallback). Protected for unit tests. */
+	protected function own_workflow_for_user( int $user_id ): bool {
+		$user = $this->user( $user_id );
+		return $user !== null && ( new Router() )->resolve_workflow( StockAlertEmail::TRIGGER, $this->language( $user ) ) !== null;
+	}
+
+	/** The shopper's contact language (ContactLanguageResolver). Protected for unit tests. */
+	protected function language( \WP_User $user ): string {
+		return ( new ContactLanguageResolver() )->for_user( $user );
+	}
+
+	/** A WordPress user. Protected for unit tests. */
+	protected function user( int $user_id ): ?\WP_User {
+		$user = $user_id > 0 ? get_userdata( $user_id ) : false;
+		return $user instanceof \WP_User ? $user : null;
+	}
+
+	private function email_queue(): EventQueue {
+		if ( $this->email_queue === null ) {
+			$this->email_queue = new EventQueue();
+		}
+		return $this->email_queue;
 	}
 
 	/** Load a product. Protected so unit tests can answer it without WooCommerce. */

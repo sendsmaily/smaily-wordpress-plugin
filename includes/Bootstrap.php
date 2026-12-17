@@ -92,6 +92,7 @@ use Smaily\Connect\Smaily\RecEngine\PrivacyRequests;
 use Smaily\Connect\Smaily\RecEngine\StockAlertFlusher;
 use Smaily\Connect\Smaily\RecEngine\StockAlertRequests;
 use Smaily\Connect\Smaily\RecEngine\StockAlerts;
+use Smaily\Connect\Smaily\StockAlertEmail;
 use Smaily\Connect\Smaily\TransactionalFlusher;
 use Smaily\Connect\Smaily\TransactionalGate;
 use Smaily\Connect\Smaily\TransactionalPayloadBuilder;
@@ -256,6 +257,8 @@ final class Bootstrap {
 		add_action( PrivacyRequests::FLUSH_HOOK, array( $this, 'on_flush_privacy_requests' ) );
 		// Shoppers' back-in-stock requests and cancels (§6c, CON-360).
 		add_action( StockAlertFlusher::FLUSH_HOOK, array( $this, 'on_flush_stock_alert_queue' ) );
+		// A restocked product's own back-in-stock emails, queued in a job (CON-515).
+		add_action( StockAlertEmail::RESTOCK_HOOK, array( $this, 'on_stock_alert_restock' ), 10, 1 );
 
 		// smly_plus_contact_sync is the surviving legacy-bridge tick name
 		// (the callback no longer bridges to legacy hooks — F3-48.3).
@@ -1307,6 +1310,15 @@ final class Bootstrap {
 	}
 
 	/**
+	 * Action Scheduler callback for smly_plus_stock_alert_restock (CON-515).
+	 *
+	 * @param int|string $product_id
+	 */
+	public function on_stock_alert_restock( $product_id ): void {
+		$this->stock_alerts()->on_restock( $product_id );
+	}
+
+	/**
 	 * Declare compatibility with WooCommerce High-Performance Order Storage.
 	 *
 	 * Required because the BETA fork uses wc_get_order() / wc_get_orders() and
@@ -1596,7 +1608,8 @@ final class Bootstrap {
 				$this->customer_scope(),
 				static function () use ( $bootstrap ): RecEngineClient {
 					return $bootstrap->rec_client( 1, StockAlerts::TIMEOUT_SECONDS );
-				}
+				},
+				$this->event_queue()
 			);
 		}
 

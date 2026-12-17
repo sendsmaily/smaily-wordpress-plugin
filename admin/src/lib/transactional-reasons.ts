@@ -63,6 +63,17 @@ export function transactionalReasonMessage(reason: string): string {
       );
     case 'unsubscribed':
       return __('The shopper has unsubscribed from marketing emails in Smaily.', 'smaily-connect');
+    // The store's own back-in-stock email (CON-515): AutomationConsent::
+    // REASON_NOT_SUBSCRIBED and StockAlertEmail::REASON_*.
+    case 'not_subscribed':
+      return __(
+        'Your Smaily account does not hold the shopper as a subscribed contact, so the back-in-stock email was not sent and the request was removed.',
+        'smaily-connect',
+      );
+    case 'product_unavailable':
+      return __('When the back-in-stock email was due, the product was out of stock again or no longer published.', 'smaily-connect');
+    case 'bought_since_request':
+      return __('The shopper bought the product after asking to be told when it is back.', 'smaily-connect');
     // A contact sync whose newer subscription change already reached Smaily
     // (StaleSubscription::REASON, CON-395).
     case 'stale_subscription':

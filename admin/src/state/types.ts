@@ -143,6 +143,7 @@ export type AutomationTrigger =
   | 'welcome'
   | 'first_order'
   | 'abandoned_cart'
+  | 'stock_alert'
   | 'order_confirmation'
   | 'shipping_confirmation'
   | 'follow_up'
@@ -493,6 +494,8 @@ export interface WizardState {
   welcomeEnabled: boolean;
   firstOrderEnabled: boolean;
   abandonedCartEnabled: boolean;
+  /** The store's own back-in-stock email, used while Campaign Intelligence is not connected (CON-515). */
+  stockAlertOwnEnabled: boolean;
   /** Minutes a cart stays untouched before the abandoned-cart trigger fires. */
   abandonedCartCutoffMinutes: number;
   /** Each automation's "Send a discount code" settings (CON-199). */
@@ -687,6 +690,7 @@ export type WizardAction =
   | { type: 'SET_WELCOME_ENABLED'; payload: boolean }
   | { type: 'SET_FIRST_ORDER_ENABLED'; payload: boolean }
   | { type: 'SET_ABANDONED_CART_ENABLED'; payload: boolean }
+  | { type: 'SET_STOCK_ALERT_OWN_ENABLED'; payload: boolean }
   | { type: 'SET_ABANDONED_CART_CUTOFF_MINUTES'; payload: number }
   | {
       type: 'SET_AUTOMATION_DISCOUNT';

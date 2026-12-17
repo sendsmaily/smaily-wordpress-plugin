@@ -38,6 +38,7 @@ export function buildTabPayload(
         welcomeEnabled: state.welcomeEnabled,
         firstOrderEnabled: state.firstOrderEnabled,
         abandonedCartEnabled: state.abandonedCartEnabled,
+        stockAlertOwnEnabled: state.stockAlertOwnEnabled,
         abandonedCartCutoffMinutes: state.abandonedCartCutoffMinutes,
         automationDiscounts: state.automationDiscounts,
         automationMappings: state.automationMappings,

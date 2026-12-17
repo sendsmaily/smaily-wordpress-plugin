@@ -70,6 +70,7 @@ export const wizardInitialState: WizardState = {
   welcomeEnabled: false,
   firstOrderEnabled: false,
   abandonedCartEnabled: false,
+  stockAlertOwnEnabled: false,
   abandonedCartCutoffMinutes: 30,
   automationDiscounts: defaultAutomationDiscounts(),
 
@@ -318,6 +319,9 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
 
     case 'SET_ABANDONED_CART_ENABLED':
       return { ...state, abandonedCartEnabled: action.payload };
+
+    case 'SET_STOCK_ALERT_OWN_ENABLED':
+      return { ...state, stockAlertOwnEnabled: action.payload };
 
     case 'SET_AUTOMATION_DISCOUNT':
       return {

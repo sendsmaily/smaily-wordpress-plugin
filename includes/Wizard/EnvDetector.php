@@ -650,6 +650,8 @@ class EnvDetector {
 			// {enabled, autoresponder_id} on upgraded stores — a raw (bool)
 			// cast read a disabled array ({enabled: false}) as TRUE.
 			'abandonedCartEnabled'          => \Smaily_Connect\Includes\Options::abandoned_cart_status()['enabled'],
+			// CON-515: the store's own back-in-stock email (no Campaign Intelligence).
+			'stockAlertOwnEnabled'          => get_option( StockAlerts::OPTION_OWN, '' ) === '1',
 			'automationMappings'            => $this->automation_mappings(),
 			// CON-199: each automation's "Send a discount code" settings.
 			'automationDiscounts'           => $this->automation_discounts(),
