@@ -28,6 +28,8 @@ LANG=et
 WP_CLI_BIN="${WP_CLI_BIN:-}"
 if [ -n "$WP_CLI_BIN" ]; then
 	wpc() { "$WP_CLI_BIN" i18n "$@" --allow-root; }
+	wp_cli_version="$( "$WP_CLI_BIN" --version --allow-root )" || wp_cli_version=""
+	in_tree() { sh -c "$1"; }
 else
 	P=/var/www/html/wp-content/plugins/smaily-connect
 	# The wp-env dev CLI container (not the -tests- one) that mounts THIS checkout
@@ -40,6 +42,24 @@ else
 		exit 1
 	fi
 	wpc() { docker exec "$CONTAINER" sh -c "cd $P && wp i18n $* --allow-root"; }
+	wp_cli_version="$( docker exec "$CONTAINER" wp --version --allow-root )" || wp_cli_version=""
+	# A file the container has seen and the host deletes cannot be created again
+	# from the container for a few seconds on the Mac's Colima mount ("No such
+	# file or directory"), so what make-json rewrites is deleted where it writes.
+	in_tree() { docker exec "$CONTAINER" sh -c "cd $P && $1"; }
+fi
+
+# The committed .pot/.po are the output of this WP-CLI major (CON-89). Another
+# major rewrites them wholesale — header order, every line reference, which
+# entries it keeps — so a run with one stops here instead of replacing them.
+# Moving to another major is one deliberate regeneration commit that moves this
+# number with it.
+WP_CLI_MAJOR=3
+if [[ ! "$wp_cli_version" =~ ^WP-CLI\ ([0-9]+)\. ]] || [ "${BASH_REMATCH[1]}" != "$WP_CLI_MAJOR" ]; then
+	echo "!! The committed languages/*.pot and *.po come from WP-CLI ${WP_CLI_MAJOR}.x; this run would use '${wp_cli_version:-an unreadable version}'." >&2
+	echo "   Run it with WP-CLI ${WP_CLI_MAJOR}.x (the wp-env cli container, or WP_CLI_BIN at a ${WP_CLI_MAJOR}.x binary)," >&2
+	echo "   or regenerate the catalogs with the new major in their own commit and move WP_CLI_MAJOR in this script with them." >&2
+	exit 1
 fi
 
 # Entries (msgids, the header included) of a .po, and a copy of the committed
@@ -71,7 +91,7 @@ wpc make-mo languages/ languages/
 echo "5/6  make-json with use-map (collapse admin sources into one catalog) + rename to WP's name"
 # Drop stale catalogs first so the "most strings" pick below can't latch onto a
 # previous run's already-renamed file (make-json --no-purge regenerates them all).
-rm -f languages/smaily-connect-${LANG}-*.json
+in_tree "rm -f languages/smaily-connect-${LANG}-*.json"
 python3 - <<'PY'
 import json, glob
 json.dump({ p: "dist/admin/admin.js" for p in sorted(glob.glob('_i18n-src/**/*.js', recursive=True)) },
@@ -126,6 +146,15 @@ if grep -q '_i18n-src' languages/smaily-connect.pot "languages/smaily-connect-${
 	echo "!! _i18n-src references left in the .pot/.po" >&2
 	exit 1
 fi
+# make-pot and update-po stamp the run's time into the header on every run. A
+# catalog whose only change is that stamp is put back as committed, so a run with
+# no string or reference change leaves git clean.
+undated() { grep -v -e '^"POT-Creation-Date: ' -e '^"PO-Revision-Date: ' "$1"; }
+for f in smaily-connect.pot "smaily-connect-${LANG}.po"; do
+	if [ "$( undated "languages/$f" )" = "$( undated "$backup/$f" )" ]; then
+		cp "$backup/$f" "languages/$f"
+	fi
+done
 if [ ! -s "$target" ]; then
 	echo "!! admin catalog $target is missing or empty" >&2
 	exit 1
