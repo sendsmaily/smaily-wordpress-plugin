@@ -168,7 +168,7 @@ final class OptOutMemory {
 		$row   = $ready ? OptOutStore::row( $key ) : null;
 
 		// Every call runs: none may be skipped by a short-circuit.
-		$in_row    = $row !== null && $row['opted_out_at'] > 0;
+		$in_row    = is_array( $row ) && $row['opted_out_at'] > 0;
 		$in_option = self::drop_from_option( self::OPTION, array( $key ) );
 		$users     = self::forget_users( $email, $user_id );
 		$dated     = $in_row || $in_option || $users;
@@ -215,6 +215,10 @@ final class OptOutMemory {
 	/**
 	 * Whether the store keeps this address out of Smaily: a record, or the
 	 * suppression list. On the table, one primary-key read answers both.
+	 *
+	 * @throws OptOutReadException When the table cannot be read — never "not
+	 *                             remembered" (3.32.0 audit L2): the caller
+	 *                             sends nothing now and tries again later.
 	 */
 	public static function remembers( string $email ): bool {
 		if ( $email === '' ) {
@@ -222,7 +226,10 @@ final class OptOutMemory {
 		}
 
 		$key = self::key( $email );
-		$row = self::row( $key );
+		$row = OptOutStore::ready() ? OptOutStore::row( $key ) : null;
+		if ( $row === false ) {
+			throw new OptOutReadException();
+		}
 		if ( $row !== null && ( $row['opted_out_at'] > 0 || $row['suppressed'] ) ) {
 			return true;
 		}
@@ -235,6 +242,8 @@ final class OptOutMemory {
 	 * remembered and the row does not unsubscribe it.
 	 *
 	 * @param array<string, mixed> $payload A `contact.sync` payload, or the contact import's row.
+	 *
+	 * @throws OptOutReadException When the table cannot be read (remembers()).
 	 */
 	public static function holds_back( array $payload ): bool {
 		if ( isset( $payload['is_unsubscribed'] ) && (int) $payload['is_unsubscribed'] === 1 ) {
@@ -368,12 +377,16 @@ final class OptOutMemory {
 	}
 
 	/**
-	 * The address's row in the table; null before the table is ready, or when it has none.
+	 * The address's row in the table; null before the table is ready, or
+	 * when it has none — or could not be read: only remembers() tells that
+	 * apart, the exporter's reads keep answering from what they find.
 	 *
 	 * @return array{opted_out_at: int, suppressed: bool}|null
 	 */
 	private static function row( string $key ): ?array {
-		return OptOutStore::ready() ? OptOutStore::row( $key ) : null;
+		$row = OptOutStore::ready() ? OptOutStore::row( $key ) : null;
+
+		return is_array( $row ) ? $row : null;
 	}
 
 	/**

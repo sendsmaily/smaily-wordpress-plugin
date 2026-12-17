@@ -174,6 +174,10 @@ class CartFlusher {
 				++$stats['failed'];
 			} catch ( ApiException $e ) {
 				++$stats[ RetryPolicy::apply( $this->queue, $id, (int) ( $event['attempts'] ?? 0 ), $e ) ];
+			} catch ( OptOutReadException $e ) {
+				// The store's opt-out record could not be read (3.32.0 audit
+				// L2): nothing was sent, and the row is asked again later.
+				++$stats[ RetryPolicy::apply( $this->queue, $id, (int) ( $event['attempts'] ?? 0 ), new ApiException( $e->getMessage() ) ) ];
 			} catch ( \Throwable $e ) {
 				// Anything else thrown by a cart dispatch is deterministic
 				// data/config — terminal, never an eternal 60s retry loop
