@@ -9,15 +9,33 @@ use WC_Product;
 class Rss {
 	/**
 	 * The most products one feed request lists, whatever the address asks
-	 * for (CON-345). The feed is public, so an address must not make the
-	 * store load its whole catalog.
+	 * for (CON-345, raised from 100 by CON-526). The feed is public, so an
+	 * address must not make the store load its whole catalog.
 	 */
-	const MAX_FEED_ITEMS = 100;
+	const MAX_FEED_ITEMS = 250;
 
 	/**
 	 * Products listed when the address names no limit (or 0).
 	 */
 	const DEFAULT_FEED_ITEMS = 50;
+
+	/**
+	 * How long a built feed is kept (CON-526): a public address cannot make
+	 * the store build the feed more than once in this time, and a product
+	 * change shows in the feed within it.
+	 */
+	const FEED_CACHE_SECONDS = 15 * MINUTE_IN_SECONDS;
+
+	/**
+	 * The sort fields the feed takes — the Settings card's. Any other
+	 * `order_by` lists the products unsorted.
+	 */
+	const FEED_ORDER_BY = array( 'modified', 'date', 'id', 'name', 'type' );
+
+	/**
+	 * Transient name prefix of a built feed.
+	 */
+	const FEED_CACHE_PREFIX = 'smly_plus_rss_feed_';
 
 	/**
 	 * Constructor.
@@ -146,6 +164,10 @@ class Rss {
 	/**
 	 * List store products as RSS feed items.
 	 *
+	 * The products, their texts and their prices before tax come from
+	 * cached_items(); the address's limit and tax rate are applied to that
+	 * list on every request.
+	 *
 	 * @param string $category
 	 * @param int $limit
 	 * @param string $order_by
@@ -154,7 +176,80 @@ class Rss {
 	 * @return list<array{created_at: string, current_price: float, description: string, discount: float, enclosure_url: string, regular_price: float, title: string, url: string}>
 	 */
 	public static function list_rss_feed_items( $category, $limit, $order_by, $order, $tax_rate ) {
-		$products = Data_Handler::get_products( $category, self::feed_limit( (int) $limit ), $order_by, $order );
+		$items = array();
+		foreach ( array_slice( self::cached_items( (string) $category, (string) $order_by, (string) $order ), 0, self::feed_limit( (int) $limit ) ) as $item ) {
+			list( $current_price, $regular_price ) = Helper::prices_on_tax_rate( $item['prices'], $tax_rate );
+
+			$items[] = array(
+				'current_price' => $current_price,
+				'regular_price' => $regular_price,
+				'discount'      => Helper::calculate_discount( $current_price, $regular_price ),
+				'url'           => $item['url'],
+				'title'         => $item['title'],
+				'created_at'    => $item['created_at'],
+				'enclosure_url' => $item['enclosure_url'],
+				'description'   => $item['description'],
+			);
+		}
+
+		return $items;
+	}
+
+	/**
+	 * The feed's first MAX_FEED_ITEMS products for a category and a sort,
+	 * kept FEED_CACHE_SECONDS (CON-526).
+	 *
+	 * The key holds only values from fixed sets: the category is one of the
+	 * store's product categories (an unknown one lists nothing and stores
+	 * nothing), the sort one of FEED_ORDER_BY or none, the order ASC or
+	 * DESC, plus the language and the currency the store answers in and
+	 * the plugin version (an update never reads an older shape). The
+	 * limit and the tax rate are applied after the cache. A signed-in
+	 * visitor may see prices of their own (a member discount, a VAT
+	 * exemption), so their request neither reads nor stores the cache.
+	 *
+	 * @param string $category
+	 * @param string $order_by
+	 * @param string $order
+	 * @return list<array{prices: array{current: float, current_excl_tax: float, regular: float, regular_excl_tax: float, rules_discount: float}, url: string, title: string, created_at: string, enclosure_url: string, description: string}>
+	 */
+	private static function cached_items( string $category, string $order_by, string $order ): array {
+		if ( $category !== '' ) {
+			$term = get_term_by( 'slug', $category, 'product_cat' );
+			if ( ! $term instanceof \WP_Term ) {
+				return array();
+			}
+			$category = $term->slug;
+		}
+		$order_by = in_array( strtolower( $order_by ), self::FEED_ORDER_BY, true ) ? strtolower( $order_by ) : '';
+		$order    = strtoupper( $order ) === 'ASC' ? 'ASC' : 'DESC';
+
+		if ( is_user_logged_in() ) {
+			return self::build_items( $category, $order_by, $order );
+		}
+
+		$key    = self::FEED_CACHE_PREFIX . md5( (string) wp_json_encode( array( SMAILY_CONNECT_VERSION, $category, $order_by, $order, get_locale(), get_woocommerce_currency() ) ) );
+		$cached = get_transient( $key );
+		if ( is_array( $cached ) ) {
+			return $cached;
+		}
+
+		$items = self::build_items( $category, $order_by, $order );
+		set_transient( $key, $items, self::FEED_CACHE_SECONDS );
+
+		return $items;
+	}
+
+	/**
+	 * Load the feed's first MAX_FEED_ITEMS products.
+	 *
+	 * @param string $category
+	 * @param string $order_by
+	 * @param string $order
+	 * @return list<array{prices: array{current: float, current_excl_tax: float, regular: float, regular_excl_tax: float, rules_discount: float}, url: string, title: string, created_at: string, enclosure_url: string, description: string}>
+	 */
+	private static function build_items( string $category, string $order_by, string $order ): array {
+		$products = Data_Handler::get_products( $category, self::MAX_FEED_ITEMS, $order_by, $order );
 		$items    = array();
 		foreach ( $products as $prod ) {
 			$product = function_exists( 'wc_get_product' ) ? wc_get_product( $prod->get_id() ) : new WC_Product( $prod->get_id() );
@@ -163,34 +258,28 @@ class Rss {
 				continue;
 			}
 
-			$current_price = Helper::get_current_price_with_tax( $product, $tax_rate );
-			$regular_price = Helper::get_regular_price_with_tax( $product, $tax_rate );
-			$url           = get_permalink( $product->get_id() );
+			$url = get_permalink( $product->get_id() );
 
 			if ( $url === false ) {
 				continue;
 			}
 
-			$rss_feed_item = array(
-				'current_price' => $current_price,
-				'regular_price' => $regular_price,
-				'discount'      => Helper::calculate_discount( floatval( $current_price ), floatval( $regular_price ) ),
+			$items[] = array(
+				'prices'        => Helper::price_parts( $product ),
 				'url'           => $url,
 				'title'         => self::plain_text( $product->get_title() ),
 				'created_at'    => $product->get_date_created()->format( DATE_RSS ),
 				'enclosure_url' => self::get_product_image_url( $product->get_id() ),
 				'description'   => wp_kses_post( do_shortcode( $product->get_description() ) ),
 			);
-
-			$items[] = $rss_feed_item;
 		}
 
 		return $items;
 	}
 
 	/**
-	 * How many products a feed request lists: 1–100 as asked, none (0)
-	 * gives the default 50, and a negative or larger number gives 100.
+	 * How many products a feed request lists: 1–250 as asked, none (0)
+	 * gives the default 50, and a negative or larger number gives 250.
 	 *
 	 * @param int $limit The limit the feed address asks for.
 	 * @return int

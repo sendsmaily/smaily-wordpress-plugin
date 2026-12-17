@@ -8,45 +8,55 @@ defined( 'ABSPATH' ) || exit;
 
 class Helper {
 	/**
-	 * Get the current price of the product including tax, considering discount rules if active.
+	 * A product's feed prices before the feed address's tax rate is
+	 * applied: the price as the shop shows it and without tax, current and
+	 * regular, and the Discount Rules for WooCommerce percentage. The feed
+	 * keeps these in its cache and applies the tax rate on every request
+	 * (prices_on_tax_rate()), so the tax rate is no part of the cache key
+	 * (CON-526).
 	 *
 	 * @param \WC_Product $product
-	 * @param float|null $tax_rate Tax rate as percentage.
-	 * @return float
+	 * @return array{current: float, current_excl_tax: float, regular: float, regular_excl_tax: float, rules_discount: float}
 	 */
-	public static function get_current_price_with_tax( $product, $tax_rate = null ) {
-		$current_price_with_tax = wc_get_price_to_display( $product, array( 'price' => $product->get_price() ) );
-
-		if ( $tax_rate !== null ) {
-			$current_price_without_tax = wc_get_price_excluding_tax( $product, array( 'price' => $product->get_price() ) );
-			$current_price_with_tax    = self::calculate_price_on_tax_rate( $current_price_without_tax, $tax_rate );
-		}
-
+	public static function price_parts( $product ) {
+		$rules_discount = 0.0;
 		if ( self::is_discount_rules_for_woocommerce_active() ) {
-			$discount_percentage = apply_filters( 'advanced_woo_discount_rules_get_product_discount_percentage', 0, $product );
-			if ( $discount_percentage > 0 ) {
-				$discount_multiplier    = 1 - ( $discount_percentage / 100 );
-				$current_price_with_tax = round( $current_price_with_tax * $discount_multiplier, wc_get_price_decimals() );
-			}
+			$rules_discount = (float) apply_filters( 'advanced_woo_discount_rules_get_product_discount_percentage', 0, $product );
 		}
 
-		return $current_price_with_tax;
+		return array(
+			'current'          => (float) wc_get_price_to_display( $product, array( 'price' => $product->get_price() ) ),
+			'current_excl_tax' => (float) wc_get_price_excluding_tax( $product, array( 'price' => $product->get_price() ) ),
+			'regular'          => (float) wc_get_price_to_display( $product, array( 'price' => $product->get_regular_price() ) ),
+			'regular_excl_tax' => (float) wc_get_price_excluding_tax( $product, array( 'price' => $product->get_regular_price() ) ),
+			'rules_discount'   => $rules_discount,
+		);
 	}
 
 	/**
-	 * Get the regular price of the product including tax.
+	 * The current and the regular price of price_parts() for a tax rate:
+	 * without one, the prices as the shop shows them; with one, the prices
+	 * without tax plus that rate. A Discount Rules percentage lowers the
+	 * current price.
 	 *
-	 * @param \WC_Product $product
+	 * @param array{current: float, current_excl_tax: float, regular: float, regular_excl_tax: float, rules_discount: float} $parts
 	 * @param float|null $tax_rate Tax rate as percentage.
-	 * @return float
+	 * @return array{0: float, 1: float} The current and the regular price.
 	 */
-	public static function get_regular_price_with_tax( $product, $tax_rate = null ) {
+	public static function prices_on_tax_rate( array $parts, $tax_rate ) {
+		$current = $parts['current'];
+		$regular = $parts['regular'];
+
 		if ( $tax_rate !== null ) {
-			$price_excl_tax = wc_get_price_excluding_tax( $product, array( 'price' => $product->get_regular_price() ) );
-			return self::calculate_price_on_tax_rate( $price_excl_tax, $tax_rate );
+			$current = self::calculate_price_on_tax_rate( $parts['current_excl_tax'], $tax_rate );
+			$regular = self::calculate_price_on_tax_rate( $parts['regular_excl_tax'], $tax_rate );
 		}
 
-		return wc_get_price_to_display( $product, array( 'price' => $product->get_regular_price() ) );
+		if ( $parts['rules_discount'] > 0 ) {
+			$current = round( $current * ( 1 - ( $parts['rules_discount'] / 100 ) ), wc_get_price_decimals() );
+		}
+
+		return array( $current, $regular );
 	}
 
 	/**

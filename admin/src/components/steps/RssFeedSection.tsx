@@ -22,11 +22,12 @@ export interface RssFeedSectionProps {
  *
  * Field set, ranges and defaults mirror the legacy RSS settings tab
  * (its options are the boot payload's prefill, EnvDetector::rss_snapshot()),
- * except the limit's maximum: the feed lists at most 100 products
- * (Rss::MAX_FEED_ITEMS, CON-345), so the Limit field never shows more —
- * a saved or typed larger limit shows as 100 (CON-348).
+ * and the limit's maximum is the feed's: it lists at most 250 products
+ * (Rss::MAX_FEED_ITEMS, CON-345, raised from 100 by CON-526), so the
+ * Limit field never shows more — a saved or typed larger limit shows as
+ * 250 (CON-348).
  */
-const MAX_LIMIT = 100;
+const MAX_LIMIT = 250;
 
 function capLimit(value: string): string {
   return Number(value) > MAX_LIMIT ? String(MAX_LIMIT) : value;

@@ -17,7 +17,8 @@ $tax_rate       = sanitize_text_field( get_query_var( 'tax_rate' ) );
 $tax_rate       = $tax_rate !== '' ? (float) $tax_rate : null;
 $currencysymbol = get_woocommerce_currency_symbol();
 
-// The default (50) and the maximum (100) are applied in Rss::feed_limit().
+// The default (50) and the maximum (250) are applied in Rss::feed_limit();
+// a built feed is kept 15 minutes (Rss::FEED_CACHE_SECONDS, CON-526).
 $items = Rss::list_rss_feed_items( $category, $limit, $order_by, $rss_order, $tax_rate );
 
 header( 'Content-Type: application/xml' );
