@@ -154,16 +154,21 @@ class StockAlerts {
 	/** The guests' requests (CON-515); null: built when first needed. */
 	private ?StockAlertGuests $guests = null;
 
+	/** Open requests one restock pass reads at most. */
+	private int $pass_limit;
+
 	/**
 	 * @param callable(): Client $client_factory A single-attempt client with a short timeout.
+	 * @param int                $pass_limit     Open requests one restock pass reads (StockAlertHandOver::PASS_LIMIT; tests pass fewer).
 	 */
-	public function __construct( RecEngineSettings $settings, IngestQueue $queue, StockAlertRequests $requests, CustomerScope $scope, callable $client_factory, ?EventQueue $email_queue = null ) {
+	public function __construct( RecEngineSettings $settings, IngestQueue $queue, StockAlertRequests $requests, CustomerScope $scope, callable $client_factory, ?EventQueue $email_queue = null, int $pass_limit = StockAlertHandOver::PASS_LIMIT ) {
 		$this->settings       = $settings;
 		$this->queue          = $queue;
 		$this->requests       = $requests;
 		$this->scope          = $scope;
 		$this->client_factory = $client_factory;
 		$this->email_queue    = $email_queue;
+		$this->pass_limit     = max( 1, $pass_limit );
 	}
 
 	/**
@@ -381,7 +386,7 @@ class StockAlerts {
 		$guests    = $own_until !== null ? $this->guests() : null;
 		if ( $own_until !== null && $this->own_enabled() ) {
 			// CON-515: the emails are queued in a job, never in this request.
-			if ( $this->requests->open_for_product( $id ) !== array() || ( $guests !== null && $guests->has_open( $id ) ) ) {
+			if ( $this->requests->open_for_product( $id, 1 ) !== array() || ( $guests !== null && $guests->has_open( $id ) ) ) {
 				$this->schedule_restock( $id );
 			}
 			return;
@@ -406,6 +411,11 @@ class StockAlerts {
 	 * sent (handed_over_through()); the job takes the hand-over's lock,
 	 * so a request goes one way only. It runs again a minute later when the
 	 * hand-over holds the lock.
+	 *
+	 * One run is one pass of at most $pass_limit requests, signed-in first;
+	 * a full pass queues the next pass as a new job, so a run stays well
+	 * inside the lock's TTL and a run the host stops leaves the rest open
+	 * for a job already queued (3.33.0 audit CQ L1).
 	 *
 	 * @param int|string $product_id
 	 */
@@ -439,7 +449,10 @@ class StockAlerts {
 		// The stored times are UTC 'Y-m-d H:i:s', so they compare as strings.
 		// PHP_INT_MAX (not connected): every request is the store's own.
 		$cutoff = $send && $own_until !== PHP_INT_MAX ? gmdate( 'Y-m-d H:i:s', (int) $own_until ) : null;
-		foreach ( $this->requests->open_for_product( (int) $product->get_id() ) as $request ) {
+		$id     = (int) $product->get_id();
+		// Every request read is closed below, so the next pass reads the next ones.
+		$users = $this->requests->open_for_product( $id, $this->pass_limit );
+		foreach ( $users as $request ) {
 			if ( ! $this->requests->close_one_restocked( (int) $request['id'], $closed_at ) || ! $send
 				|| ( $cutoff !== null && (string) $request['requested_at'] >= $cutoff )
 				|| (int) $request['id'] <= $handed ) {
@@ -458,8 +471,10 @@ class StockAlerts {
 
 		// The guests' requests the same way (CON-515), in the language of the
 		// page each was made on.
-		$guests = $this->guests();
-		foreach ( $guests !== null ? $guests->open_for_product( (int) $product->get_id() ) : array() as $request ) {
+		$read   = count( $users );
+		$guests = $read < $this->pass_limit ? $this->guests() : null;
+		foreach ( $guests !== null ? $guests->open_for_product( $id, $this->pass_limit - $read ) : array() as $request ) {
+			++$read;
 			if ( ! $guests->close_one_restocked( (int) $request['id'], $closed_at ) || ! $send ) {
 				continue;
 			}
@@ -468,6 +483,11 @@ class StockAlerts {
 				'stock_alert_guest:' . (int) $request['id'],
 				StockAlertEmail::payload( (string) $request['email'], 0, $request, $this->guest_language( (string) $request['language'] ) )
 			);
+		}
+
+		if ( $read >= $this->pass_limit ) {
+			// More may wait: the next pass, in a new job.
+			$this->retry_restock( $id, 0 );
 		}
 	}
 
@@ -581,9 +601,9 @@ class StockAlerts {
 		return StockAlertHandOver::lock();
 	}
 
-	/** Run the restock job again a minute later, unless a copy waits. Protected for unit tests. */
-	protected function retry_restock( int $product_id ): void {
-		ScheduledActions::schedule_unless_pending( StockAlertEmail::RESTOCK_HOOK, StockAlertEmail::AS_GROUP, array( $product_id ), StockAlertHandOver::RETRY_SECONDS );
+	/** Run the restock job again in $delay seconds, unless a copy waits. Protected for unit tests. */
+	protected function retry_restock( int $product_id, int $delay = StockAlertHandOver::RETRY_SECONDS ): void {
+		ScheduledActions::schedule_unless_pending( StockAlertEmail::RESTOCK_HOOK, StockAlertEmail::AS_GROUP, array( $product_id ), $delay );
 	}
 
 	/** Schedule the restock job once per product. Protected for unit tests. */

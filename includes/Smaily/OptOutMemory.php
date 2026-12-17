@@ -28,7 +28,9 @@ use Smaily\Connect\Migration\OptOutTableMove;
  * address, so a record writes one row and a check reads one row. A
  * contact sync of a remembered address goes to Smaily only when it
  * unsubscribes the contact (`is_unsubscribed` 1): holds_back() is the one
- * rule the Flusher and the contact import ask.
+ * rule the Flusher and the contact import ask. The same record deletes the
+ * address's open back-in-stock requests as a guest (StockAlertGuests,
+ * CON-515).
  *
  * The person's own new consent forgets it: an opt-in in the store — the
  * checkout, registration or My Account box, or a newsletter form
@@ -105,6 +107,14 @@ final class OptOutMemory {
 			}
 		}
 		$forget = array_keys( $forget );
+
+		// The store keeps a guest's back-in-stock request only for an address
+		// Smaily holds as subscribed (CON-515, 3.33.0 audit L2).
+		$opted_out = array_map( 'strval', array_keys( array_filter( $latest ) ) );
+		$guests    = $opted_out !== array() ? StockAlertGuests::when_ready() : null;
+		if ( $guests !== null ) {
+			$guests->delete_open_for_addresses( $opted_out );
+		}
 
 		// The deletes run before the inserts: an address forgotten and then
 		// remembered in one call ends remembered without its suppression flag.
@@ -478,9 +488,8 @@ final class OptOutMemory {
 
 	/**
 	 * A keyed hash of the address, so neither option ever holds it in clear.
-	 * The guests' back-in-stock requests are looked up by it too (CON-515).
 	 */
-	public static function key( string $email ): string {
+	private static function key( string $email ): string {
 		return md5( wp_hash( strtolower( trim( $email ) ) ) );
 	}
 }

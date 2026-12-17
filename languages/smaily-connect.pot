@@ -8,7 +8,7 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-17T19:23:48+00:00\n"
+"POT-Creation-Date: 2026-12-17T21:03:31+00:00\n"
 "Project-Id-Version: Smaily Connect 3.32.0\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/smaily-connect\n"
 "X-Domain: smaily-connect\n"
@@ -385,7 +385,7 @@ msgid "This request does not remove the contact from your Smaily account. Remove
 msgstr ""
 
 #. translators: %d: number of queued Smaily messages deleted.
-#: includes/Privacy/GdprHandler.php:849
+#: includes/Privacy/GdprHandler.php:847
 #, php-format
 msgid "Removed %d Smaily message that was still queued for this address."
 msgid_plural "Removed %d Smaily messages that were still queued for this address."
@@ -393,7 +393,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of already-sent Smaily event-log records anonymised.
-#: includes/Privacy/GdprHandler.php:862
+#: includes/Privacy/GdprHandler.php:860
 #, php-format
 msgid "Anonymised %d already-sent Smaily record in the event log."
 msgid_plural "Anonymised %d already-sent Smaily records in the event log."
@@ -3274,7 +3274,7 @@ msgid "Back-in-stock alert"
 msgstr ""
 
 #: admin/src/components/steps/Step3WooCommerce.tsx:119
-msgid "Sent once to a signed-in shopper who asked to be told when an out-of-stock product is back, as soon as it can be ordered again. The \"Notify me when it's back\" button shows only to a shopper who has subscribed to marketing emails in your store, and the email goes only to a contact your Smaily account holds as subscribed."
+msgid "Sent once to a shopper who asked to be told when an out-of-stock product is back, as soon as it can be ordered again. A signed-in shopper sees the \"Notify me when it's back\" button only after subscribing to marketing emails in your store; a guest types an email address, which the store keeps only while your Smaily account holds it as subscribed. The email goes only to a contact your Smaily account holds as subscribed."
 msgstr ""
 
 #: admin/src/components/steps/Step4Recommendations.tsx:30

@@ -7,7 +7,10 @@
  * sends the store's email; a restock that meets the hand-over's lock waits;
  * a request the engine does not store is deleted quietly; a disconnect gives
  * the store's own email the requests the store still holds; a hand-over
- * bigger than one pass goes in passes, each request once.
+ * bigger than one pass goes in passes, each request once; so does a restock
+ * bigger than one pass (3.33.0 audit CQ L1); a pass stops at the first
+ * request the queue does not take (CQ L2); the guests go at most an hour's
+ * budget at a time (CQ L4).
  *
  * @package Smaily\Connect\Tests\Integration
  */
@@ -328,6 +331,118 @@ final class StockAlertHandOverTest extends TestCase {
 		self::assertSame( array( (string) $this->user_id, (string) $this->more_users[0] ), $sent, 'Only the first pass reached the engine.' );
 	}
 
+	public function test_a_pass_stops_at_the_first_request_the_queue_does_not_take_and_the_next_resumes_after_the_last_queued(): void {
+		// 3.33.0 audit CQ L2: the second signed-in request cannot be queued.
+		$this->add_requests();
+		$this->connect( 'tok_handover_failed_enqueue' );
+		$ids       = $this->request_ids();
+		$bootstrap = Bootstrap::instance();
+		$failing   = new class() extends IngestQueue {
+			private int $calls = 0;
+
+			public function enqueue( string $event_type, string $entity_id, array $payload, ?string $event_uuid = null, ?string $flush_hook = null, ?string $flush_group = null ): ?int {
+				return ++$this->calls === 2 ? null : parent::enqueue( $event_type, $entity_id, $payload, $event_uuid, $flush_hook, $flush_group );
+			}
+		};
+
+		( new StockAlertHandOver( $bootstrap->rec_engine_settings(), $failing, new StockAlertRequests() ) )->run();
+
+		self::assertSame( 1, $this->queue_rows( StockAlertFlusher::EVENT_REQUEST ), 'Nothing after the failed request is queued.' );
+		self::assertSame( 0, $this->queue_rows( StockAlertFlusher::EVENT_GUEST_REQUEST ), 'Nor any guest.' );
+		self::assertSame( $ids[0], $this->hand_over_state()['handed_over_through'] ?? null, 'Progress stops at the last request queued.' );
+		self::assertArrayNotHasKey( 'handed_over_at', $this->hand_over_state() );
+		self::assertTrue( ScheduledActions::pending( StockAlertHandOver::HOOK, StockAlertEmail::AS_GROUP, array() ), 'It runs again later.' );
+		self::assertCount( 1, StockAlertGuests::when_ready()->all_for_address( self::GUEST ), 'The guests keep their rows.' );
+
+		$this->run_hand_over();
+		$this->flush_engine();
+
+		$signed_in = array();
+		foreach ( self::$engine->stock_alert_items() as $item ) {
+			if ( $item['requester'] !== 'guest' ) {
+				$signed_in[] = (int) $item['external_id'];
+			}
+		}
+		$expected = array_merge( array( $this->user_id ), $this->more_users );
+		sort( $expected );
+		sort( $signed_in );
+		self::assertSame( $expected, $signed_in, 'Each signed-in request once.' );
+		self::assertCount( 5, self::$engine->stock_alert_items(), 'The guests too, once each.' );
+		self::assertArrayHasKey( 'handed_over_at', $this->hand_over_state() );
+	}
+
+	public function test_the_guests_are_paced_to_the_hours_budget_and_the_signed_in_requests_are_not(): void {
+		// 3.33.0 audit CQ L4, on a fake clock: a budget of 1 guest an hour.
+		$this->add_requests();
+		$this->connect( 'tok_handover_paced' );
+		$bootstrap = Bootstrap::instance();
+		$hand_over = new class( $bootstrap->rec_engine_settings(), $bootstrap->ingest_queue(), new StockAlertRequests(), StockAlertHandOver::PASS_LIMIT, 1 ) extends StockAlertHandOver {
+			public int $clock = 0;
+
+			protected function now(): int {
+				return $this->clock;
+			}
+		};
+		$start            = time();
+		$hand_over->clock = $start;
+
+		$hand_over->run();
+		self::assertSame( 3, $this->queue_rows( StockAlertFlusher::EVENT_REQUEST ), 'Every signed-in request at once.' );
+		self::assertSame( 1, $this->queue_rows( StockAlertFlusher::EVENT_GUEST_REQUEST ), 'One guest: the hour\'s budget.' );
+		self::assertArrayNotHasKey( 'handed_over_at', $this->hand_over_state() );
+		self::assertEqualsWithDelta( HOUR_IN_SECONDS, $this->seconds_to_next_hand_over(), 5, 'The next guest pass waits for the hour.' );
+
+		// A pass ten minutes later queues no guest and waits for the rest of the hour.
+		as_unschedule_all_actions( StockAlertHandOver::HOOK, array(), StockAlertEmail::AS_GROUP );
+		$hand_over->clock = $start + 600;
+		$hand_over->run();
+		self::assertSame( 1, $this->queue_rows( StockAlertFlusher::EVENT_GUEST_REQUEST ) );
+		self::assertEqualsWithDelta( HOUR_IN_SECONDS - 600, $this->seconds_to_next_hand_over(), 5 );
+
+		// An hour after the first guest: the second one, and the hand-over ends.
+		as_unschedule_all_actions( StockAlertHandOver::HOOK, array(), StockAlertEmail::AS_GROUP );
+		$hand_over->clock = $start + HOUR_IN_SECONDS;
+		$hand_over->run();
+		self::assertSame( 2, $this->queue_rows( StockAlertFlusher::EVENT_GUEST_REQUEST ) );
+		self::assertSame( 3, $this->queue_rows( StockAlertFlusher::EVENT_REQUEST ), 'No signed-in request twice.' );
+		self::assertArrayHasKey( 'handed_over_at', $this->hand_over_state() );
+		self::assertFalse( ScheduledActions::pending( StockAlertHandOver::HOOK, StockAlertEmail::AS_GROUP, array() ) );
+	}
+
+	public function test_a_restock_bigger_than_one_pass_goes_in_passes_and_each_request_gets_one_email(): void {
+		// 3.33.0 audit CQ L1: not connected, 3 signed-in + 2 guest requests,
+		// passes of 2 — each pass inside the lock, a full one queues the next.
+		$this->add_requests();
+		$this->restock();
+		as_unschedule_all_actions( StockAlertEmail::RESTOCK_HOOK, array( $this->product_id ), StockAlertEmail::AS_GROUP );
+		$bootstrap = Bootstrap::instance();
+		$alerts    = new StockAlerts(
+			$bootstrap->rec_engine_settings(),
+			$bootstrap->ingest_queue(),
+			new StockAlertRequests(),
+			$bootstrap->customer_scope(),
+			static function (): \Smaily\Connect\Smaily\RecEngine\Client {
+				throw new \LogicException( 'The own email reads no engine.' );
+			},
+			$bootstrap->event_queue(),
+			self::SMALL_PASS
+		);
+
+		foreach ( array( 2, 4 ) as $emails ) {
+			$alerts->on_restock( $this->product_id );
+			self::assertSame( $emails, $this->email_rows() );
+			self::assertTrue( ScheduledActions::pending( StockAlertEmail::RESTOCK_HOOK, StockAlertEmail::AS_GROUP, array( $this->product_id ) ), 'A full pass queues the next one.' );
+			$lock = StockAlertHandOver::lock();
+			self::assertTrue( $lock->acquire(), 'Each pass releases the lock.' );
+			$lock->release();
+			as_unschedule_all_actions( StockAlertEmail::RESTOCK_HOOK, array( $this->product_id ), StockAlertEmail::AS_GROUP );
+		}
+
+		$alerts->on_restock( $this->product_id );
+		self::assertSame( 5, $this->email_rows(), 'One email per request.' );
+		self::assertFalse( ScheduledActions::pending( StockAlertEmail::RESTOCK_HOOK, StockAlertEmail::AS_GROUP, array( $this->product_id ) ), 'A pass that found fewer queues none.' );
+	}
+
 	// --- helpers -----------------------------------------------------------
 
 	/** Two more signed-in requests and a second guest's, for the product, before the connection. */
@@ -423,6 +538,14 @@ final class StockAlertHandOverTest extends TestCase {
 		global $wpdb;
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->prefix}smly_plus_event_queue WHERE event_type = %s", StockAlertEmail::EVENT_TYPE ) );
+	}
+
+	/** Seconds until the queued hand-over job runs. */
+	private function seconds_to_next_hand_over(): int {
+		$next = as_next_scheduled_action( StockAlertHandOver::HOOK, array(), StockAlertEmail::AS_GROUP );
+		self::assertIsInt( $next );
+
+		return $next - time();
 	}
 
 	private function queue_rows( string $event_type ): int {

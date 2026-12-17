@@ -6,9 +6,12 @@
 -- (address, product) — a request again reopens the row, so a shopper gets
 -- one email per product.
 --
--- email: the address the email goes to. address_hash: md5( wp_hash( the
--- lower-cased, trimmed address ) ) (OptOutMemory::key()) — the lookup of the
--- privacy exporter and eraser, and the uniqueness key.
+-- email: the address the email goes to. address_hash: sha256 of the
+-- lower-cased, trimmed address (EventQueue::contact_key(), the Smaily queue's
+-- erasure key) — the lookup of the privacy exporter and eraser, and the
+-- uniqueness key. Not salted: the address sits beside it in clear, and a
+-- salted key would hide the row from the eraser after a change of the site's
+-- salts (3.33.0 audit L1).
 -- product_id: the simple product or the variation the guest asked about.
 -- language: the storefront language the request was made on, as the
 -- multilingual plugin reported it ('' on a single-language store); the
@@ -26,7 +29,7 @@
 
 CREATE TABLE {prefix}smly_plus_stock_alert_guest (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  address_hash CHAR(32) NOT NULL,
+  address_hash CHAR(64) NOT NULL,
   email VARCHAR(254) NOT NULL,
   product_id BIGINT UNSIGNED NOT NULL,
   language VARCHAR(16) NOT NULL DEFAULT '',

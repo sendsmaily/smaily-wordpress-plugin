@@ -59,6 +59,12 @@ final class OwnStockAlertsTest extends TestCase {
 	/** @var array<int, int> Product ids whose restock job runs again (the lock was held). */
 	public array $retried = array();
 
+	/** @var array<int, int> Product ids whose restock job queued its next pass. */
+	public array $next_pass = array();
+
+	/** Open requests one restock pass reads. */
+	public int $pass_limit = StockAlertHandOver::PASS_LIMIT;
+
 	/** Whether the hand-over's lock is free. */
 	private bool $lock_free = true;
 
@@ -73,6 +79,8 @@ final class OwnStockAlertsTest extends TestCase {
 		$this->language_workflow = array( 'et' => true );
 		$this->scheduled         = array();
 		$this->retried           = array();
+		$this->next_pass         = array();
+		$this->pass_limit        = StockAlertHandOver::PASS_LIMIT;
 		$this->lock_free         = true;
 
 		Functions\when( 'get_user_meta' )->alias(
@@ -302,6 +310,31 @@ final class OwnStockAlertsTest extends TestCase {
 		self::assertSame( StockAlertGuests::STATE_RESTOCKED, $guests->rows[1]['state'] );
 	}
 
+	public function test_a_restock_bigger_than_one_pass_goes_in_passes_each_queuing_the_next(): void {
+		// 3.33.0 audit CQ L1: a run reads at most a pass of requests, so it
+		// stays inside the lock's TTL; a full pass queues the next one.
+		$this->schema( true );
+		$this->pass_limit = 2;
+		$requests         = $this->requests();
+		$requests->open( 42, 101, 'woo-101', true, '2025-12-01 10:00:00' );
+		$requests->open( 43, 101, 'woo-101', true, '2025-12-02 10:00:00' );
+		$guests = $this->guests();
+		$guests->add( 'guest@example.test', 101, 'et' );
+		$emails = $this->email_queue();
+		$alerts = $this->alerts( null, array( 101 => new FakeStockAlertProduct( 101, 'simple', true ) ), null, $requests, $emails, $guests );
+
+		$alerts->on_restock( 101 );
+		self::assertCount( 2, $emails->rows, 'The first pass: the two signed-in requests.' );
+		self::assertSame( 'open', $guests->rows[1]['state'] );
+		self::assertSame( array( 101 ), $this->next_pass, 'A full pass queues the next one at once.' );
+
+		$alerts->on_restock( 101 );
+		self::assertCount( 3, $emails->rows, 'The second pass: the guest.' );
+		self::assertSame( 'stock_alert_guest:1', $emails->rows[2]['entity_id'] );
+		self::assertSame( array( 101 ), $this->next_pass, 'A pass that found fewer queues none.' );
+		self::assertSame( array(), $this->retried );
+	}
+
 	public function test_a_product_sold_out_again_before_the_job_keeps_its_requests_open(): void {
 		$this->schema( true );
 		$requests = $this->requests();
@@ -431,7 +464,8 @@ final class OwnStockAlertsTest extends TestCase {
 					static function (): Client {
 						throw new \LogicException( 'The own email reads no engine.' );
 					},
-					$emails
+					$emails,
+					$test->pass_limit
 				);
 				$this->products   = $products;
 				$this->test       = $test;
@@ -489,7 +523,11 @@ final class OwnStockAlertsTest extends TestCase {
 				return $this->test->lock();
 			}
 
-			protected function retry_restock( int $product_id ): void {
+			protected function retry_restock( int $product_id, int $delay = StockAlertHandOver::RETRY_SECONDS ): void {
+				if ( $delay === 0 ) {
+					$this->test->next_pass[] = $product_id;
+					return;
+				}
 				$this->test->retried[] = $product_id;
 			}
 		};
@@ -545,13 +583,13 @@ final class OwnStockAlertsTest extends TestCase {
 			}
 
 			public function has_open( int $product_id ): bool {
-				return $this->open_for_product( $product_id ) !== array();
+				return $this->open_for_product( $product_id, 1 ) !== array();
 			}
 
-			public function open_for_product( int $product_id ): array {
+			public function open_for_product( int $product_id, int $limit ): array {
 				$open = array();
 				foreach ( $this->rows as $id => $row ) {
-					if ( $row['product_id'] === $product_id && $row['state'] === 'open' ) {
+					if ( $row['product_id'] === $product_id && $row['state'] === 'open' && count( $open ) < $limit ) {
 						$open[] = array(
 							'id'           => (string) $id,
 							'email'        => $row['email'],
@@ -574,7 +612,7 @@ final class OwnStockAlertsTest extends TestCase {
 
 			public function close_restocked( int $product_id, string $closed_at ): int {
 				$closed = 0;
-				foreach ( $this->open_for_product( $product_id ) as $row ) {
+				foreach ( $this->open_for_product( $product_id, PHP_INT_MAX ) as $row ) {
 					$closed += (int) $this->close_one_restocked( (int) $row['id'], $closed_at );
 				}
 				return $closed;
@@ -642,10 +680,10 @@ final class OwnStockAlertsTest extends TestCase {
 				return false;
 			}
 
-			public function open_for_product( int $product_id ): array {
+			public function open_for_product( int $product_id, int $limit ): array {
 				$open = array();
 				foreach ( $this->rows as $id => $row ) {
-					if ( $row['product_id'] === $product_id && $row['state'] === 'open' ) {
+					if ( $row['product_id'] === $product_id && $row['state'] === 'open' && count( $open ) < $limit ) {
 						$open[] = array(
 							'id'           => (string) $id,
 							'user_id'      => (string) $row['user_id'],
@@ -667,7 +705,7 @@ final class OwnStockAlertsTest extends TestCase {
 
 			public function close_restocked( int $product_id, string $closed_at ): int {
 				$closed = 0;
-				foreach ( $this->open_for_product( $product_id ) as $row ) {
+				foreach ( $this->open_for_product( $product_id, PHP_INT_MAX ) as $row ) {
 					$closed += (int) $this->close_one_restocked( (int) $row['id'], $closed_at );
 				}
 				return $closed;

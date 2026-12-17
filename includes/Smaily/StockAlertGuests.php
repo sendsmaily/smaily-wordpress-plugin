@@ -24,7 +24,9 @@ use Smaily\Connect\DB\Migrator;
  * deletes the row once its email is done (StockAlertEmail::forget()); an
  * unanswered request expires after OPEN_DAYS and goes CLOSED_DAYS later
  * (prune(), the daily janitor). GdprHandler exports and erases the rows by
- * the address's keyed hash (OptOutMemory::key()).
+ * the address's digest (EventQueue::contact_key()) — salt-free, so a change
+ * of the site's salts never hides a row the address still sits in (3.33.0
+ * audit L1).
  *
  * Callers get the table through when_ready(): before migration 017 no query
  * names the table.
@@ -64,7 +66,7 @@ class StockAlertGuests extends AbstractStockAlertTable {
 					VALUES (%s, %s, %d, %s, %s, %s, NULL)
 					ON DUPLICATE KEY UPDATE email = VALUES(email), language = VALUES(language),
 						requested_at = VALUES(requested_at), state = VALUES(state), closed_at = NULL",
-				OptOutMemory::key( $email ),
+				EventQueue::contact_key( $email ),
 				trim( $email ),
 				$product_id,
 				$language,
@@ -87,19 +89,21 @@ class StockAlertGuests extends AbstractStockAlertTable {
 	}
 
 	/**
-	 * The open requests for the product, oldest first.
+	 * The open requests for the product, oldest first, at most $limit (a
+	 * restock pass).
 	 *
 	 * @return array<int, array{id: string, email: string, product_id: string, language: string, requested_at: string}>
 	 */
-	public function open_for_product( int $product_id ): array {
+	public function open_for_product( int $product_id, int $limit ): array {
 		global $wpdb;
 		$table = $this->table();
 
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT id, email, product_id, language, requested_at FROM {$table} WHERE product_id = %d AND state = %s ORDER BY id",
+				"SELECT id, email, product_id, language, requested_at FROM {$table} WHERE product_id = %d AND state = %s ORDER BY id LIMIT %d",
 				$product_id,
-				self::STATE_OPEN
+				self::STATE_OPEN,
+				$limit
 			),
 			ARRAY_A
 		);
@@ -145,6 +149,26 @@ class StockAlertGuests extends AbstractStockAlertTable {
 	}
 
 	/**
+	 * Delete the open requests of these addresses, in one statement — Smaily
+	 * no longer holds them as subscribed (OptOutMemory::record(), 3.33.0
+	 * audit L2): the store keeps a guest's request only for an address it
+	 * does (DECISIONS CON-515).
+	 *
+	 * @param array<int, string> $emails
+	 */
+	public function delete_open_for_addresses( array $emails ): void {
+		global $wpdb;
+		$table = $this->table();
+		$keys  = array_values( array_unique( array_map( array( EventQueue::class, 'contact_key' ), $emails ) ) );
+		if ( $keys === array() ) {
+			return;
+		}
+		$placeholders = implode( ', ', array_fill( 0, count( $keys ), '%s' ) );
+
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE address_hash IN ({$placeholders}) AND state = %s", array_merge( $keys, array( self::STATE_OPEN ) ) ) );
+	}
+
+	/**
 	 * Delete one request whose email is done — unless the guest asked again
 	 * meanwhile and it is open.
 	 */
@@ -168,7 +192,7 @@ class StockAlertGuests extends AbstractStockAlertTable {
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
 				"SELECT id, product_id, requested_at, state, closed_at FROM {$table} WHERE address_hash = %s ORDER BY id",
-				OptOutMemory::key( $email )
+				EventQueue::contact_key( $email )
 			),
 			ARRAY_A
 		);
@@ -186,7 +210,7 @@ class StockAlertGuests extends AbstractStockAlertTable {
 	 */
 	public function delete_for_address( string $email ) {
 		global $wpdb;
-		$result = $wpdb->delete( $this->table(), array( 'address_hash' => OptOutMemory::key( $email ) ), array( '%s' ) );
+		$result = $wpdb->delete( $this->table(), array( 'address_hash' => EventQueue::contact_key( $email ) ), array( '%s' ) );
 
 		return $result === false ? false : (int) $result;
 	}
