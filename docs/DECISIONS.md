@@ -14584,15 +14584,17 @@ stay out (CON-345).
 the key. `Rss::cached_items()` builds the first 250 products of a category
 and a sort, and `list_rss_feed_items()` applies the address's limit (a slice)
 and tax rate (`Helper::prices_on_tax_rate()` on the cached
-`Helper::price_parts()`) on every request. The key holds: the category — one
-of the store's product categories by `get_term_by()`, its stored slug; an
-unknown one lists nothing, builds nothing and stores nothing; the sort — one
-of the Settings card's `modified`, `date`, `id`, `name`, `type` (case folded)
-or none; the order — `ASC`, else `DESC`; the locale and the currency the store
+`Helper::price_parts()`) on every request. The key holds: the category — its
+slug (`sanitize_title()`, the form `get_term_by()` looks it up by), which must
+be one of the store's product categories (`get_term_by()`, asked on a cache
+miss); an unknown one lists nothing, builds nothing and stores nothing; the
+sort — one of the Settings card's `modified`, `date`, `id`, `name`, `type`
+(case folded) or none; the order — `ASC`, else `DESC` (always `DESC` without
+a sort, where it changes nothing); the locale and the currency the store
 answers in (`get_locale()`, `get_woocommerce_currency()` — a multilingual
 store's language, a currency switcher's currency); and the plugin version, so
 an update never reads an older shape. So the entries are at most (categories
-+ 1) × 6 × 2 × languages × currencies, each rebuilt at most once in 15
++ 1) × 11 × languages × currencies, each rebuilt at most once in 15
 minutes; expired ones go with WordPress's daily expired-transient cleanup.
 **Not cached:** a signed-in visitor's request neither reads nor stores the
 cache — their prices can be their own (a WooCommerce Memberships discount, a

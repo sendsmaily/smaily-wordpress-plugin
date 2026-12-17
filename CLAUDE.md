@@ -1169,10 +1169,12 @@ output is applied after the cache, or goes into the key only once it is
 normalised to a fixed set (as the category, sort and order are) — never a
 free value, or each new value is a new stored feed and a new build. A
 signed-in request neither reads nor stores it. **Integration-test trap:**
-EnvScrub does not sweep these transients and they outlive a run — a test
-that renders the feed forgets them in setUp and tearDown
-(`RssFeedItemsTest::forget_built_feeds()`), and a product changed after a
-render shows only once the stored feed expires.
+these transients outlive a run — EnvScrub sweeps them
+(`Rss::FEED_CACHE_PREFIX`), so a test that renders the feed calls
+`EnvScrub::reset()` in setUp and tearDown, and a product changed after a
+render shows only once the stored feed expires (`RssFeedItemsTest` takes
+the stored name from the `set_transient` action — `setted_transient`
+before WordPress 6.8 — and deletes it).
 
 ### Build / test / walk commands
 - `npm run ci:strict` — PHPCS + PHPStan + PHPUnit unit + JS (eslint/tsc/vitest).

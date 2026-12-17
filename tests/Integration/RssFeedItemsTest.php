@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace Smaily\Connect\Tests\Integration;
 
 use PHPUnit\Framework\TestCase;
+use Smaily\Connect\Tests\Integration\Support\EnvScrub;
 use Smaily_Connect\Integrations\WooCommerce\Rss;
 
 /**
@@ -21,7 +22,7 @@ use Smaily_Connect\Integrations\WooCommerce\Rss;
  * address do not make the store build it again. Descriptions go out as
  * HTML, titles as plain text. Each test seeds products in a category of
  * its own and asks for that category, so the store's other products do
- * not count; the built feeds are forgotten before and after each test.
+ * not count; EnvScrub forgets the built feeds before and after each test.
  */
 final class RssFeedItemsTest extends TestCase {
 
@@ -33,15 +34,25 @@ final class RssFeedItemsTest extends TestCase {
 
 	private int $builds = 0;
 
+	/**
+	 * The built feeds the store kept in this test: transient name => the
+	 * expiration (seconds) it was stored with.
+	 *
+	 * @var array<string, int>
+	 */
+	private array $stored = array();
+
 	protected function setUp(): void {
 		parent::setUp();
 		wp_set_current_user( 0 );
-		$this->forget_built_feeds();
+		EnvScrub::reset();
 		add_filter( 'woocommerce_product_object_query_args', array( $this, 'count_build' ) );
+		add_action( self::stored_transient_hook(), array( $this, 'record_stored_feed' ), 10, 3 );
 	}
 
 	protected function tearDown(): void {
 		remove_filter( 'woocommerce_product_object_query_args', array( $this, 'count_build' ) );
+		remove_action( self::stored_transient_hook(), array( $this, 'record_stored_feed' ), 10 );
 		wp_set_current_user( 0 );
 		foreach ( $this->product_ids as $id ) {
 			$product = wc_get_product( $id );
@@ -54,7 +65,8 @@ final class RssFeedItemsTest extends TestCase {
 		}
 		$this->product_ids = array();
 		$this->term_ids    = array();
-		$this->forget_built_feeds();
+		$this->stored      = array();
+		EnvScrub::reset();
 		parent::tearDown();
 	}
 
@@ -67,6 +79,28 @@ final class RssFeedItemsTest extends TestCase {
 	public function count_build( array $args ): array {
 		++$this->builds;
 		return $args;
+	}
+
+	/**
+	 * The action set_transient() fires after it stored a value, with the
+	 * name, the value and the expiration: `set_transient` since WordPress
+	 * 6.8, which deprecates `setted_transient` (the oldest CI leg runs 6.6).
+	 */
+	private static function stored_transient_hook(): string {
+		return version_compare( get_bloginfo( 'version' ), '6.8', '>=' ) ? 'set_transient' : 'setted_transient';
+	}
+
+	/**
+	 * Records a built feed the store keeps.
+	 *
+	 * @param string $transient
+	 * @param mixed  $value
+	 * @param int    $expiration
+	 */
+	public function record_stored_feed( $transient, $value, $expiration ): void {
+		if ( str_starts_with( (string) $transient, Rss::FEED_CACHE_PREFIX ) ) {
+			$this->stored[ (string) $transient ] = (int) $expiration;
+		}
 	}
 
 	public function test_a_password_protected_product_is_never_listed(): void {
@@ -92,8 +126,8 @@ final class RssFeedItemsTest extends TestCase {
 			$this->product( $slug, "CON-526 product {$i}" );
 		}
 
-		$count = function ( string $limit, string $order_by = '', string $order = '' ) use ( $slug ): int {
-			$feed = $this->render_feed(
+		$feed = function ( string $limit, string $order_by = '', string $order = '' ) use ( $slug ): \SimpleXMLElement {
+			return $this->render_feed(
 				array(
 					'category' => $slug,
 					'limit'    => $limit,
@@ -101,17 +135,17 @@ final class RssFeedItemsTest extends TestCase {
 					'order'    => $order,
 				)
 			);
-			return count( $feed->channel->item );
 		};
 
-		self::assertSame( 250, $count( '250' ), 'a limit of 250 in a category of 251' );
-		self::assertSame( 250, $count( '500' ), 'a limit over 250' );
-		self::assertSame( 250, $count( '-1' ), 'a negative limit' );
-		self::assertSame( 50, $count( '' ), 'no limit' );
-		self::assertSame( 7, $count( '7', 'name', 'ASC' ), 'a limit inside 1-250' );
+		self::assertSame( 250, count( $feed( '250' )->channel->item ), 'a limit of 250 in a category of 251' );
+		self::assertSame( 250, count( $feed( '500' )->channel->item ), 'a limit over 250' );
+		self::assertSame( 250, count( $feed( '-1' )->channel->item ), 'a negative limit' );
+		self::assertSame( 50, count( $feed( '' )->channel->item ), 'no limit' );
+		$sorted = $feed( '7', 'name', 'ASC' );
+		self::assertSame( 7, count( $sorted->channel->item ), 'a limit inside 1-250' );
 		self::assertSame(
 			array( 'CON-526 product 1', 'CON-526 product 10', 'CON-526 product 100' ),
-			array_slice( $this->titles( $this->render_feed( array( 'category' => $slug, 'limit' => '3', 'order_by' => 'name', 'order' => 'ASC' ) ) ), 0, 3 ),
+			array_slice( $this->titles( $sorted ), 0, 3 ),
 			'a limit is the first products of the sort'
 		);
 	}
@@ -141,11 +175,8 @@ final class RssFeedItemsTest extends TestCase {
 		$this->render_feed( array_merge( $address, array( 'order' => 'ASC' ) ) );
 		self::assertSame( 2, $this->builds );
 
-		$names = $this->built_feed_names();
-		self::assertCount( 2, $names );
-		$expires = (int) get_option( '_transient_timeout_' . $names[0] );
-		self::assertGreaterThan( time(), $expires );
-		self::assertLessThanOrEqual( time() + 15 * MINUTE_IN_SECONDS, $expires );
+		self::assertCount( 2, $this->stored );
+		$this->assert_kept_at_most_the_cache_time( array_key_first( $this->stored ) );
 	}
 
 	public function test_a_price_change_shows_once_the_built_feed_expires(): void {
@@ -167,12 +198,13 @@ final class RssFeedItemsTest extends TestCase {
 
 		// The built feed lives 15 minutes at most; once it has expired the
 		// feed shows the new price.
-		$names = $this->built_feed_names();
-		self::assertCount( 1, $names );
-		self::assertLessThanOrEqual( time() + 15 * MINUTE_IN_SECONDS, (int) get_option( '_transient_timeout_' . $names[0] ) );
-		update_option( '_transient_timeout_' . $names[0], time() - 1, false );
+		self::assertCount( 1, $this->stored );
+		$name = array_key_first( $this->stored );
+		$this->assert_kept_at_most_the_cache_time( $name );
+		delete_transient( $name );
 
 		self::assertSame( '12.00', $this->first_price( $this->render_feed( $address ) ) );
+		self::assertSame( 2, $this->builds );
 	}
 
 	public function test_an_address_outside_the_fixed_sets_stores_nothing_new(): void {
@@ -180,14 +212,15 @@ final class RssFeedItemsTest extends TestCase {
 		$this->product( $slug, 'CON-526 bound product' );
 
 		$this->render_feed( array( 'category' => 'con526-no-such-category' ) );
-		self::assertSame( array(), $this->built_feed_names(), 'an unknown category' );
+		self::assertSame( array(), $this->stored, 'an unknown category' );
 		self::assertSame( 0, $this->builds );
 
 		foreach ( array( 'name', 'NAME', 'price', 'rand', '' ) as $order_by ) {
 			$this->render_feed( array( 'category' => $slug, 'order_by' => $order_by, 'order' => 'asc' ) );
 		}
 		// name and NAME are one sort; price, rand and none are no sort.
-		self::assertCount( 2, $this->built_feed_names() );
+		self::assertCount( 2, $this->stored );
+		self::assertSame( 2, $this->builds );
 	}
 
 	public function test_a_signed_in_visitor_neither_reads_nor_stores_the_built_feed(): void {
@@ -207,9 +240,8 @@ final class RssFeedItemsTest extends TestCase {
 			$this->render_feed( array( 'category' => $slug ) );
 			$this->render_feed( array( 'category' => $slug ) );
 			self::assertSame( 2, $this->builds );
-			self::assertSame( array(), $this->built_feed_names() );
+			self::assertSame( array(), $this->stored );
 		} finally {
-			wp_set_current_user( 0 );
 			require_once ABSPATH . 'wp-admin/includes/user.php';
 			wp_delete_user( $user );
 		}
@@ -355,33 +387,16 @@ final class RssFeedItemsTest extends TestCase {
 		return (string) preg_replace( '/^(\d+\.\d{2}).*$/s', '$1', $price );
 	}
 
+	/**
+	 * A stored feed expires within FEED_CACHE_SECONDS.
+	 */
+	private function assert_kept_at_most_the_cache_time( ?string $name ): void {
+		self::assertNotNull( $name );
+		self::assertGreaterThan( 0, $this->stored[ $name ] );
+		self::assertLessThanOrEqual( Rss::FEED_CACHE_SECONDS, $this->stored[ $name ] );
+	}
+
 	private function without_build_date( string $xml ): string {
 		return (string) preg_replace( '#<lastBuildDate>.*?</lastBuildDate>#s', '', $xml );
-	}
-
-	/**
-	 * The transient names of the feeds the store keeps now.
-	 *
-	 * @return list<string>
-	 */
-	private function built_feed_names(): array {
-		global $wpdb;
-		$prefix = '_transient_' . Rss::FEED_CACHE_PREFIX;
-		$names  = $wpdb->get_col(
-			$wpdb->prepare(
-				"SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s",
-				$wpdb->esc_like( $prefix ) . '%'
-			)
-		);
-		return array_map(
-			static fn ( string $name ): string => substr( $name, strlen( '_transient_' ) ),
-			array_values( $names )
-		);
-	}
-
-	private function forget_built_feeds(): void {
-		foreach ( $this->built_feed_names() as $name ) {
-			delete_transient( $name );
-		}
 	}
 }

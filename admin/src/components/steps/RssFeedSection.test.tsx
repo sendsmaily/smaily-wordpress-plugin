@@ -8,6 +8,7 @@ import { Step5Integrations } from './Step5Integrations';
 
 const rss: RssFeedBootData = {
   baseUrl: 'https://shop.test/smaily-rss-feed',
+  maxLimit: 250,
   categories: [
     { slug: 'hoodies', name: 'Hoodies' },
     { slug: 'tshirts', name: 'T-shirts' },

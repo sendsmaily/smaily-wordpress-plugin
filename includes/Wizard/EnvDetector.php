@@ -488,6 +488,8 @@ class EnvDetector {
 
 		return array(
 			'baseUrl'    => \Smaily_Connect\Integrations\WooCommerce\Rss::make_rss_feed_url(),
+			// CON-526 — the most products a feed lists; the Limit field's maximum.
+			'maxLimit'   => \Smaily_Connect\Integrations\WooCommerce\Rss::MAX_FEED_ITEMS,
 			'categories' => $this->rss_categories(),
 			'defaults'   => array(
 				'limit'    => (int) get_option(

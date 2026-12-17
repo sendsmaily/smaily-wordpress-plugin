@@ -184,12 +184,7 @@ class Rss {
 				'current_price' => $current_price,
 				'regular_price' => $regular_price,
 				'discount'      => Helper::calculate_discount( $current_price, $regular_price ),
-				'url'           => $item['url'],
-				'title'         => $item['title'],
-				'created_at'    => $item['created_at'],
-				'enclosure_url' => $item['enclosure_url'],
-				'description'   => $item['description'],
-			);
+			) + array_diff_key( $item, array( 'prices' => 0 ) );
 		}
 
 		return $items;
@@ -202,11 +197,12 @@ class Rss {
 	 * The key holds only values from fixed sets: the category is one of the
 	 * store's product categories (an unknown one lists nothing and stores
 	 * nothing), the sort one of FEED_ORDER_BY or none, the order ASC or
-	 * DESC, plus the language and the currency the store answers in and
-	 * the plugin version (an update never reads an older shape). The
-	 * limit and the tax rate are applied after the cache. A signed-in
-	 * visitor may see prices of their own (a member discount, a VAT
-	 * exemption), so their request neither reads nor stores the cache.
+	 * DESC (DESC without a sort), plus the language and the currency the
+	 * store answers in and the plugin version (an update never reads an
+	 * older shape). The limit and the tax rate are applied after the
+	 * cache. A signed-in visitor may see prices of their own (a member
+	 * discount, a VAT exemption), so their request neither reads nor
+	 * stores the cache.
 	 *
 	 * @param string $category
 	 * @param string $order_by
@@ -215,17 +211,19 @@ class Rss {
 	 */
 	private static function cached_items( string $category, string $order_by, string $order ): array {
 		if ( $category !== '' ) {
-			$term = get_term_by( 'slug', $category, 'product_cat' );
-			if ( ! $term instanceof \WP_Term ) {
+			// The slug get_term_by() looks the category up by; a name with
+			// no slug in it is no category of the store.
+			$category = sanitize_title( $category );
+			if ( $category === '' ) {
 				return array();
 			}
-			$category = $term->slug;
 		}
 		$order_by = in_array( strtolower( $order_by ), self::FEED_ORDER_BY, true ) ? strtolower( $order_by ) : '';
-		$order    = strtoupper( $order ) === 'ASC' ? 'ASC' : 'DESC';
+		// Without a sort the order changes nothing, so it is one feed.
+		$order = $order_by !== '' && strtoupper( $order ) === 'ASC' ? 'ASC' : 'DESC';
 
 		if ( is_user_logged_in() ) {
-			return self::build_items( $category, $order_by, $order );
+			return self::category_exists( $category ) ? self::build_items( $category, $order_by, $order ) : array();
 		}
 
 		$key    = self::FEED_CACHE_PREFIX . md5( (string) wp_json_encode( array( SMAILY_CONNECT_VERSION, $category, $order_by, $order, get_locale(), get_woocommerce_currency() ) ) );
@@ -233,11 +231,25 @@ class Rss {
 		if ( is_array( $cached ) ) {
 			return $cached;
 		}
+		if ( ! self::category_exists( $category ) ) {
+			return array();
+		}
 
 		$items = self::build_items( $category, $order_by, $order );
 		set_transient( $key, $items, self::FEED_CACHE_SECONDS );
 
 		return $items;
+	}
+
+	/**
+	 * Whether a category slug is one of the store's product categories
+	 * ('' — no category — always is).
+	 *
+	 * @param string $category
+	 * @return bool
+	 */
+	private static function category_exists( string $category ): bool {
+		return $category === '' || get_term_by( 'slug', $category, 'product_cat' ) instanceof \WP_Term;
 	}
 
 	/**
@@ -251,10 +263,8 @@ class Rss {
 	private static function build_items( string $category, string $order_by, string $order ): array {
 		$products = Data_Handler::get_products( $category, self::MAX_FEED_ITEMS, $order_by, $order );
 		$items    = array();
-		foreach ( $products as $prod ) {
-			$product = function_exists( 'wc_get_product' ) ? wc_get_product( $prod->get_id() ) : new WC_Product( $prod->get_id() );
-
-			if ( $product === false || $product === null ) {
+		foreach ( $products as $product ) {
+			if ( ! $product instanceof WC_Product ) {
 				continue;
 			}
 

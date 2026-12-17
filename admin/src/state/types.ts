@@ -322,6 +322,8 @@ export interface RssFeedBootData {
    * `https://store/?smaily-rss-feed=true`.
    */
   baseUrl: string;
+  /** The most products a feed lists (Rss::MAX_FEED_ITEMS) — the Limit field's maximum. */
+  maxLimit: number;
   /** Product categories for the feed filter, alphabetical. */
   categories: Array<{ slug: string; name: string }>;
   /** Prefill — the merchant's previously-saved legacy RSS option values. */
