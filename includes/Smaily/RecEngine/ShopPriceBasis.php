@@ -70,6 +70,31 @@ class ShopPriceBasis {
 			return $price;
 		}
 
+		return self::as_guest(
+			static function () use ( $product, $price ): float {
+				$args  = array(
+					'price' => $price,
+					'qty'   => 1,
+				);
+				$shown = wc_prices_include_tax() ? wc_get_price_excluding_tax( $product, $args ) : wc_get_price_including_tax( $product, $args );
+				return round( (float) $shown, wc_get_price_decimals() );
+			}
+		);
+	}
+
+	/**
+	 * Run $compute as WooCommerce prices for a guest: no current customer
+	 * (no VAT exemption, no address) and the tax location pinned to the
+	 * store's base, both put back after. Also what the product RSS feed
+	 * builds the prices it stores with (3.32.0 audit L3).
+	 *
+	 * @template T
+	 *
+	 * @param callable(): T $compute
+	 *
+	 * @return T
+	 */
+	public static function as_guest( callable $compute ) {
 		$woocommerce = WC();
 		$customer    = $woocommerce->customer;
 		$base        = static function (): array {
@@ -81,12 +106,7 @@ class ShopPriceBasis {
 		$woocommerce->customer = null;
 		add_filter( 'woocommerce_get_tax_location', $base, PHP_INT_MAX );
 		try {
-			$args  = array(
-				'price' => $price,
-				'qty'   => 1,
-			);
-			$shown = wc_prices_include_tax() ? wc_get_price_excluding_tax( $product, $args ) : wc_get_price_including_tax( $product, $args );
-			return round( (float) $shown, wc_get_price_decimals() );
+			return $compute();
 		} finally {
 			remove_filter( 'woocommerce_get_tax_location', $base, PHP_INT_MAX );
 			$woocommerce->customer = $customer;

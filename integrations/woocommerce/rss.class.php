@@ -4,6 +4,7 @@ namespace Smaily_Connect\Integrations\WooCommerce;
 
 defined( 'ABSPATH' ) || exit;
 
+use Smaily\Connect\Smaily\RecEngine\ShopPriceBasis;
 use WC_Product;
 
 class Rss {
@@ -202,7 +203,11 @@ class Rss {
 	 * older shape). The limit and the tax rate are applied after the
 	 * cache. A signed-in visitor may see prices of their own (a member
 	 * discount, a VAT exemption), so their request neither reads nor
-	 * stores the cache.
+	 * stores the cache. A guest's prices are built as the shop shows them
+	 * to a guest on the store's base location (ShopPriceBasis::as_guest()),
+	 * and only a request without a WooCommerce session stores them: a
+	 * session's cart can still meet a Discount Rules condition (3.32.0
+	 * audit L3).
 	 *
 	 * @param string $category
 	 * @param string $order_by
@@ -223,7 +228,7 @@ class Rss {
 		$order = $order_by !== '' && strtoupper( $order ) === 'ASC' ? 'ASC' : 'DESC';
 
 		if ( is_user_logged_in() ) {
-			return self::category_exists( $category ) ? self::build_items( $category, $order_by, $order ) : array();
+			return self::category_exists( $category ) ? self::build_items( $category, $order_by, $order, false ) : array();
 		}
 
 		$key    = self::FEED_CACHE_PREFIX . md5( (string) wp_json_encode( array( SMAILY_CONNECT_VERSION, $category, $order_by, $order, get_locale(), get_woocommerce_currency() ) ) );
@@ -235,8 +240,11 @@ class Rss {
 			return array();
 		}
 
-		$items = self::build_items( $category, $order_by, $order );
-		set_transient( $key, $items, self::FEED_CACHE_SECONDS );
+		$items   = self::build_items( $category, $order_by, $order, true );
+		$session = WC()->session;
+		if ( ! ( $session instanceof \WC_Session_Handler && $session->has_session() ) ) {
+			set_transient( $key, $items, self::FEED_CACHE_SECONDS );
+		}
 
 		return $items;
 	}
@@ -258,9 +266,10 @@ class Rss {
 	 * @param string $category
 	 * @param string $order_by
 	 * @param string $order
+	 * @param bool $as_guest Prices as the shop shows them to a guest (ShopPriceBasis::as_guest()).
 	 * @return list<array{prices: array{current: float, current_excl_tax: float, regular: float, regular_excl_tax: float, rules_discount: float}, url: string, title: string, created_at: string, enclosure_url: string, description: string}>
 	 */
-	private static function build_items( string $category, string $order_by, string $order ): array {
+	private static function build_items( string $category, string $order_by, string $order, bool $as_guest ): array {
 		$products = Data_Handler::get_products( $category, self::MAX_FEED_ITEMS, $order_by, $order );
 		$items    = array();
 		foreach ( $products as $product ) {
@@ -275,7 +284,7 @@ class Rss {
 			}
 
 			$items[] = array(
-				'prices'        => Helper::price_parts( $product ),
+				'prices'        => $as_guest ? ShopPriceBasis::as_guest( static fn (): array => Helper::price_parts( $product ) ) : Helper::price_parts( $product ),
 				'url'           => $url,
 				'title'         => self::plain_text( $product->get_title() ),
 				'created_at'    => $product->get_date_created()->format( DATE_RSS ),
