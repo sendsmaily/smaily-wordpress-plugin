@@ -14525,3 +14525,38 @@ PRO-3988, CON-520, PRO-3981. Pinned by `BackfillJobTest`,
 `BackfillEndpointTest`, `EventQueueTest`, `EventLog.test.tsx`,
 `tests/Integration/RecEngineEventsTest.php` and
 `tests/Integration/ContactBackfillAudienceTest.php`.
+
+### CON-89 — The committed translation catalogs come from one WP-CLI major (2026-12-17)
+
+**Context:** the wp-env cli image (`wordpress:cli`, unpinned) moved to
+WP-CLI 3.0.1, and every `bin/build-i18n.sh` run in it rewrote the committed
+`languages/smaily-connect.pot` and `-et.po` wholesale: another header order,
+a line number on every reference, three entries dropped. The 3.31.0 release
+gate threw the rewrite away and shipped only the rebuilt `.mo` / `.json`;
+every later run would bring the same noise. CI's release build runs the
+script on the host with the dev vendor's WP-CLI, which was 2.12.0.
+**Decision:**
+- **One regeneration, in its own commit.** The catalogs are taken from a
+  WP-CLI 3 run in the dev cli container: 918 → 915 entries, no `msgstr`
+  changed; the three dropped msgids are strings of the removed
+  newsletter-form workflow menu that no source file uses.
+- **The script refuses any other major.** `bin/build-i18n.sh` reads
+  `wp --version` (container or `WP_CLI_BIN`) into a variable and stops
+  before it touches a file when the major is not `WP_CLI_MAJOR` (3).
+  Moving to a new major is a regeneration commit that moves the number.
+- **The dev vendor is on WP-CLI 3 too** (`wp-cli/wp-cli-bundle` `^3.0`), so
+  `release.yml`'s host run passes the check; on the Mac it wrote catalogs
+  byte-identical to the container's.
+- **A date-only change is not a change.** A catalog whose only difference
+  is the header's `POT-Creation-Date` / `PO-Revision-Date` is put back as
+  committed, so a run with no string change leaves git clean.
+**Rationale:** the committed catalogs are build inputs that reviewers read
+in diffs; a diff should show string changes only, and a tool change should
+show up as one deliberate commit, never as noise in an unrelated one.
+**Alternatives:** pinning WP-CLI 2.x for the script (the container image is
+not pinned and already moved; a pin would be a second WP-CLI to keep);
+keeping the old catalogs and restoring them after every run (the 3.31.0
+gate's workaround — it keeps the obsolete entries forever).
+**Relationships:** CON-321 (the host run that rewrote the catalogs with
+another WP-CLI), the 2026-11-27 `grep -q` / `pipefail` fix in the same
+script.

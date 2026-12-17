@@ -1358,21 +1358,32 @@ WRONG for this, so use **`bin/build-i18n.sh`** (it needs the wp-env container):
   printed OK. The script now reads the help into a variable and stops when it
   cannot read it, and fails — restoring the `.pot`/`.po` — when the `.po` loses
   more than 10% of its msgids in a run.
-- **A worktree the dev container does not mount cannot use the default run, and
-  the host run is not a substitute for a commit** (CON-321, 2026-11-17):
-  `WP_CLI_BIN=vendor/bin/wp bash bin/build-i18n.sh` on the Mac (newer wp-cli,
-  PHP 8.5) rewrote the committed `.pot`/`-et.po` wholesale — other entry order,
-  header, every line reference (≈5,000 changed lines for one new string).
-  From such a worktree, add the new entries to both files by hand and leave the
-  full regeneration to a run in the container.
-- **The container run now rewrites the catalogs too — WP-CLI 3.0.1** (3.31.0
-  gate, 2026-12-11): the rebuilt `wordpress:cli` image carries WP-CLI 3.0.1, and
-  its `bin/build-i18n.sh` run rewrote the committed `.pot`/`-et.po` wholesale
-  (header order, every line reference, three obsolete legacy autoresponder
-  msgids dropped — 915 against 918). Until it is decided (pin WP-CLI 2.x for the
-  script, or accept one regeneration commit — STATUS handoff): keep the
-  committed `.pot`/`-et.po` (`git checkout` them after the run) and ship only
-  the rebuilt `*.mo`/`*.json`, as the 3.31.0 gate did.
+- **A worktree the dev container does not mount cannot use the default run —
+  use the host run there** (CON-321, CON-89): since the dev vendor's
+  `wp-cli/wp-cli-bundle` is on `^3.0`, `WP_CLI_BIN=vendor/bin/wp bash
+  bin/build-i18n.sh` on the Mac (PHP 8.5) writes catalogs byte-identical to
+  the container run's (2026-12-17). Before that the host's WP-CLI 2.12.0
+  against the container's older 2.x rewrote them wholesale — ≈5,000 changed
+  lines for one new string (2026-11-17).
+- **The committed catalogs are WP-CLI 3's output, and the script refuses any
+  other major** (CON-89, 2026-12-17): the `wordpress:cli` image moved to
+  WP-CLI 3.0.1 (3.31.0 gate), whose run rewrote the `.pot`/`-et.po` wholesale
+  (header order, a line number on every reference). That rewrite was taken
+  once, in its own commit: 918 → 915 entries, the three dropped ones strings
+  of the removed newsletter-form workflow menu, no translation changed. The
+  dev vendor moved to WP-CLI 3 with it, so CI's host run (`release.yml`,
+  `WP_CLI_BIN=vendor/bin/wp`) is on the same major. `bin/build-i18n.sh` reads
+  `wp --version` into a variable and stops before it touches a file when the
+  major is not `WP_CLI_MAJOR` (3), naming both versions. When a new major
+  arrives: regenerate in its own commit, check that no translation was lost
+  (`msgattrib --translated` before and after), and move `WP_CLI_MAJOR` with
+  it. A run whose only catalog change is the header's date stamp puts the
+  committed file back, so a run with no string change leaves git clean.
+- **On the Mac the old admin JSON is deleted inside the container**
+  (2026-12-17): a file the container has seen and the host deletes cannot be
+  created again from the container for a few seconds on the Colima mount —
+  make-json printed "Could not create file" and "Created 0 files" whenever a
+  previous run's JSON was there. The script's `in_tree` runs that `rm` where make-json writes.
 
 ### Cutting a release ZIP + GH release (official repo; local build = the reference)
 **A release is cut in the official repository `sendsmaily/smaily-wordpress-plugin`
