@@ -6,7 +6,7 @@ Requires at least: 6.6
 Tested up to: 7.2
 WC requires at least: 6.9
 WC tested up to: 10.7
-Stable tag: 3.32.0
+Stable tag: 3.33.0
 License: GPLv3 or later
 
 Connect WordPress and WooCommerce to Smaily to collect subscribers, automate emails and add optional personalized product recommendations.
@@ -199,6 +199,15 @@ Use the [Smaily Connect documentation](https://smaily.com/connect-woo/) for setu
 
 The latest releases are listed here. Earlier releases are listed at https://github.com/sendsmaily/smaily-wordpress-plugin/releases
 
+= 3.33.0 =
+* Added: a store that is not connected to Campaign Intelligence can offer "Notify me when it's back" and send the back-in-stock email itself, through a Smaily automation workflow. Switch on the new Back-in-stock alert card in Smaily Connect → Settings → WooCommerce and choose its workflow per language. A logged-in shopper who has given your store marketing email consent can ask, and so can a guest. When the product can be ordered again, the store sends one email per request, only to an address your Smaily account holds as a subscribed contact, and not to a shopper who has bought the product since asking.
+* Added: the store keeps a guest's request only when Smaily holds the address as subscribed. It deletes the request when its email has gone, when the address unsubscribes, is deleted or reports spam in Smaily, or 30 days after an unanswered request closes at 90 days. WordPress's personal data export and erasure cover the requests.
+* Added: the store's own back-in-stock email can send a single-use discount code (Send a discount code), like the welcome, first-order and abandoned-cart emails.
+* Changed: when you connect Campaign Intelligence, the store sends the back-in-stock requests it holds to Campaign Intelligence once, after the products import that the connection starts has finished, each with the time it was made, and stops its own email, so nobody gets two. Guests' requests go at most 400 an hour. If the store's own alert was switched on, Campaign Intelligence's "Notify me when it's back" button is switched on too. When you disconnect, the store's own email takes over the logged-in shoppers' open requests.
+* Changed: the switch for the "Notify me when it's back" button is on Campaign Intelligence's back-in-stock card in Smaily Connect → Settings → WooCommerce, beside that email's workflow; the separate card on the Campaign Intelligence tab is gone. A button that was on stays on.
+* Fixed: a personal-data erasure or export during a database error no longer passes over the store's record of an unsubscribe made in Smaily. The erasure reports the record as kept and asks you to run it again, and the export stops with an error instead of leaving the record out.
+* Docs: the merchant guide describes the store's own back-in-stock alert, its hand-over to Campaign Intelligence, and the product RSS feed card's five controls and Copy button.
+
 = 3.32.0 =
 * Fixed: on a WPML store, Campaign Intelligence receives each translation's own product link and name. Earlier versions sent every translation the original language's address with only the language prefix changed, so a recommendation in an email could open the wrong page.
 * Fixed: a scheduled sale price that starts or ends reaches Campaign Intelligence with the product's current price and compare price.
@@ -352,6 +361,9 @@ The latest releases are listed here. Earlier releases are listed at https://gith
 * Updated to the Smaily Campaign Intelligence API contract v1.29.0.
 
 == Upgrade Notice ==
+
+= 3.33.0 =
+Without Campaign Intelligence, your store can send its own back-in-stock email to logged-in shoppers and guests, with an optional discount code; the button switch moves onto the back-in-stock card in Settings → WooCommerce.
 
 = 3.32.0 =
 Campaign Intelligence gets each WPML translation's own product link and the sale prices that start or end (your products are sent once more after the update), and the RSS feed lists up to 250 products.
