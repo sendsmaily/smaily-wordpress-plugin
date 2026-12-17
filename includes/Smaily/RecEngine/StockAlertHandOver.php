@@ -19,7 +19,9 @@ use Smaily\Connect\Smaily\RecEngine\Support\IsoDate;
 use Smaily\Connect\Smaily\StockAlertEmail;
 use Smaily\Connect\Smaily\StockAlertGuests;
 use Smaily\Connect\Support\DebugLog;
-use Smaily\Connect\Support\UpgradeLock;
+use Smaily\Connect\Support\OptionLock;
+use Smaily\Connect\Support\Options;
+use Smaily\Connect\Support\ScheduledActions;
 
 /**
  * Contract §6c rule 10 (CON-515, 3 of 3): a store without Campaign
@@ -31,21 +33,27 @@ use Smaily\Connect\Support\UpgradeLock;
  *     (RecEngineSettings::store()) records its time in OPTION. Every request
  *     made before it is the store's own.
  *   - Until the hand-over, a restock still sends the store's own email for
- *     those requests (StockAlerts::on_restock(), own_until()); a request made
- *     after the connection goes the engine's way.
- *   - after_products_import(): the hand-over waits for a completed products
- *     import (the engine refuses a request for a product it does not know,
- *     and the import on connect is held back first). It then runs in its own
- *     Action Scheduler job (HOOK).
- *   - run(): each open signed-in request made before the connection goes as
- *     a `stock_alert.request` row, with its own time and consent; each open
- *     guest request (StockAlertGuests) as a `stock_alert.guest_request`
- *     row, and the guest's row is deleted — the engine path keeps no copy of
- *     a typed address (rule 8). StockAlertFlusher sends them as any other.
- *     When the store's own email was switched on, the Campaign Intelligence
- *     button switch (StockAlerts::OPTION_ENABLED) is switched on. OPTION
- *     then records the hand-over: once per connection.
- *   - The restock job and the hand-over take one lock (lock()), so each
+ *     those requests (StockAlerts::on_restock(), own_until()) — except a
+ *     signed-in request an earlier pass already handed over
+ *     (handed_over_through()); a request made after the connection goes the
+ *     engine's way.
+ *   - after_import(): the hand-over waits for a completed products import
+ *     (the engine refuses a request for a product it does not know, and the
+ *     import on connect is held back first). It then runs in its own Action
+ *     Scheduler job (HOOK).
+ *   - run(): one pass reads at most PASS_LIMIT open requests. Each open
+ *     signed-in request made before the connection goes as a
+ *     `stock_alert.request` row, with its own time and consent, and OPTION
+ *     records the last one's id (`handed_over_through`); then each open
+ *     guest request (StockAlertGuests) as a `stock_alert.guest_request` row,
+ *     and the guests' rows are deleted — the engine path keeps no copy of a
+ *     typed address (rule 8). StockAlertFlusher sends them as any other. A
+ *     full pass queues the next pass as a new job, so a run stays well
+ *     inside the lock's TTL. The pass that finds fewer: when the store's own
+ *     email was switched on, the Campaign Intelligence button switch
+ *     (StockAlerts::OPTION_ENABLED) is switched on, and OPTION records the
+ *     hand-over — once per connection.
+ *   - The restock job and every pass take one lock (lock()), so each
  *     request goes one way only.
  *   - Disconnect deletes OPTION (forget()): the store's own email takes the
  *     open signed-in requests the store still holds, and a new connection
@@ -54,7 +62,8 @@ use Smaily\Connect\Support\UpgradeLock;
 final class StockAlertHandOver {
 
 	/**
-	 * `{connected_at}` while the hand-over waits, `{connected_at,
+	 * `{connected_at}` while the hand-over waits (plus `handed_over_through`
+	 * once a pass handed signed-in requests over), `{connected_at,
 	 * handed_over_at}` once done. Absent: not connected, or connected before
 	 * this release (nothing to hand over). Autoload off; uninstall deletes it.
 	 */
@@ -72,6 +81,9 @@ final class StockAlertHandOver {
 	/** Seconds before a job that found the lock taken runs again. */
 	public const RETRY_SECONDS = 60;
 
+	/** Open requests one pass reads at most. */
+	public const PASS_LIMIT = 500;
+
 	/** §6c `source` of a request the store held before it was connected. */
 	public const SOURCE_IMPORT = 'import';
 
@@ -81,10 +93,16 @@ final class StockAlertHandOver {
 
 	private StockAlertRequests $requests;
 
-	public function __construct( RecEngineSettings $settings, IngestQueue $queue, StockAlertRequests $requests ) {
-		$this->settings = $settings;
-		$this->queue    = $queue;
-		$this->requests = $requests;
+	private int $pass_limit;
+
+	/**
+	 * @param int $pass_limit Open requests one pass reads (PASS_LIMIT; tests pass fewer).
+	 */
+	public function __construct( RecEngineSettings $settings, IngestQueue $queue, StockAlertRequests $requests, int $pass_limit = self::PASS_LIMIT ) {
+		$this->settings   = $settings;
+		$this->queue      = $queue;
+		$this->requests   = $requests;
+		$this->pass_limit = max( 1, $pass_limit );
 	}
 
 	/** A new connection: the requests made until now wait for the hand-over. */
@@ -108,12 +126,8 @@ final class StockAlertHandOver {
 		if ( ! $settings->is_connected() ) {
 			return PHP_INT_MAX;
 		}
-		if ( $fresh ) {
-			wp_cache_delete( self::OPTION, 'options' );
-			wp_cache_delete( 'notoptions', 'options' );
-		}
-		$state = get_option( self::OPTION, array() );
-		if ( ! is_array( $state ) || isset( $state['handed_over_at'] ) ) {
+		$state = self::state( $fresh );
+		if ( $state === null || isset( $state['handed_over_at'] ) ) {
 			return null;
 		}
 		$connected_at = (int) ( $state['connected_at'] ?? 0 );
@@ -121,17 +135,34 @@ final class StockAlertHandOver {
 		return $connected_at > 0 ? $connected_at : null;
 	}
 
-	/** The lock the hand-over and the restock job take (an option row, as UpgradeLock). */
-	public static function lock(): UpgradeLock {
-		return new UpgradeLock( self::LOCK, self::LOCK_TTL );
+	/**
+	 * The highest id of a signed-in request a pass already handed over
+	 * (0: none): of the requests own_until() gives the store's email, one
+	 * with this id or lower went to the engine. Read after own_until(), in
+	 * the same lock.
+	 *
+	 * @param bool $fresh Read past this request's option cache — inside the lock.
+	 */
+	public static function handed_over_through( RecEngineSettings $settings, bool $fresh = false ): int {
+		if ( ! $settings->is_connected() ) {
+			return 0;
+		}
+		$state = self::state( $fresh );
+
+		return $state !== null ? (int) ( $state['handed_over_through'] ?? 0 ) : 0;
+	}
+
+	/** The lock the hand-over and the restock job take (an option row). */
+	public static function lock(): OptionLock {
+		return new OptionLock( self::LOCK, self::LOCK_TTL );
 	}
 
 	/**
-	 * A products import's tick ended: once it completed, the hand-over job
-	 * is queued — while one is due.
+	 * An import's tick ended: once a products import completed, the
+	 * hand-over job is queued — while one is due.
 	 */
-	public function after_products_import(): void {
-		if ( ! $this->settings->is_connected() || self::own_until( $this->settings ) === null ) {
+	public function after_import( string $job_type ): void {
+		if ( $job_type !== 'products' || ! $this->settings->is_connected() || self::own_until( $this->settings ) === null ) {
 			return;
 		}
 		$row = AbstractBackfillJob::read_state( 'products' );
@@ -140,7 +171,7 @@ final class StockAlertHandOver {
 		}
 	}
 
-	/** The HOOK job: hand the store's requests over, once per connection. */
+	/** The HOOK job: one pass of the hand-over, once per connection. */
 	public function run(): void {
 		if ( ! $this->settings->is_connected() ) {
 			return;
@@ -156,51 +187,71 @@ final class StockAlertHandOver {
 			if ( $until === null ) {
 				return;
 			}
+			$through = self::handed_over_through( $this->settings );
 
 			$sent   = 0;
 			$failed = 0;
-			foreach ( $this->requests->open_before( gmdate( 'Y-m-d H:i:s', $until ) ) as $request ) {
-				$queued = $this->enqueue(
+			$users  = $this->requests->open_before( gmdate( 'Y-m-d H:i:s', $until ), $through, $this->pass_limit );
+			foreach ( $users as $request ) {
+				$queued = StockAlertFlusher::enqueue_row(
+					$this->queue,
 					StockAlertFlusher::EVENT_REQUEST,
 					(string) (int) $request['user_id'],
-					array(
-						'action'            => StockAlertFlusher::ACTION_REQUEST,
-						'user_id'           => (int) $request['user_id'],
-						'product_id'        => (int) $request['product_id'],
-						'requested_at'      => self::time_z( (string) $request['requested_at'] ),
-						'marketing_consent' => (int) $request['marketing_consent'] === 1,
-						'source'            => self::SOURCE_IMPORT,
+					StockAlertFlusher::request_payload(
+						(int) $request['user_id'],
+						(int) $request['product_id'],
+						self::time_z( (string) $request['requested_at'] ),
+						(int) $request['marketing_consent'] === 1,
+						self::SOURCE_IMPORT
 					)
 				);
-				$queued ? ++$sent : ++$failed;
+				if ( ! $queued ) {
+					++$failed;
+					continue;
+				}
+				++$sent;
+				if ( $failed === 0 ) {
+					// The next pass, or a retry, starts after it.
+					$through = (int) $request['id'];
+				}
 			}
 
-			$guests = StockAlertGuests::when_ready();
-			foreach ( $guests !== null ? $guests->open_all() : array() as $request ) {
+			$read   = count( $users );
+			$guests = $read < $this->pass_limit ? StockAlertGuests::when_ready() : null;
+			$handed = array();
+			foreach ( $guests !== null ? $guests->open_all( $this->pass_limit - $read ) : array() as $request ) {
+				++$read;
 				$email  = (string) $request['email'];
-				$queued = $this->enqueue(
+				$queued = StockAlertFlusher::enqueue_row(
+					$this->queue,
 					StockAlertFlusher::EVENT_GUEST_REQUEST,
 					PrivacyRequests::anonymous_id( $email ),
-					array(
-						'action'         => StockAlertFlusher::ACTION_REQUEST,
-						'customer_email' => $email,
-						'product_id'     => (int) $request['product_id'],
-						'requested_at'   => self::time_z( (string) $request['requested_at'] ),
-						'source'         => self::SOURCE_IMPORT,
-					)
+					StockAlertFlusher::guest_request_payload( $email, (int) $request['product_id'], self::time_z( (string) $request['requested_at'] ), self::SOURCE_IMPORT )
 				);
 				if ( $queued ) {
-					$guests->delete_open( (int) $request['id'] );
-					++$sent;
+					$handed[] = (int) $request['id'];
 				} else {
 					++$failed;
 				}
 			}
+			if ( $guests !== null && $handed !== array() ) {
+				$guests->delete_open( $handed );
+				$sent += count( $handed );
+			}
 
 			DebugLog::write( sprintf( '[smaily-connect stock-alerts] hand-over: %d requests queued for Campaign Intelligence, %d not queued', $sent, $failed ) );
-			if ( $failed > 0 ) {
-				// The queue could not take them: the next job tries again.
-				self::schedule( self::RETRY_SECONDS );
+			if ( $failed > 0 || $read >= $this->pass_limit ) {
+				// The queue could not take them (the next job tries again), or
+				// more may wait (the next pass, in a new job).
+				update_option(
+					self::OPTION,
+					array(
+						'connected_at'        => $until,
+						'handed_over_through' => $through,
+					),
+					false
+				);
+				self::schedule( $failed > 0 ? self::RETRY_SECONDS : 0 );
 				return;
 			}
 
@@ -220,19 +271,20 @@ final class StockAlertHandOver {
 		}
 	}
 
-	/** Queue the hand-over job unless one waits. */
-	private static function schedule( int $delay ): void {
-		if ( ! function_exists( 'as_schedule_single_action' ) || AbstractBackfillJob::action_pending( self::HOOK, StockAlertEmail::AS_GROUP ) ) {
-			return;
-		}
-		as_schedule_single_action( time() + $delay, self::HOOK, array(), StockAlertEmail::AS_GROUP );
+	/**
+	 * OPTION, null when absent or not an array.
+	 *
+	 * @return array<string, mixed>|null
+	 */
+	private static function state( bool $fresh ): ?array {
+		$state = $fresh ? Options::read_fresh( self::OPTION, array() ) : get_option( self::OPTION, array() );
+
+		return is_array( $state ) ? $state : null;
 	}
 
-	/**
-	 * @param array<string, mixed> $payload
-	 */
-	private function enqueue( string $event_type, string $entity_id, array $payload ): bool {
-		return null !== $this->queue->enqueue( $event_type, $entity_id, $payload, null, StockAlertFlusher::FLUSH_HOOK, StockAlertFlusher::AS_GROUP );
+	/** Queue the hand-over job unless one waits. */
+	private static function schedule( int $delay ): void {
+		ScheduledActions::schedule_unless_pending( self::HOOK, StockAlertEmail::AS_GROUP, array(), $delay );
 	}
 
 	/** A stored UTC 'Y-m-d H:i:s' as §6c's Z time. */

@@ -91,6 +91,51 @@ class StockAlertFlusher extends AbstractD6Flusher {
 	}
 
 	/**
+	 * A logged-in shopper's request row (EVENT_REQUEST) — the storefront's
+	 * and the hand-over's (CON-515) one shape.
+	 *
+	 * @param string $requested_at §6c Z time (IsoDate).
+	 * @return array<string, mixed>
+	 */
+	public static function request_payload( int $user_id, int $product_id, string $requested_at, bool $marketing_consent, string $source ): array {
+		return array(
+			'action'            => self::ACTION_REQUEST,
+			'user_id'           => $user_id,
+			'product_id'        => $product_id,
+			'requested_at'      => $requested_at,
+			'marketing_consent' => $marketing_consent,
+			'source'            => $source,
+		);
+	}
+
+	/**
+	 * A guest's request row (EVENT_GUEST_REQUEST): the typed address lives
+	 * only here (rule 8).
+	 *
+	 * @param string $requested_at §6c Z time (IsoDate).
+	 * @return array<string, mixed>
+	 */
+	public static function guest_request_payload( string $email, int $product_id, string $requested_at, string $source ): array {
+		return array(
+			'action'         => self::ACTION_REQUEST,
+			'customer_email' => $email,
+			'product_id'     => $product_id,
+			'requested_at'   => $requested_at,
+			'source'         => $source,
+		);
+	}
+
+	/**
+	 * Queue one row for this flusher's hook and group.
+	 *
+	 * @param array<string, mixed> $payload
+	 * @return bool False when the queue could not take it.
+	 */
+	public static function enqueue_row( IngestQueue $queue, string $event_type, string $entity_id, array $payload ): bool {
+		return null !== $queue->enqueue( $event_type, $entity_id, $payload, null, self::FLUSH_HOOK, self::AS_GROUP );
+	}
+
+	/**
 	 * One flush in queue order, then the finished guest rows are deleted.
 	 *
 	 * @return array{processed: int, sent: int, failed: int, retried: int, skipped: int}

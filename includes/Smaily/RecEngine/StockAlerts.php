@@ -22,9 +22,9 @@ use Smaily\Connect\Smaily\RecEngine\Support\SkuResolver;
 use Smaily\Connect\Smaily\StockAlertEmail;
 use Smaily\Connect\Smaily\StockAlertGuests;
 use Smaily\Connect\Support\ContactLanguageResolver;
-use Smaily\Connect\Smaily\RecEngine\Backfill\AbstractBackfillJob;
 use Smaily\Connect\Support\DebugLog;
-use Smaily\Connect\Support\UpgradeLock;
+use Smaily\Connect\Support\OptionLock;
+use Smaily\Connect\Support\ScheduledActions;
 
 /**
  * The rules of contract §6c's "What each connector builds" (CON-360), for a
@@ -87,7 +87,7 @@ use Smaily\Connect\Support\UpgradeLock;
  */
 class StockAlerts {
 
-	/** The merchant's switch, saved by the Campaign Intelligence settings. Default off. */
+	/** The merchant's switch, saved by the WooCommerce tab's back-in-stock card (CON-530). Default off. */
 	public const OPTION_ENABLED = 'smly_plus_rec_stock_alerts';
 
 	/**
@@ -327,14 +327,7 @@ class StockAlerts {
 		return $this->enqueue(
 			StockAlertFlusher::EVENT_REQUEST,
 			(string) $user_id,
-			array(
-				'action'            => StockAlertFlusher::ACTION_REQUEST,
-				'user_id'           => $user_id,
-				'product_id'        => $id,
-				'requested_at'      => IsoDate::to_z( $now ),
-				'marketing_consent' => $consent,
-				'source'            => self::SOURCE_PRODUCT_PAGE,
-			)
+			StockAlertFlusher::request_payload( $user_id, $id, IsoDate::to_z( $now ), $consent, self::SOURCE_PRODUCT_PAGE )
 		);
 	}
 
@@ -409,7 +402,8 @@ class StockAlerts {
 	 *
 	 * Connected to Campaign Intelligence, only a request made before the
 	 * connection gets the store's email, and only until the hand-over
-	 * (StockAlertHandOver::own_until()); the job takes the hand-over's lock,
+	 * (StockAlertHandOver::own_until()) — not one an earlier hand-over pass
+	 * sent (handed_over_through()); the job takes the hand-over's lock,
 	 * so a request goes one way only. It runs again a minute later when the
 	 * hand-over holds the lock.
 	 *
@@ -440,10 +434,15 @@ class StockAlerts {
 	private function restock( \WC_Product $product ): void {
 		$own_until = $this->own_until( true );
 		$send      = $own_until !== null && $this->own_enabled();
+		$handed    = $send ? $this->handed_over_through() : 0;
 		$closed_at = gmdate( 'Y-m-d H:i:s', $this->now() );
+		// The stored times are UTC 'Y-m-d H:i:s', so they compare as strings.
+		// PHP_INT_MAX (not connected): every request is the store's own.
+		$cutoff = $send && $own_until !== PHP_INT_MAX ? gmdate( 'Y-m-d H:i:s', (int) $own_until ) : null;
 		foreach ( $this->requests->open_for_product( (int) $product->get_id() ) as $request ) {
 			if ( ! $this->requests->close_one_restocked( (int) $request['id'], $closed_at ) || ! $send
-				|| (int) strtotime( (string) $request['requested_at'] . ' UTC' ) >= $own_until ) {
+				|| ( $cutoff !== null && (string) $request['requested_at'] >= $cutoff )
+				|| (int) $request['id'] <= $handed ) {
 				continue;
 			}
 			$user = $this->user( (int) $request['user_id'] );
@@ -489,13 +488,7 @@ class StockAlerts {
 		return $this->enqueue(
 			StockAlertFlusher::EVENT_GUEST_REQUEST,
 			PrivacyRequests::anonymous_id( $email ),
-			array(
-				'action'         => StockAlertFlusher::ACTION_REQUEST,
-				'customer_email' => $email,
-				'product_id'     => (int) $product->get_id(),
-				'requested_at'   => IsoDate::to_z( $this->now() ),
-				'source'         => self::SOURCE_PRODUCT_PAGE,
-			)
+			StockAlertFlusher::guest_request_payload( $email, (int) $product->get_id(), IsoDate::to_z( $this->now() ), self::SOURCE_PRODUCT_PAGE )
 		);
 	}
 
@@ -544,7 +537,7 @@ class StockAlerts {
 	 * @param array<string, mixed> $payload
 	 */
 	private function enqueue( string $event_type, string $entity_id, array $payload ): bool {
-		return null !== $this->queue->enqueue( $event_type, $entity_id, $payload, null, StockAlertFlusher::FLUSH_HOOK, StockAlertFlusher::AS_GROUP );
+		return StockAlertFlusher::enqueue_row( $this->queue, $event_type, $entity_id, $payload );
 	}
 
 	/** CON-515: no Campaign Intelligence connection — the store sends the email itself. */
@@ -574,17 +567,23 @@ class StockAlerts {
 		return StockAlertHandOver::own_until( $this->settings, $fresh );
 	}
 
+	/**
+	 * The last signed-in request a hand-over pass already sent to the engine
+	 * (StockAlertHandOver::handed_over_through()); 0: none. Read after
+	 * own_until( true ), inside the lock. Protected for unit tests.
+	 */
+	protected function handed_over_through(): int {
+		return StockAlertHandOver::handed_over_through( $this->settings );
+	}
+
 	/** The lock the restock job shares with the hand-over. Protected for unit tests. */
-	protected function hand_over_lock(): UpgradeLock {
+	protected function hand_over_lock(): OptionLock {
 		return StockAlertHandOver::lock();
 	}
 
 	/** Run the restock job again a minute later, unless a copy waits. Protected for unit tests. */
 	protected function retry_restock( int $product_id ): void {
-		if ( ! function_exists( 'as_schedule_single_action' ) || AbstractBackfillJob::action_pending( StockAlertEmail::RESTOCK_HOOK, StockAlertEmail::AS_GROUP, array( $product_id ) ) ) {
-			return;
-		}
-		as_schedule_single_action( time() + StockAlertHandOver::RETRY_SECONDS, StockAlertEmail::RESTOCK_HOOK, array( $product_id ), StockAlertEmail::AS_GROUP );
+		ScheduledActions::schedule_unless_pending( StockAlertEmail::RESTOCK_HOOK, StockAlertEmail::AS_GROUP, array( $product_id ), StockAlertHandOver::RETRY_SECONDS );
 	}
 
 	/** Schedule the restock job once per product. Protected for unit tests. */

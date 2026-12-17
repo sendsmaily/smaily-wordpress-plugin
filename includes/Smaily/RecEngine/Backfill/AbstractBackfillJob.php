@@ -18,6 +18,7 @@ use Smaily\Connect\Smaily\BackfillJobInterface;
 use Smaily\Connect\Smaily\EventQueue;
 use Smaily\Connect\Smaily\RecEngine\AbstractD6Flusher;
 use Smaily\Connect\Smaily\RecEngine\IngestQueue;
+use Smaily\Connect\Support\ScheduledActions;
 
 /**
  * One ingest path, two triggers: a live WC hook enqueues a single changed
@@ -562,32 +563,13 @@ abstract class AbstractBackfillJob implements BackfillJobInterface {
 
 	/**
 	 * Whether an action of $hook waits in Action Scheduler — pending, not
-	 * the one that runs now (CON-285). A check that re-arms itself asks
-	 * this: as_next_scheduled_action() answers `true` both for a running
-	 * action and for a pending async one, so it cannot tell "only I run"
-	 * from "another copy waits", and a second copy was queued.
+	 * the one that runs now. Support\ScheduledActions::pending() (CON-285).
 	 *
 	 * @param array<int|string, mixed>|null $args Only an action with exactly
 	 *                                            these args; null = any args.
 	 */
 	public static function action_pending( string $hook, string $group, ?array $args = null ): bool {
-		if ( ! function_exists( 'as_get_scheduled_actions' ) ) {
-			return false;
-		}
-
-		$query = array(
-			'hook'     => $hook,
-			'group'    => $group,
-			'status'   => 'pending', // ActionScheduler_Store::STATUS_PENDING.
-			'per_page' => 1,
-		);
-		if ( $args !== null ) {
-			$query['args'] = $args;
-		}
-
-		$ids = as_get_scheduled_actions( $query, 'ids' );
-
-		return is_array( $ids ) && $ids !== array();
+		return ScheduledActions::pending( $hook, $group, $args );
 	}
 
 	protected function table_name(): string {
