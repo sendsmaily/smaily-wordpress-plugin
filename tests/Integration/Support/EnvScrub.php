@@ -51,8 +51,9 @@ final class EnvScrub {
 		// transients (`_transient_smly_form_welcome_*`, `_transient_smly_form_codes_*`),
 		// which the sweep above does not match; delete_transient() also drops
 		// their cached values. So is the storefront's Smaily read pause per
-		// account (CON-63, `_transient_smly_profiling_paused_*`).
-		foreach ( array( \Smaily\Connect\Integrations\WooCommerce\HookHandler::FORM_WELCOME_COOLDOWN_PREFIX, \Smaily\Connect\Integrations\WooCommerce\HookHandler::FORM_WELCOME_CODES_PREFIX, \Smaily\Connect\Privacy\ProfilingConsent::READ_PAUSE_PREFIX ) as $prefix ) {
+		// account (CON-63, `_transient_smly_profiling_paused_*`), and so is a
+		// built product RSS feed (CON-526, `_transient_smly_plus_rss_feed_*`).
+		foreach ( array( \Smaily\Connect\Integrations\WooCommerce\HookHandler::FORM_WELCOME_COOLDOWN_PREFIX, \Smaily\Connect\Integrations\WooCommerce\HookHandler::FORM_WELCOME_CODES_PREFIX, \Smaily\Connect\Privacy\ProfilingConsent::READ_PAUSE_PREFIX, \Smaily_Connect\Integrations\WooCommerce\Rss::FEED_CACHE_PREFIX ) as $prefix ) {
 			$form_transients = $wpdb->get_col(
 				$wpdb->prepare(
 					"SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s",

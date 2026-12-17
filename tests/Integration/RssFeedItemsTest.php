@@ -1,6 +1,6 @@
 <?php
 /**
- * Integration: what the public product RSS feed lists (CON-345).
+ * Integration: what the public product RSS feed lists (CON-345, CON-526).
  *
  * @package Smaily\Connect\Tests\Integration
  */
@@ -10,15 +10,19 @@ declare(strict_types=1);
 namespace Smaily\Connect\Tests\Integration;
 
 use PHPUnit\Framework\TestCase;
+use Smaily\Connect\Tests\Integration\Support\EnvScrub;
 use Smaily_Connect\Integrations\WooCommerce\Rss;
 
 /**
  * The feed at /smaily-rss-feed is public and takes its limit from the
  * address. It must never list a password-protected product, and it lists
- * at most 100 products whatever the address asks for — a missing (0)
- * limit keeps the default 50. Descriptions go out as HTML, titles as
- * plain text. Each test seeds products in a category of its own and
- * asks for that category, so the store's other products do not count.
+ * at most 250 products whatever the address asks for — a missing (0)
+ * limit keeps the default 50. A built feed is kept 15 minutes, keyed on
+ * the category and the sort only, so the limit and the tax rate of an
+ * address do not make the store build it again. Descriptions go out as
+ * HTML, titles as plain text. Each test seeds products in a category of
+ * its own and asks for that category, so the store's other products do
+ * not count; EnvScrub forgets the built feeds before and after each test.
  */
 final class RssFeedItemsTest extends TestCase {
 
@@ -28,7 +32,28 @@ final class RssFeedItemsTest extends TestCase {
 	/** @var list<int> */
 	private array $term_ids = array();
 
+	private int $builds = 0;
+
+	/**
+	 * The built feeds the store kept in this test: transient name => the
+	 * expiration (seconds) it was stored with.
+	 *
+	 * @var array<string, int>
+	 */
+	private array $stored = array();
+
+	protected function setUp(): void {
+		parent::setUp();
+		wp_set_current_user( 0 );
+		EnvScrub::reset();
+		add_filter( 'woocommerce_product_object_query_args', array( $this, 'count_build' ) );
+		add_action( self::stored_transient_hook(), array( $this, 'record_stored_feed' ), 10, 3 );
+	}
+
 	protected function tearDown(): void {
+		remove_filter( 'woocommerce_product_object_query_args', array( $this, 'count_build' ) );
+		remove_action( self::stored_transient_hook(), array( $this, 'record_stored_feed' ), 10 );
+		wp_set_current_user( 0 );
 		foreach ( $this->product_ids as $id ) {
 			$product = wc_get_product( $id );
 			if ( $product ) {
@@ -40,7 +65,42 @@ final class RssFeedItemsTest extends TestCase {
 		}
 		$this->product_ids = array();
 		$this->term_ids    = array();
+		$this->stored      = array();
+		EnvScrub::reset();
 		parent::tearDown();
+	}
+
+	/**
+	 * Counts the feed's product queries: one query is one build.
+	 *
+	 * @param array<string, mixed> $args
+	 * @return array<string, mixed>
+	 */
+	public function count_build( array $args ): array {
+		++$this->builds;
+		return $args;
+	}
+
+	/**
+	 * The action set_transient() fires after it stored a value, with the
+	 * name, the value and the expiration: `set_transient` since WordPress
+	 * 6.8, which deprecates `setted_transient` (the oldest CI leg runs 6.6).
+	 */
+	private static function stored_transient_hook(): string {
+		return version_compare( get_bloginfo( 'version' ), '6.8', '>=' ) ? 'set_transient' : 'setted_transient';
+	}
+
+	/**
+	 * Records a built feed the store keeps.
+	 *
+	 * @param string $transient
+	 * @param mixed  $value
+	 * @param int    $expiration
+	 */
+	public function record_stored_feed( $transient, $value, $expiration ): void {
+		if ( str_starts_with( (string) $transient, Rss::FEED_CACHE_PREFIX ) ) {
+			$this->stored[ (string) $transient ] = (int) $expiration;
+		}
 	}
 
 	public function test_a_password_protected_product_is_never_listed(): void {
@@ -54,23 +114,137 @@ final class RssFeedItemsTest extends TestCase {
 			)
 		);
 
-		foreach ( array( -1, 0, 500 ) as $limit ) {
-			$titles = array_column( Rss::list_rss_feed_items( $slug, $limit, '', '', null ), 'title' );
-			self::assertSame( array( 'CON-345 public product' ), $titles, "limit {$limit}" );
+		foreach ( array( '-1', '0', '500' ) as $limit ) {
+			$feed = $this->render_feed( array( 'category' => $slug, 'limit' => $limit ) );
+			self::assertSame( array( 'CON-345 public product' ), $this->titles( $feed ), "limit {$limit}" );
 		}
 	}
 
-	public function test_the_feed_lists_at_most_100_products_and_50_by_default(): void {
-		$slug = $this->category( 'con345-limit' );
-		for ( $i = 1; $i <= 101; $i++ ) {
-			$this->product( $slug, "CON-345 product {$i}" );
+	public function test_the_feed_lists_at_most_250_products_and_50_by_default(): void {
+		$slug = $this->category( 'con526-limit' );
+		for ( $i = 1; $i <= 251; $i++ ) {
+			$this->product( $slug, "CON-526 product {$i}" );
 		}
 
-		self::assertCount( 100, Rss::list_rss_feed_items( $slug, -1, '', '', null ), 'a negative limit' );
-		self::assertCount( 100, Rss::list_rss_feed_items( $slug, 500, '', '', null ), 'a limit over 100' );
-		self::assertCount( 50, Rss::list_rss_feed_items( $slug, 0, '', '', null ), 'no limit' );
-		self::assertCount( 100, Rss::list_rss_feed_items( $slug, 100, '', '', null ), 'a limit of 100' );
-		self::assertCount( 7, Rss::list_rss_feed_items( $slug, 7, 'name', 'ASC', null ), 'a limit inside 1-100' );
+		$feed = function ( string $limit, string $order_by = '', string $order = '' ) use ( $slug ): \SimpleXMLElement {
+			return $this->render_feed(
+				array(
+					'category' => $slug,
+					'limit'    => $limit,
+					'order_by' => $order_by,
+					'order'    => $order,
+				)
+			);
+		};
+
+		self::assertSame( 250, count( $feed( '250' )->channel->item ), 'a limit of 250 in a category of 251' );
+		self::assertSame( 250, count( $feed( '500' )->channel->item ), 'a limit over 250' );
+		self::assertSame( 250, count( $feed( '-1' )->channel->item ), 'a negative limit' );
+		self::assertSame( 50, count( $feed( '' )->channel->item ), 'no limit' );
+		$sorted = $feed( '7', 'name', 'ASC' );
+		self::assertSame( 7, count( $sorted->channel->item ), 'a limit inside 1-250' );
+		self::assertSame(
+			array( 'CON-526 product 1', 'CON-526 product 10', 'CON-526 product 100' ),
+			array_slice( $this->titles( $sorted ), 0, 3 ),
+			'a limit is the first products of the sort'
+		);
+	}
+
+	public function test_the_same_address_twice_within_15_minutes_builds_the_feed_once(): void {
+		$slug = $this->category( 'con526-cache' );
+		$this->product( $slug, 'CON-526 cached product' );
+		$address = array(
+			'category' => $slug,
+			'limit'    => '20',
+			'order_by' => 'date',
+			'order'    => 'DESC',
+			'tax_rate' => '24',
+		);
+
+		$first  = $this->render_feed( $address )->asXML();
+		$second = $this->render_feed( $address )->asXML();
+
+		self::assertSame( 1, $this->builds );
+		self::assertSame( $this->without_build_date( (string) $first ), $this->without_build_date( (string) $second ) );
+
+		// Another limit or tax rate is applied to the same built feed.
+		$this->render_feed( array_merge( $address, array( 'limit' => '5', 'tax_rate' => '9' ) ) );
+		self::assertSame( 1, $this->builds, 'the limit and the tax rate are no part of the cache' );
+
+		// Another sort is another feed.
+		$this->render_feed( array_merge( $address, array( 'order' => 'ASC' ) ) );
+		self::assertSame( 2, $this->builds );
+
+		self::assertCount( 2, $this->stored );
+		$this->assert_kept_at_most_the_cache_time( array_key_first( $this->stored ) );
+	}
+
+	public function test_a_price_change_shows_once_the_built_feed_expires(): void {
+		$slug = $this->category( 'con526-price' );
+		$id   = $this->product( $slug, 'CON-526 price product' );
+		$address = array(
+			'category' => $slug,
+			'tax_rate' => '0',
+		);
+		self::assertSame( '10.00', $this->first_price( $this->render_feed( $address ) ) );
+
+		$product = wc_get_product( $id );
+		self::assertInstanceOf( \WC_Product::class, $product );
+		$product->set_regular_price( '12' );
+		$product->save();
+
+		// Within the 15 minutes the built feed is served.
+		self::assertSame( '10.00', $this->first_price( $this->render_feed( $address ) ) );
+
+		// The built feed lives 15 minutes at most; once it has expired the
+		// feed shows the new price.
+		self::assertCount( 1, $this->stored );
+		$name = array_key_first( $this->stored );
+		$this->assert_kept_at_most_the_cache_time( $name );
+		delete_transient( $name );
+
+		self::assertSame( '12.00', $this->first_price( $this->render_feed( $address ) ) );
+		self::assertSame( 2, $this->builds );
+	}
+
+	public function test_an_address_outside_the_fixed_sets_stores_nothing_new(): void {
+		$slug = $this->category( 'con526-bound' );
+		$this->product( $slug, 'CON-526 bound product' );
+
+		$this->render_feed( array( 'category' => 'con526-no-such-category' ) );
+		self::assertSame( array(), $this->stored, 'an unknown category' );
+		self::assertSame( 0, $this->builds );
+
+		foreach ( array( 'name', 'NAME', 'price', 'rand', '' ) as $order_by ) {
+			$this->render_feed( array( 'category' => $slug, 'order_by' => $order_by, 'order' => 'asc' ) );
+		}
+		// name and NAME are one sort; price, rand and none are no sort.
+		self::assertCount( 2, $this->stored );
+		self::assertSame( 2, $this->builds );
+	}
+
+	public function test_a_signed_in_visitor_neither_reads_nor_stores_the_built_feed(): void {
+		$slug = $this->category( 'con526-signed-in' );
+		$this->product( $slug, 'CON-526 signed-in product' );
+		$user = wp_insert_user(
+			array(
+				'user_login' => 'con526-feed-reader',
+				'user_pass'  => wp_generate_password(),
+				'user_email' => 'con526-feed-reader@example.test',
+			)
+		);
+		self::assertIsInt( $user );
+
+		try {
+			wp_set_current_user( $user );
+			$this->render_feed( array( 'category' => $slug ) );
+			$this->render_feed( array( 'category' => $slug ) );
+			self::assertSame( 2, $this->builds );
+			self::assertSame( array(), $this->stored );
+		} finally {
+			require_once ABSPATH . 'wp-admin/includes/user.php';
+			wp_delete_user( $user );
+		}
 	}
 
 	/**
@@ -102,31 +276,17 @@ final class RssFeedItemsTest extends TestCase {
 			return add_query_arg( array( 'a' => '1', 'b' => '2' ), $url );
 		};
 		add_filter( 'post_type_link', $add_query );
-		set_query_var( 'category', $slug );
-		set_query_var( 'limit', '5' );
-		// PHPUnit's output is already out, so the template's header() call
-		// only warns; that one warning is expected here.
-		set_error_handler(
-			static function ( int $errno, string $message ): bool {
-				return str_starts_with( $message, 'Cannot modify header information' );
-			},
-			E_WARNING
-		);
-		ob_start();
 		try {
-			include SMAILY_CONNECT_PLUGIN_PATH . 'public/template/smaily-rss-feed.php';
+			$feed = $this->render_feed(
+				array(
+					'category' => $slug,
+					'limit'    => '5',
+				)
+			);
 		} finally {
-			$xml = (string) ob_get_clean();
-			restore_error_handler();
 			remove_filter( 'post_type_link', $add_query );
-			set_query_var( 'category', '' );
-			set_query_var( 'limit', '' );
 		}
 
-		$previous = libxml_use_internal_errors( true );
-		$feed     = simplexml_load_string( $xml, \SimpleXMLElement::class, LIBXML_NOCDATA );
-		libxml_use_internal_errors( $previous );
-		self::assertInstanceOf( \SimpleXMLElement::class, $feed, "The feed is not well-formed XML:\n{$xml}" );
 		self::assertCount( 1, $feed->channel->item );
 		$item = $feed->channel->item[0];
 
@@ -168,5 +328,75 @@ final class RssFeedItemsTest extends TestCase {
 		$id                  = $product->save();
 		$this->product_ids[] = $id;
 		return $id;
+	}
+
+	/**
+	 * Render the feed template for an address's query string, as the
+	 * public request does, and parse it.
+	 *
+	 * @param array<string, string> $query
+	 */
+	private function render_feed( array $query ): \SimpleXMLElement {
+		$vars = array( 'category', 'limit', 'order_by', 'order', 'tax_rate' );
+		foreach ( $vars as $var ) {
+			set_query_var( $var, $query[ $var ] ?? '' );
+		}
+		// PHPUnit's output is already out, so the template's header() call
+		// only warns; that one warning is expected here.
+		set_error_handler(
+			static function ( int $errno, string $message ): bool {
+				return str_starts_with( $message, 'Cannot modify header information' );
+			},
+			E_WARNING
+		);
+		ob_start();
+		try {
+			include SMAILY_CONNECT_PLUGIN_PATH . 'public/template/smaily-rss-feed.php';
+		} finally {
+			$xml = (string) ob_get_clean();
+			restore_error_handler();
+			foreach ( $vars as $var ) {
+				set_query_var( $var, '' );
+			}
+		}
+
+		$previous = libxml_use_internal_errors( true );
+		$feed     = simplexml_load_string( $xml, \SimpleXMLElement::class, LIBXML_NOCDATA );
+		libxml_use_internal_errors( $previous );
+		self::assertInstanceOf( \SimpleXMLElement::class, $feed, "The feed is not well-formed XML:\n{$xml}" );
+		return $feed;
+	}
+
+	/**
+	 * @return list<string>
+	 */
+	private function titles( \SimpleXMLElement $feed ): array {
+		$titles = array();
+		foreach ( $feed->channel->item as $item ) {
+			$titles[] = (string) $item->title;
+		}
+		return $titles;
+	}
+
+	/**
+	 * The number part of the first item's `smly:price`.
+	 */
+	private function first_price( \SimpleXMLElement $feed ): string {
+		$price = (string) $feed->channel->item[0]->children( 'https://sendsmaily.net/schema/editor/rss.xsd' )->price;
+		self::assertMatchesRegularExpression( '/^\d+\.\d{2}/', $price );
+		return (string) preg_replace( '/^(\d+\.\d{2}).*$/s', '$1', $price );
+	}
+
+	/**
+	 * A stored feed expires within FEED_CACHE_SECONDS.
+	 */
+	private function assert_kept_at_most_the_cache_time( ?string $name ): void {
+		self::assertNotNull( $name );
+		self::assertGreaterThan( 0, $this->stored[ $name ] );
+		self::assertLessThanOrEqual( Rss::FEED_CACHE_SECONDS, $this->stored[ $name ] );
+	}
+
+	private function without_build_date( string $xml ): string {
+		return (string) preg_replace( '#<lastBuildDate>.*?</lastBuildDate>#s', '', $xml );
 	}
 }

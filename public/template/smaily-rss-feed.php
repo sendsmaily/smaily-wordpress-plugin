@@ -15,9 +15,11 @@ $order_by       = sanitize_text_field( get_query_var( 'order_by' ) );
 $rss_order      = sanitize_text_field( get_query_var( 'order' ) );
 $tax_rate       = sanitize_text_field( get_query_var( 'tax_rate' ) );
 $tax_rate       = $tax_rate !== '' ? (float) $tax_rate : null;
-$currencysymbol = get_woocommerce_currency_symbol();
+$currencysymbol = html_entity_decode( get_woocommerce_currency_symbol(), ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 );
 
-// The default (50) and the maximum (100) are applied in Rss::feed_limit().
+// The default (Rss::DEFAULT_FEED_ITEMS) and the maximum (Rss::MAX_FEED_ITEMS)
+// are applied in Rss::feed_limit(); a built feed is kept
+// Rss::FEED_CACHE_SECONDS (CON-526).
 $items = Rss::list_rss_feed_items( $category, $limit, $order_by, $rss_order, $tax_rate );
 
 header( 'Content-Type: application/xml' );
@@ -36,9 +38,9 @@ header( 'Content-Type: application/xml' );
 				<pubDate><![CDATA[<?php echo esc_html( $item['created_at'] ); ?>]]></pubDate>
 				<description><![CDATA[<?php echo Rss::cdata( $item['description'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- the store's description HTML (wp_kses_post) inside CDATA; Rss::cdata splits a `]]>`. ?>]]></description>
 				<enclosure url="<?php echo esc_html( $item['enclosure_url'] ); ?>"/>
-				<smly:price><![CDATA[<?php echo esc_html( number_format( floatval( $item['current_price'] ), 2, '.', ',' ) . html_entity_decode( $currencysymbol, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 ) ); ?>]]></smly:price>
+				<smly:price><![CDATA[<?php echo esc_html( number_format( floatval( $item['current_price'] ), 2, '.', ',' ) . $currencysymbol ); ?>]]></smly:price>
 				<?php if ( $item['discount'] > 0 ) : ?>
-					<smly:old_price><![CDATA[<?php echo esc_html( number_format( floatval( $item['regular_price'] ), 2, '.', ',' ) . html_entity_decode( $currencysymbol, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 ) ); ?>]]></smly:old_price>
+					<smly:old_price><![CDATA[<?php echo esc_html( number_format( floatval( $item['regular_price'] ), 2, '.', ',' ) . $currencysymbol ); ?>]]></smly:old_price>
 					<smly:discount><![CDATA[<?php echo esc_html( Rss::format_discount_percentage( $item['discount'] ) ); ?>]]></smly:discount>
 				<?php endif ?>
 			</item>
