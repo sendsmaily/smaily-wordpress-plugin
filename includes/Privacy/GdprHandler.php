@@ -19,6 +19,7 @@ use Smaily\Connect\Smaily\BackfillJob;
 use Smaily\Connect\Smaily\CartSessionStore;
 use Smaily\Connect\Smaily\EventQueue;
 use Smaily\Connect\Smaily\OptOutMemory;
+use Smaily\Connect\Smaily\OptOutReadException;
 use Smaily\Connect\Smaily\PaymentReminderCheck;
 use Smaily\Connect\Smaily\RecEngine\ApiException;
 use Smaily\Connect\Smaily\RecEngine\Backfill\OrderBackfillJob;
@@ -226,14 +227,27 @@ class GdprHandler {
 	 * marker, the cart sessions, the Smaily queue rows, the discount codes
 	 * and the Smaily unsubscribe the store remembers (CON-520).
 	 *
-	 * @return array{data: array<int, array<string, mixed>>, done: bool}
+	 * When that unsubscribe cannot be read, page 1 answers an error instead
+	 * of an export without it, before the engine call (CON-529): WordPress
+	 * stops the export and the admin runs it again.
+	 *
+	 * @return array{data: array<int, array<string, mixed>>, done: bool}|\WP_Error
 	 */
-	public function export( string $email, int $page = 1 ): array {
+	public function export( string $email, int $page = 1 ) {
 		$page      = max( 1, $page );
 		$order_ids = $this->order_ids_for( $email );
 		$items     = $this->order_export_items( $this->orders_on_page( $order_ids, $page ) );
 
 		if ( $page === 1 ) {
+			try {
+				$opt_out = $this->opt_out_export_items( $email );
+			} catch ( OptOutReadException $e ) {
+				return new \WP_Error(
+					OptOutReadException::REASON,
+					__( 'The store\'s record of an unsubscribe in Smaily could not be read. Run the export again later.', 'smaily-connect' )
+				);
+			}
+
 			$items = array_merge(
 				$this->engine_export_items( $email ),
 				$items,
@@ -242,7 +256,7 @@ class GdprHandler {
 				$this->event_queue_export_items( $email ),
 				$this->discount_code_export_items( $email ),
 				$this->stock_alert_export_items( $email ),
-				$this->opt_out_export_items( $email )
+				$opt_out
 			);
 		}
 
@@ -264,7 +278,9 @@ class GdprHandler {
 	 * call, the identity marker, the cart sessions, both queues, the refused
 	 * list, the Smaily unsubscribe the store remembers (CON-520; its keyed
 	 * hash stays on the suppression list), the discount codes and the
-	 * messages.
+	 * messages. When that unsubscribe cannot be read, nothing of it changes
+	 * and page 1 reports it retained, with a message: a rerun of the
+	 * erasure removes it (CON-529).
 	 *
 	 * @return array{items_removed: bool, items_retained: bool, messages: array<int, string>, done: bool}
 	 */
@@ -312,8 +328,13 @@ class GdprHandler {
 		}
 		// What the store remembers of an unsubscribe or delete in Smaily
 		// (CON-520): only the keyed hash stays, on the suppression list.
-		if ( OptOutMemory::erase( $email, $user_id ) ) {
-			$removed = true;
+		$retained = false;
+		try {
+			if ( OptOutMemory::erase( $email, $user_id ) ) {
+				$removed = true;
+			}
+		} catch ( OptOutReadException $e ) {
+			$retained = true;
 		}
 		$codes = AutomationDiscount::erase_for_address( $email );
 		if ( $codes['deleted'] + $codes['anonymised'] > 0 ) {
@@ -329,13 +350,17 @@ class GdprHandler {
 			$messages[] = __( 'Campaign Intelligence gets the deletion request in the background. It is sent again until Campaign Intelligence accepts it.', 'smaily-connect' );
 		}
 
+		if ( $retained ) {
+			$messages[] = __( 'The store\'s record of an unsubscribe in Smaily could not be read, so it was not erased. Run the erasure again later.', 'smaily-connect' );
+		}
+
 		// The plugin has no call that deletes a Smaily contact (PRO-3995).
 		$messages[] = __( 'This request does not remove the contact from your Smaily account. Remove it in Smaily too if needed.', 'smaily-connect' );
 
 		return array(
 			'items_removed'  => $removed,
-			// Nothing personal is kept back: the rows that stay are anonymised.
-			'items_retained' => false,
+			// Nothing else personal is kept back: the rows that stay are anonymised.
+			'items_retained' => $retained,
 			'messages'       => $messages,
 			'done'           => self::is_last_page( $order_ids, $page ),
 		);

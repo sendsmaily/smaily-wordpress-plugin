@@ -16,7 +16,8 @@ defined( 'ABSPATH' ) || exit;
  * audit L2): a contact sync, an import row or an automation that asks
  * OptOutMemory sends nothing now and is tried again later — the Flusher and
  * the CartFlusher retry the row, the contact import stops failed like a
- * failed Smaily read.
+ * failed Smaily read. A personal-data erasure changes nothing of the record
+ * and reports it retained; an export fails (CON-529).
  */
 final class OptOutReadException extends \RuntimeException {
 

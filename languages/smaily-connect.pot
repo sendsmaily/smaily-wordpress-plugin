@@ -8,7 +8,7 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-17T08:13:39+00:00\n"
+"POT-Creation-Date: 2026-12-17T17:38:09+00:00\n"
 "Project-Id-Version: Smaily Connect 3.32.0\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/smaily-connect\n"
 "X-Domain: smaily-connect\n"
@@ -355,21 +355,29 @@ msgstr ""
 msgid "Smaily Connect: a sync health check needs your attention."
 msgstr ""
 
-#: includes/Privacy/GdprHandler.php:202
-#: includes/Privacy/GdprHandler.php:215
+#: includes/Privacy/GdprHandler.php:203
+#: includes/Privacy/GdprHandler.php:216
 msgid "Smaily Connect data"
 msgstr ""
 
-#: includes/Privacy/GdprHandler.php:329
+#: includes/Privacy/GdprHandler.php:247
+msgid "The store's record of an unsubscribe in Smaily could not be read. Run the export again later."
+msgstr ""
+
+#: includes/Privacy/GdprHandler.php:350
 msgid "Campaign Intelligence gets the deletion request in the background. It is sent again until Campaign Intelligence accepts it."
 msgstr ""
 
-#: includes/Privacy/GdprHandler.php:333
+#: includes/Privacy/GdprHandler.php:354
+msgid "The store's record of an unsubscribe in Smaily could not be read, so it was not erased. Run the erasure again later."
+msgstr ""
+
+#: includes/Privacy/GdprHandler.php:358
 msgid "This request does not remove the contact from your Smaily account. Remove it in Smaily too if needed."
 msgstr ""
 
 #. translators: %d: number of queued Smaily messages deleted.
-#: includes/Privacy/GdprHandler.php:756
+#: includes/Privacy/GdprHandler.php:781
 #, php-format
 msgid "Removed %d Smaily message that was still queued for this address."
 msgid_plural "Removed %d Smaily messages that were still queued for this address."
@@ -377,7 +385,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of already-sent Smaily event-log records anonymised.
-#: includes/Privacy/GdprHandler.php:769
+#: includes/Privacy/GdprHandler.php:794
 #, php-format
 msgid "Anonymised %d already-sent Smaily record in the event log."
 msgid_plural "Anonymised %d already-sent Smaily records in the event log."
@@ -998,7 +1006,7 @@ msgstr ""
 #: integrations/elementor/newsletter-widget.class.php:460
 #: public/partials/smaily-public-basic.php:36
 #: blocks/newsletter-signup/src/edit.js:338
-#: admin/src/components/steps/RssFeedSection.tsx:81
+#: admin/src/components/steps/RssFeedSection.tsx:80
 msgid "Name"
 msgstr ""
 
@@ -2864,73 +2872,73 @@ msgstr ""
 msgid "Campaign Intelligence could not be opened. Try again in a minute."
 msgstr ""
 
-#: admin/src/components/steps/RssFeedSection.tsx:33
+#: admin/src/components/steps/RssFeedSection.tsx:32
 msgid "All"
 msgstr ""
 
-#: admin/src/components/steps/RssFeedSection.tsx:39
+#: admin/src/components/steps/RssFeedSection.tsx:38
 msgid "Product RSS feed"
 msgstr ""
 
-#: admin/src/components/steps/RssFeedSection.tsx:40
+#: admin/src/components/steps/RssFeedSection.tsx:39
 msgid "Import products directly into your Smaily template. Paste this RSS feed to the template editor's RSS feed element and select products for import. The settings below only generate the URL — nothing is saved here."
 msgstr ""
 
-#: admin/src/components/steps/RssFeedSection.tsx:47
+#: admin/src/components/steps/RssFeedSection.tsx:46
 msgid "Product category"
 msgstr ""
 
-#: admin/src/components/steps/RssFeedSection.tsx:59
+#: admin/src/components/steps/RssFeedSection.tsx:58
 msgid "Limit"
 msgstr ""
 
-#: admin/src/components/steps/RssFeedSection.tsx:72
+#: admin/src/components/steps/RssFeedSection.tsx:71
 msgid "Sort by"
 msgstr ""
 
-#: admin/src/components/steps/RssFeedSection.tsx:78
+#: admin/src/components/steps/RssFeedSection.tsx:77
 msgid "Modified At"
 msgstr ""
 
-#: admin/src/components/steps/RssFeedSection.tsx:79
+#: admin/src/components/steps/RssFeedSection.tsx:78
 msgid "Created At"
 msgstr ""
 
-#: admin/src/components/steps/RssFeedSection.tsx:80
+#: admin/src/components/steps/RssFeedSection.tsx:79
 msgid "ID"
 msgstr ""
 
-#: admin/src/components/steps/RssFeedSection.tsx:82
+#: admin/src/components/steps/RssFeedSection.tsx:81
 msgid "Type"
 msgstr ""
 
-#: admin/src/components/steps/RssFeedSection.tsx:90
+#: admin/src/components/steps/RssFeedSection.tsx:89
 msgid "Order"
 msgstr ""
 
-#: admin/src/components/steps/RssFeedSection.tsx:96
+#: admin/src/components/steps/RssFeedSection.tsx:95
 msgid "Ascending"
 msgstr ""
 
-#: admin/src/components/steps/RssFeedSection.tsx:97
+#: admin/src/components/steps/RssFeedSection.tsx:96
 msgid "Descending"
 msgstr ""
 
-#: admin/src/components/steps/RssFeedSection.tsx:105
+#: admin/src/components/steps/RssFeedSection.tsx:104
 msgid "Tax rate"
 msgstr ""
 
-#: admin/src/components/steps/RssFeedSection.tsx:120
+#: admin/src/components/steps/RssFeedSection.tsx:119
 msgid "Feed URL"
 msgstr ""
 
-#: admin/src/components/steps/RssFeedSection.tsx:133
+#: admin/src/components/steps/RssFeedSection.tsx:132
 #: admin/src/components/steps/Step5Integrations.tsx:81
 #: admin/src/components/steps/TransactionalOrderFieldsCard.tsx:102
 msgid "Copied ✓"
 msgstr ""
 
-#: admin/src/components/steps/RssFeedSection.tsx:133
+#: admin/src/components/steps/RssFeedSection.tsx:132
 #: admin/src/components/steps/Step5Integrations.tsx:81
 #: admin/src/components/steps/TransactionalOrderFieldsCard.tsx:102
 msgid "Copy"

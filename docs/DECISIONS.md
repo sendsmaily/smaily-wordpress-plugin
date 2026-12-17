@@ -14745,6 +14745,31 @@ never sent. The exporter's reads (`remembered_at()`, `suppressed()`) and
 list names `opt_out_read_failed` (EN + ET, for Erkki's proofread). Pinned by
 `OptOutMemoryTest::test_a_failed_read_of_the_table_throws_instead_of_letting_the_send_through`
 and `SmailyOptOutReadFailureTest` (all four fail without the change).
+**Addendum — the eraser and the exporter on a failed read (CON-529,
+2026-12-17).** The L2 fix left `erase()` and the exporter's reads reading
+a failed row as none, so an erasure during a database error could leave
+the dated row behind while WordPress reported it done, and an export
+could leave the record out without a word. Now `erase()` throws
+`OptOutReadException` before it changes anything, and
+`remembered_at()` / `suppressed()` throw too. The eraser catches it and
+answers page 1 with `items_retained` true and a message saying the
+record could not be read and to run the erasure again — the shape core's
+own comment eraser uses for data it could not erase; WordPress shows the
+request as partly erased, and "Force erase personal data" runs it again,
+which removes the date as before. **Why not a `WP_Error` from the
+eraser:** WordPress then shows only its generic failure line, never the
+plugin's message, and stops the erasers after ours in that run. The
+exporter answers page 1 with a `WP_Error` (`opt_out_read_failed`, a
+plugin-worded message, no address), read before the engine export so a
+failed run does not spend one of the engine's privacy requests: the
+exporter contract has no message field, and an export without the record
+is the silent gap this closes. WordPress stops the export and the admin
+runs it again. Accepted: core's export screen prints a `WP_Error`'s data
+as `[object Object]` under its own "An error occurred" line (WordPress
+7.2 `privacy-tools.js`). Pinned by
+`SmailyOptOutReadFailureTest::test_an_erasure_keeps_the_record_and_says_so_until_it_is_run_again`
+and `…::test_an_export_fails_instead_of_leaving_the_record_out` (both fail
+without the change) and `OptOutMemoryTest`.
 
 ### CON-527 — Each translation reaches the engine with its own link and name; a sale that starts or ends on its own is sent; the catalogue is sent again once (Erkki, 2026-12-17)
 
