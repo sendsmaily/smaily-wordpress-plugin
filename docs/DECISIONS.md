@@ -14277,7 +14277,9 @@ store.
   `smly_plus_smaily_opt_outs` (keyed hash => time — the address is never
   stored, and the eraser finds the entry from the address). One option
   write per action-log page. No table, no migration; the
-  `smly_profiling_optouts` registry is the precedent.
+  `smly_profiling_optouts` registry is the precedent. *Superseded by
+  CON-523 (2026-12-17): both options moved into the table
+  `smly_plus_opt_out`, one row per address.*
 - **Send (`OptOutMemory::holds_back()`, the one rule):** a contact sync of a
   remembered address goes only when it unsubscribes it (`is_unsubscribed`
   1). The Flusher closes every other one as skipped (reason
@@ -14619,3 +14621,81 @@ agreed freshness, and the TTL alone gives it; one option holding every feed
 field caps a larger value); CON-353 (the same feed's texts). Pinned by
 `RssFeedItemsTest` (integration, renders the feed template) and
 `RssFeedSection.test.tsx`.
+
+### CON-523 — The store's record of Smaily opt-outs is a table, one row per address (Erkki, 2026-12-17)
+
+**Context:** CON-520 kept the addresses remembered without a WP user in two
+non-autoloaded options — `smly_plus_smaily_opt_outs` (keyed hash => time)
+and `smly_plus_smaily_suppressed` (keyed hash => true). Every read
+unserialized the whole array and every change rewrote it whole. A large
+Smaily account reaches about 15 MB at 300,000 opt-outs, and the store read
+that on every contact sync, import row and automation check, and rewrote it
+on every action-log page (up to 50 a run, every 15 minutes) and on every
+storefront opt-in. Risks at that size: a persistent object cache refuses an
+item over its limit (Memcached's 1 MB), so every read goes to the database;
+one `UPDATE` of the whole value can exceed `max_allowed_packet` and fail
+silently, losing the page's records; and the request's memory holds the
+whole list.
+**Decision (Erkki, 17 Dec — a one-way door, option A, both lists):**
+- **Table** `{prefix}smly_plus_opt_out` (migration 015): `address_hash
+  CHAR(32)` primary key (the same `md5( wp_hash( address ) )`),
+  `opted_out_at INT UNSIGNED NULL`, `suppressed TINYINT(1)`. An erased
+  address keeps a row with the hash, `suppressed` 1 and no date — CON-520's
+  erasure semantics. A registered customer's record stays in the user meta
+  `_smaily_opted_out_at`. One table per site (`$wpdb->prefix`); uninstall
+  drops it.
+- **Writes** (`Smaily\OptOutStore`, called only by `OptOutMemory`): an
+  action-log page is one batched `DELETE … IN ()` for its opt-ins and one
+  batched `INSERT … ON DUPLICATE KEY UPDATE` for its opt-outs, 2,000 rows
+  a statement; an existing row keeps its date (`COALESCE`, the first time
+  the store read it, as before) and the suppression flag only turns on
+  (`GREATEST`). The deletes run first, so an address forgotten and then
+  remembered in one page ends as the options left it. A single address is
+  one row.
+- **Reads:** `holds_back()` / `remembers()` is one primary-key read that
+  answers both questions (a date or the flag); the exporter and the eraser
+  read the same one row.
+- **The move** (migration 016, `Migration\OptOutTableMove`): copies both
+  options in 2,000-row statements, one option in memory at a time — the
+  dated hashes first, then the suppressed ones; a hash in both becomes one
+  row — and deletes the options only after every statement succeeded. A re-run adds
+  nothing twice (the same upsert). A database error keeps the options and
+  answers `Migrator::DEFERRED`, so the next update retries it.
+- **Before the table exists:** `OptOutStore::ready()` =
+  `Migrator::table_ready( 15, OptOutStore::TABLE_SUFFIX )` — schema
+  version ≥ 15 AND `SHOW TABLES LIKE` finds the table, remembered per
+  request, a read error not remembered — gates every table query. The
+  check lives in Migrator, generic by version and table suffix, so the
+  Migrator calls no domain class. Until it
+  is true the option code runs unchanged (a background job can run the new
+  code before the update, CON-282; dbDelta reports nothing, CON-291). Once
+  it is true, writes go to the table; `forget()`, `erase()` and an opt-in in
+  `record()` also take the hash out of an option 016 has not copied yet, and
+  the reads still look in the options until `Migrator::applied( 16 )`
+  (recorded, not deferred) — then OptOutMemory stops reading them for the
+  request.
+- **The background-import gate is unchanged:** `Migrator::REQUIRED_VERSION`
+  moves to 16 (it stays pinned to the highest migration file), but
+  `schema_ready()` keeps checking 013's `sent_count` column. The imports
+  never touch this table; only `OptOutMemory` waits for it, on its own
+  check.
+**Why not one option per hash:** it keeps each read small, but every
+address checked that is not remembered — most of them — adds an entry to
+WordPress's `notoptions` cache, one array that then grows with the customer
+base and is read on every `get_option()` miss; and 300,000 extra
+`wp_options` rows slow every query on that table.
+**Accepted:** a forget (a storefront opt-in) made while migration 016 is
+copying can be undone by the copy when 016 read the option before the
+forget took the hash out of it — the address stays held back until the
+person's next opt-in. The window is the copy itself, once per store. A date
+the store recorded in the table while the options still existed shadows an
+earlier date for the same hash in the options (only the date, never whether
+the address is held back).
+**Relationships:** supersedes CON-520's "No table, no migration"; CON-520's
+rules (what is remembered, the send rule, what forgets it, the erasure and
+its salt addendum) are unchanged. Pinned by `tests/Unit/Smaily/OptOutMemoryTest.php`
+(no table query before the table exists), `tests/Integration/SmailyOptOutTableTest.php`
+(one-row write and read on 50,000 rows, an address not remembered, the
+erased address, the move from 3.31.0's options, a deferred re-run, a failed
+copy) and `SmailyOptOutMemoryTest`
+(its three asserts on the options now read the table).

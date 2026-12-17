@@ -11,6 +11,9 @@ namespace Smaily\Connect\Smaily;
 
 defined( 'ABSPATH' ) || exit;
 
+use Smaily\Connect\DB\Migrator;
+use Smaily\Connect\Migration\OptOutTableMove;
+
 /**
  * Smaily keeps an existing contact's status when the store sends the
  * contact without one, but it creates a missing contact as SUBSCRIBED. So a
@@ -20,63 +23,75 @@ defined( 'ABSPATH' ) || exit;
  * The sync-back (ContactReconciler, every 15 minutes, every mode) records
  * each `optout`, `delete` and `complaint` it reads from Smaily's action log
  * here: on the WP user with that address (user meta USER_META), else under
- * a keyed hash of the address in one non-autoloaded option (OPTION) — never
- * the address itself. A contact sync of a remembered address goes to
- * Smaily only when it unsubscribes the contact (`is_unsubscribed` 1):
- * holds_back() is the one rule the Flusher and the contact import ask.
+ * a keyed hash of the address — never the address itself — in the table
+ * `smly_plus_opt_out` (OptOutStore, migration 015, CON-523): one row per
+ * address, so a record writes one row and a check reads one row. A
+ * contact sync of a remembered address goes to Smaily only when it
+ * unsubscribes the contact (`is_unsubscribed` 1): holds_back() is the one
+ * rule the Flusher and the contact import ask.
  *
  * The person's own new consent forgets it: an opt-in in the store — the
  * checkout, registration or My Account box, or a newsletter form
  * (HookHandler) — or an `optin` in Smaily's action log. A staff edit or an
  * import does not. The personal-data eraser removes the dated record and
- * keeps only the keyed hash of the address, without a date, in a
- * suppression list (OPTION_SUPPRESSED), so the store still never creates or
- * subscribes the address; the same new consent clears that too. The
- * exporter lists both (GdprHandler).
+ * keeps only the keyed hash of the address, without a date, on a
+ * suppression list (the row's `suppressed` flag), so the store still never
+ * creates or subscribes the address; the same new consent clears that too.
+ * The exporter lists both (GdprHandler).
  *
  * A customer's record outlives the account's address (pre-3.31.0 audit
  * L3): when the WP user is deleted, or its email changes, the address the
- * record was read for stays held back under its keyed hash in OPTION —
+ * record was read for stays held back under its keyed hash —
  * on_user_deleted() and on_profile_update(), bound in Bootstrap. The same
  * new consent clears it; the exporter and the eraser find it by address.
+ *
+ * Until the update has created the table (OptOutStore::ready()) the
+ * CON-520 options OPTION and OPTION_SUPPRESSED are read and written as
+ * before. Once it has, writes go to the table; forget(), erase() and an
+ * opt-in in record() also take the hash out of an option migration 016 has
+ * not copied yet, and the reads still look in the options until 016 has
+ * run to the end (options_gone()).
  */
 final class OptOutMemory {
 
 	/** The WP user's record: the Unix time the store read the unsubscribe or delete. */
 	public const USER_META = '_smaily_opted_out_at';
 
-	/** The addresses without a WP user: keyed hash => Unix time. Autoload off. */
+	/** Before migration 015 (CON-523): the addresses without a WP user, keyed hash => Unix time. Autoload off. */
 	public const OPTION = 'smly_plus_smaily_opt_outs';
 
-	/** The suppression list an erasure leaves: keyed hash => true, nothing else. Autoload off. */
+	/** Before migration 015 (CON-523): the suppression list an erasure leaves, keyed hash => true. Autoload off. */
 	public const OPTION_SUPPRESSED = 'smly_plus_smaily_suppressed';
 
 	/** The skip reason of a contact sync held back (the Event Log words it). */
 	public const REASON = 'smaily_opt_out';
 
+	/** Whether options_gone() found the options gone in this request; only a yes is remembered. */
+	private static bool $options_gone = false;
+
 	/**
-	 * Record what Smaily's action log said last of each address — one write
-	 * per option for all of them.
+	 * Record what Smaily's action log said last of each address — batched
+	 * statements for all of them: the forgotten rows deleted, the remembered
+	 * ones added, an existing row keeping its date.
 	 *
 	 * @param array<string, bool> $latest Address => true to remember (an
 	 *                                    unsubscribe, delete or complaint),
 	 *                                    false to forget (an opt-in).
 	 */
 	public static function record( array $latest ): void {
-		$map               = self::map( self::OPTION );
-		$suppressed        = self::map( self::OPTION_SUPPRESSED );
-		$before_map        = $map;
-		$before_suppressed = $suppressed;
-		$now               = time();
+		$now      = time();
+		$forget   = array();
+		$remember = array();
 
-		foreach ( $latest as $email => $remember ) {
+		foreach ( $latest as $email => $remember_it ) {
 			$email = (string) $email;
 			$key   = self::key( $email );
 			$user  = get_user_by( 'email', $email );
 			$id    = $user instanceof \WP_User ? (int) $user->ID : 0;
 
-			if ( ! $remember ) {
-				unset( $map[ $key ], $suppressed[ $key ] );
+			if ( ! $remember_it ) {
+				$forget[ $key ] = true;
+				unset( $remember[ $key ] );
 				self::delete_user_record( $id );
 				continue;
 			}
@@ -85,11 +100,38 @@ final class OptOutMemory {
 				if ( (string) get_user_meta( $id, self::USER_META, true ) === '' ) {
 					update_user_meta( $id, self::USER_META, $now );
 				}
-			} elseif ( ! isset( $map[ $key ] ) ) {
-				$map[ $key ] = $now;
+			} elseif ( ! isset( $remember[ $key ] ) ) {
+				$remember[ $key ] = array( $now, false );
 			}
 		}
+		$forget = array_keys( $forget );
 
+		// The deletes run before the inserts: an address forgotten and then
+		// remembered in one call ends remembered without its suppression flag.
+		if ( OptOutStore::ready() ) {
+			if ( $forget !== array() ) {
+				OptOutStore::delete( $forget );
+				self::drop_from_option( self::OPTION, $forget );
+				self::drop_from_option( self::OPTION_SUPPRESSED, $forget );
+			}
+			if ( $remember !== array() ) {
+				OptOutStore::upsert( $remember );
+			}
+			return;
+		}
+
+		$map               = self::map( self::OPTION );
+		$suppressed        = self::map( self::OPTION_SUPPRESSED );
+		$before_map        = $map;
+		$before_suppressed = $suppressed;
+		foreach ( $forget as $key ) {
+			unset( $map[ $key ], $suppressed[ $key ] );
+		}
+		foreach ( $remember as $key => $row ) {
+			if ( ! isset( $map[ $key ] ) ) {
+				$map[ $key ] = $row[0];
+			}
+		}
 		self::save( self::OPTION, $map, $before_map );
 		self::save( self::OPTION_SUPPRESSED, $suppressed, $before_suppressed );
 	}
@@ -102,14 +144,15 @@ final class OptOutMemory {
 	 * @return bool Whether anything was remembered.
 	 */
 	public static function forget( string $email, int $user_id = 0 ): bool {
-		$key               = self::key( $email );
-		$forgot            = self::forget_dated( $email, $key, $user_id );
-		$suppressed        = self::map( self::OPTION_SUPPRESSED );
-		$before_suppressed = $suppressed;
-		unset( $suppressed[ $key ] );
-		self::save( self::OPTION_SUPPRESSED, $suppressed, $before_suppressed );
+		$key = self::key( $email );
 
-		return $forgot || $suppressed !== $before_suppressed;
+		// Every call runs: none may be skipped by a short-circuit.
+		$forgot = OptOutStore::ready() && OptOutStore::delete( array( $key ) ) > 0;
+		$dated  = self::drop_from_option( self::OPTION, array( $key ) );
+		$listed = self::drop_from_option( self::OPTION_SUPPRESSED, array( $key ) );
+		$users  = self::forget_users( $email, $user_id );
+
+		return $forgot || $dated || $listed || $users;
 	}
 
 	/**
@@ -120,39 +163,71 @@ final class OptOutMemory {
 	 * @return bool Whether a dated record was removed.
 	 */
 	public static function erase( string $email, int $user_id = 0 ): bool {
-		$key = self::key( $email );
-		if ( ! self::forget_dated( $email, $key, $user_id ) ) {
-			return false;
+		$key   = self::key( $email );
+		$ready = OptOutStore::ready();
+		$row   = $ready ? OptOutStore::row( $key ) : null;
+
+		// Every call runs: none may be skipped by a short-circuit.
+		$in_row    = $row !== null && $row['opted_out_at'] > 0;
+		$in_option = self::drop_from_option( self::OPTION, array( $key ) );
+		$users     = self::forget_users( $email, $user_id );
+		$dated     = $in_row || $in_option || $users;
+
+		if ( $ready ) {
+			$listed = self::drop_from_option( self::OPTION_SUPPRESSED, array( $key ) );
+			if ( $dated || $listed ) {
+				OptOutStore::suppress( $key );
+			}
+
+			return $dated;
 		}
 
-		$suppressed        = self::map( self::OPTION_SUPPRESSED );
-		$before_suppressed = $suppressed;
+		if ( $dated ) {
+			$suppressed         = self::map( self::OPTION_SUPPRESSED );
+			$before_suppressed  = $suppressed;
+			$suppressed[ $key ] = true;
+			self::save( self::OPTION_SUPPRESSED, $suppressed, $before_suppressed );
+		}
 
-		$suppressed[ $key ] = true;
-		self::save( self::OPTION_SUPPRESSED, $suppressed, $before_suppressed );
-
-		return true;
+		return $dated;
 	}
 
 	/** When the store read the unsubscribe or delete of this address; 0 when it remembers none. */
 	public static function remembered_at( string $email ): int {
-		return $email === '' ? 0 : self::dated( $email, self::key( $email ) );
+		if ( $email === '' ) {
+			return 0;
+		}
+		$key = self::key( $email );
+
+		return self::dated( $email, $key, self::row( $key ) );
 	}
 
 	/** Whether an erasure left the address on the suppression list. */
 	public static function suppressed( string $email ): bool {
-		return $email !== '' && isset( self::map( self::OPTION_SUPPRESSED )[ self::key( $email ) ] );
+		if ( $email === '' ) {
+			return false;
+		}
+		$key = self::key( $email );
+
+		return self::listed( $key, self::row( $key ) );
 	}
 
-	/** Whether the store keeps this address out of Smaily: a record, or the suppression list. */
+	/**
+	 * Whether the store keeps this address out of Smaily: a record, or the
+	 * suppression list. On the table, one primary-key read answers both.
+	 */
 	public static function remembers( string $email ): bool {
 		if ( $email === '' ) {
 			return false;
 		}
 
 		$key = self::key( $email );
+		$row = self::row( $key );
+		if ( $row !== null && ( $row['opted_out_at'] > 0 || $row['suppressed'] ) ) {
+			return true;
+		}
 
-		return self::dated( $email, $key ) > 0 || isset( self::map( self::OPTION_SUPPRESSED )[ $key ] );
+		return self::dated( $email, $key, $row ) > 0 || self::listed( $key, $row );
 	}
 
 	/**
@@ -214,6 +289,10 @@ final class OptOutMemory {
 		if ( $at <= 0 || trim( $email ) === '' ) {
 			return;
 		}
+		if ( OptOutStore::ready() ) {
+			OptOutStore::upsert( array( self::key( $email ) => array( $at, false ) ) );
+			return;
+		}
 		$map        = self::map( self::OPTION );
 		$before_map = $map;
 		$key        = self::key( $email );
@@ -224,20 +303,13 @@ final class OptOutMemory {
 	}
 
 	/**
-	 * Remove the dated record: the address's entry under $key (its keyed
-	 * hash), and the user meta of the WP user with the address and of user
-	 * $user_id.
+	 * Remove the user meta of the WP user with the address and of user $user_id.
 	 *
 	 * @return bool Whether there was one.
 	 */
-	private static function forget_dated( string $email, string $key, int $user_id ): bool {
-		$map        = self::map( self::OPTION );
-		$before_map = $map;
-		unset( $map[ $key ] );
-		self::save( self::OPTION, $map, $before_map );
-		$forgot = $map !== $before_map;
-
-		$user = $email !== '' ? get_user_by( 'email', $email ) : false;
+	private static function forget_users( string $email, int $user_id ): bool {
+		$forgot = false;
+		$user   = $email !== '' ? get_user_by( 'email', $email ) : false;
 		foreach ( array_unique( array( $user_id, $user instanceof \WP_User ? (int) $user->ID : 0 ) ) as $id ) {
 			if ( self::delete_user_record( $id ) ) {
 				$forgot = true;
@@ -247,11 +319,23 @@ final class OptOutMemory {
 		return $forgot;
 	}
 
-	/** The address's dated record: its entry under $key, else the WP user's with the address; 0 when none. */
-	private static function dated( string $email, string $key ): int {
-		$map = self::map( self::OPTION );
-		if ( isset( $map[ $key ] ) ) {
-			return (int) $map[ $key ];
+	/**
+	 * The address's dated record: its row's date, else its entry under $key
+	 * in OPTION while that may exist, else the WP user's with the address;
+	 * 0 when none.
+	 *
+	 * @param array{opted_out_at: int, suppressed: bool}|null $row
+	 */
+	private static function dated( string $email, string $key, ?array $row ): int {
+		if ( $row !== null && $row['opted_out_at'] > 0 ) {
+			return $row['opted_out_at'];
+		}
+
+		if ( ! self::options_gone() ) {
+			$map = self::map( self::OPTION );
+			if ( isset( $map[ $key ] ) ) {
+				return (int) $map[ $key ];
+			}
 		}
 
 		$user = get_user_by( 'email', $email );
@@ -270,9 +354,77 @@ final class OptOutMemory {
 	}
 
 	/**
+	 * Whether the address is on the suppression list: its row's flag, else
+	 * OPTION_SUPPRESSED while that may exist.
+	 *
+	 * @param array{opted_out_at: int, suppressed: bool}|null $row
+	 */
+	private static function listed( string $key, ?array $row ): bool {
+		if ( $row !== null && $row['suppressed'] ) {
+			return true;
+		}
+
+		return ! self::options_gone() && isset( self::map( self::OPTION_SUPPRESSED )[ $key ] );
+	}
+
+	/**
+	 * The address's row in the table; null before the table is ready, or when it has none.
+	 *
+	 * @return array{opted_out_at: int, suppressed: bool}|null
+	 */
+	private static function row( string $key ): ?array {
+		return OptOutStore::ready() ? OptOutStore::row( $key ) : null;
+	}
+
+	/**
+	 * Take these hashes out of an option migration 016 has not copied yet.
+	 *
+	 * @param string[] $keys
+	 *
+	 * @return bool Whether one was there.
+	 */
+	private static function drop_from_option( string $option, array $keys ): bool {
+		if ( self::options_gone() ) {
+			return false;
+		}
+		$map    = self::map( $option );
+		$before = $map;
+		foreach ( $keys as $key ) {
+			unset( $map[ $key ] );
+		}
+		self::save( $option, $map, $before );
+
+		return $map !== $before;
+	}
+
+	/**
+	 * Whether migration 016 has run to the end on the table, so the CON-520
+	 * options are gone and nothing need read them: the table is ready and
+	 * Migrator records 016 applied, not deferred. Remembered for the
+	 * request once true (forget_options_check() clears it).
+	 */
+	private static function options_gone(): bool {
+		if ( ! self::$options_gone ) {
+			self::$options_gone = OptOutStore::ready() && Migrator::applied( OptOutTableMove::VERSION );
+		}
+
+		return self::$options_gone;
+	}
+
+	/** Ask options_gone() again on the next call — in tests that put the options back. */
+	public static function forget_options_check(): void {
+		self::$options_gone = false;
+	}
+
+	/**
+	 * One of the two CON-520 options as an array (empty when absent or not
+	 * an array); its entries are not checked.
+	 *
+	 * @internal For this class and migration 016 (Migration\OptOutTableMove).
+	 *
 	 * @return array<string, int|bool>
 	 */
-	private static function map( string $option ): array {
+	public static function map( string $option ): array {
 		$map = get_option( $option, array() );
 
 		return is_array( $map ) ? $map : array();

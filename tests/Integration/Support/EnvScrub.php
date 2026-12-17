@@ -86,6 +86,7 @@ final class EnvScrub {
 			'smly_plus_backfill_job',
 			'smly_plus_automation_mapping',
 			'smly_plus_cart_session',
+			'smly_plus_opt_out',
 			'smly_rec_event_queue',
 			'smly_rec_stock_alert',
 		);
@@ -211,8 +212,10 @@ final class EnvScrub {
 			\Smaily\Connect\Smaily\ContactReconciler::OPTION_CURSOR,
 			\Smaily\Connect\Smaily\ContactReconciler::OPTION_ACCOUNT_CURSORS,
 			// Same class again (CON-520): the addresses remembered as
-			// unsubscribed or deleted in Smaily are autoload=false and
-			// asserted on by SmailyOptOutMemoryTest.
+			// unsubscribed or deleted in Smaily were autoload=false options;
+			// since CON-523 they are the table above, and the options stay
+			// here for SmailyOptOutTableTest, which seeds them in the 3.31.0
+			// shape and moves them.
 			\Smaily\Connect\Smaily\OptOutMemory::OPTION,
 			\Smaily\Connect\Smaily\OptOutMemory::OPTION_SUPPRESSED,
 			// Same class again (CON-478): the forms' workflow step and its
@@ -234,6 +237,11 @@ final class EnvScrub {
 		// The Smaily account answer is kept for the request; the scrub has
 		// just deleted the credentials it was read from.
 		\Smaily\Connect\Notifications\NotificationManager::forget_smaily_account();
+
+		// OptOutMemory remembers for the request that migration 016 left no
+		// options (CON-523); the scrub has just deleted the deferred list
+		// that answer reads, and a test may seed the options again.
+		\Smaily\Connect\Smaily\OptOutMemory::forget_options_check();
 	}
 
 	private function __construct() {

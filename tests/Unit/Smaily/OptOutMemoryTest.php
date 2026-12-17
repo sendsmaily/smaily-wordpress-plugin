@@ -13,7 +13,10 @@ namespace Smaily\Connect\Tests\Unit\Smaily;
 use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
+use Smaily\Connect\Constants;
+use Smaily\Connect\DB\Migrator;
 use Smaily\Connect\Smaily\OptOutMemory;
+use Smaily\Connect\Smaily\OptOutStore;
 
 final class OptOutMemoryTest extends TestCase {
 
@@ -139,6 +142,9 @@ final class OptOutMemoryTest extends TestCase {
 	}
 
 	protected function tearDown(): void {
+		unset( $GLOBALS['wpdb'] );
+		Migrator::forget_schema_check();
+		OptOutMemory::forget_options_check();
 		Monkey\tearDown();
 		parent::tearDown();
 	}
@@ -264,5 +270,63 @@ final class OptOutMemoryTest extends TestCase {
 		OptOutMemory::record( array( 'guest@example.test' => false ) );
 		self::assertFalse( OptOutMemory::remembers( 'guest@example.test' ), 'An optin in Smaily.' );
 	}
-}
 
+	/**
+	 * CON-523: before the update has created the table — schema below 015, or
+	 * 015 recorded but the table missing — the options work as before and no
+	 * query reads or writes the table.
+	 */
+	public function test_before_the_table_exists_the_options_are_used_and_the_table_is_never_queried(): void {
+		$statements      = array();
+		$GLOBALS['wpdb'] = new class( $statements ) {
+			/** @var string */
+			public $prefix = 'wp_';
+
+			/** @var string */
+			public $last_error = '';
+
+			/** @var string[] */
+			private array $statements;
+
+			/** @param string[] $statements */
+			public function __construct( array &$statements ) {
+				$this->statements =& $statements;
+			}
+
+			public function esc_like( string $text ): string {
+				return $text;
+			}
+
+			/** @param mixed ...$args */
+			public function prepare( string $query, ...$args ): string {
+				return vsprintf( str_replace( '%s', "'%s'", $query ), $args );
+			}
+
+			/** No table: SHOW TABLES finds nothing. */
+			public function get_var( string $query ): ?string {
+				$this->statements[] = $query;
+				return null;
+			}
+
+			/** @param mixed ...$args */
+			public function __call( string $name, array $args ): void {
+				throw new \LogicException( 'The opt-out table was queried: ' . $name );
+			}
+		};
+
+		foreach ( array( OptOutStore::SCHEMA_VERSION - 1, OptOutStore::SCHEMA_VERSION ) as $version ) {
+			$this->options = array( Constants::OPTION_SCHEMA_VERSION => $version );
+			Migrator::forget_schema_check();
+
+			OptOutMemory::record( array( 'guest@example.test' => true ) );
+			self::assertCount( 1, $this->options[ OptOutMemory::OPTION ], (string) $version );
+			self::assertTrue( OptOutMemory::holds_back( array( 'email' => 'guest@example.test' ) ) );
+			self::assertTrue( OptOutMemory::erase( 'guest@example.test' ) );
+			self::assertTrue( OptOutMemory::suppressed( 'guest@example.test' ) );
+			self::assertTrue( OptOutMemory::forget( 'guest@example.test' ) );
+			self::assertFalse( OptOutMemory::remembers( 'guest@example.test' ) );
+		}
+
+		self::assertSame( array( "SHOW TABLES LIKE 'wp_smly_plus_opt_out'" ), $statements, 'Schema 015 without its table: one look, remembered for the request.' );
+	}
+}

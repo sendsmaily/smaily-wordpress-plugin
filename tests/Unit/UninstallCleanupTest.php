@@ -156,6 +156,14 @@ final class UninstallCleanupTest extends TestCase {
 		}
 	}
 
+	/** CON-523: the record of Smaily opt-outs (migration 015) goes with the plugin. */
+	public function test_drops_the_opt_out_table(): void {
+		self::assertMatchesRegularExpression(
+			"/\\\$tables = array\\([^)]*'" . \Smaily\Connect\Smaily\OptOutStore::TABLE_SUFFIX . "'/s",
+			$this->uninstall_source()
+		);
+	}
+
 	/**
 	 * The drain stamp outlives nothing: migration 012 deletes it, and the
 	 * smly_plus_ LIKE sweep catches it on a store deleted before 012 ran.
