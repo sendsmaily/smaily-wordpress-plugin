@@ -123,6 +123,7 @@ export function buildSettingsInitialState(env: ServerEnv = {}): WizardState {
     welcomeEnabled: false,
     firstOrderEnabled: false,
     abandonedCartEnabled: false,
+    stockAlertOwnEnabled: false,
     abandonedCartCutoffMinutes: 30,
     automationDiscounts: defaultAutomationDiscounts(),
 

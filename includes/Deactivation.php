@@ -27,6 +27,7 @@ use Smaily\Connect\Smaily\RecEngine\LoginMerge;
 use Smaily\Connect\Smaily\RecEngine\OrderFlusher;
 use Smaily\Connect\Smaily\RecEngine\PrivacyRequests;
 use Smaily\Connect\Smaily\RecEngine\StockAlertFlusher;
+use Smaily\Connect\Smaily\StockAlertEmail;
 
 /**
  * Runs on plugin deactivation.
@@ -74,6 +75,7 @@ final class Deactivation {
 		PrivacyRequests::AS_GROUP,
 		ContactReconciler::AS_GROUP,
 		StockAlertFlusher::AS_GROUP,
+		StockAlertEmail::AS_GROUP,
 	);
 
 	public static function run(): void {

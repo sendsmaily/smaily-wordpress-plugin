@@ -22,10 +22,13 @@ export interface Step3WooCommerceProps {
 /**
  * Step 3 — WooCommerce automations.
  *
- * Three independently-togglable sections:
+ * Four independently-togglable sections:
  *   3a Welcome email — fires on the woocommerce_created_customer hook (PRO-1682)
  *   3b First-order email — fires on the customer's first paid order
  *   3c Abandoned-cart reminder — cron-driven (PLUGIN.md §5)
+ *   3d Back-in-stock alert — the store's own email, shown only while
+ *      Campaign Intelligence is not connected; with it connected the
+ *      engine's back-in-stock email does the job (CON-515)
  *
  * Mode-aware workflow mappings live inside AutomationSection (one per
  * trigger). The shared reducer carries the rows in state.automationMappings
@@ -159,6 +162,20 @@ function Step3Cards({
         }
         discount={<DiscountCodeSetting state={state} dispatch={dispatch} trigger="abandoned_cart" />}
       />
+
+      {state.recEngineConnection.kind !== 'success' && (
+        <AutomationSection
+          state={state}
+          dispatch={dispatch}
+          trigger="stock_alert"
+          title={ __( 'Back-in-stock alert', 'smaily-connect' ) }
+          description={ __( 'Sent once to a signed-in shopper who asked to be told when an out-of-stock product is back, as soon as it can be ordered again. The "Notify me when it\'s back" button shows only to a shopper who has subscribed to marketing emails in your store, and the email goes only to a contact your Smaily account holds as subscribed.', 'smaily-connect' ) }
+          isEnabled={state.stockAlertOwnEnabled}
+          onEnabledChange={(enabled) =>
+            dispatch({ type: 'SET_STOCK_ALERT_OWN_ENABLED', payload: enabled })
+          }
+        />
+      )}
 
       {/* Transactional-email triggers (PRO-1504, stage 1) — the account
           connection itself lives on the Connection tab (PRO-1540); this

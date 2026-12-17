@@ -134,6 +134,58 @@ class StockAlertRequests {
 	}
 
 	/**
+	 * The open requests for the product, oldest first (CON-515: the store's
+	 * own back-in-stock email, one per request).
+	 *
+	 * @return array<int, array{id: string, user_id: string, product_id: string, requested_at: string}>
+	 */
+	public function open_for_product( int $product_id ): array {
+		global $wpdb;
+		$table = $this->table();
+
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT id, user_id, product_id, requested_at FROM {$table} WHERE product_id = %d AND state = %s ORDER BY id",
+				$product_id,
+				self::STATE_OPEN
+			),
+			ARRAY_A
+		);
+
+		return is_array( $rows ) ? $rows : array();
+	}
+
+	/**
+	 * Close one open request as restocked. True only for the call that
+	 * closed it, so a request gets one email however often its job runs.
+	 *
+	 * @param string $closed_at UTC 'Y-m-d H:i:s'.
+	 */
+	public function close_one_restocked( int $id, string $closed_at ): bool {
+		global $wpdb;
+
+		return (int) $wpdb->update(
+			$this->table(),
+			array(
+				'state'     => self::STATE_RESTOCKED,
+				'closed_at' => $closed_at,
+			),
+			array(
+				'id'    => $id,
+				'state' => self::STATE_OPEN,
+			),
+			array( '%s', '%s' ),
+			array( '%d', '%s' )
+		) === 1;
+	}
+
+	/** Delete one row — a request whose email Smaily's consent refused (CON-515). */
+	public function delete( int $id ): void {
+		global $wpdb;
+		$wpdb->delete( $this->table(), array( 'id' => $id ), array( '%d' ) );
+	}
+
+	/**
 	 * Delete the user's row for the product — the engine did not store the
 	 * request (§6c `not_offered`, `no_email`, or a refused item), so "You
 	 * will be notified" would not be true.

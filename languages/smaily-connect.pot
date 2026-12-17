@@ -8,7 +8,7 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-17T17:38:09+00:00\n"
+"POT-Creation-Date: 2026-12-17T18:01:38+00:00\n"
 "Project-Id-Version: Smaily Connect 3.32.0\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/smaily-connect\n"
 "X-Domain: smaily-connect\n"
@@ -186,7 +186,7 @@ msgid "\"Notify me when it's back\" (Smaily)"
 msgstr ""
 
 #: includes/Integrations/WooCommerce/StockAlertButton.php:200
-msgid "The texts of the button Smaily Connect shows on an out-of-stock product. Leave a field empty for the default text in the shop's language. Switch the button on in Smaily Connect → Settings → Campaign Intelligence."
+msgid "The texts of the button Smaily Connect shows on an out-of-stock product. Leave a field empty for the default text in the shop's language. Switch the button on in Smaily Connect → Settings → Campaign Intelligence, or, without Campaign Intelligence, in Smaily Connect → Settings → WooCommerce."
 msgstr ""
 
 #: includes/Integrations/WooCommerce/StockAlertButton.php:228
@@ -257,7 +257,7 @@ msgstr ""
 #: admin/src/components/banners/SmailyInvitationBanner.tsx:29
 #: admin/src/components/dashboard/Dashboard.tsx:331
 #: admin/src/components/steps/TransactionalTriggersSection.tsx:142
-#: admin/src/state/workflow-removal.ts:88
+#: admin/src/state/workflow-removal.ts:90
 msgid "Payment reminder"
 msgstr ""
 
@@ -529,42 +529,42 @@ msgstr ""
 msgid "The connection check failed (error code: %s)."
 msgstr ""
 
-#: includes/REST/SettingsEndpoint.php:153
+#: includes/REST/SettingsEndpoint.php:154
 msgid "You do not have permission to save Smaily Connect settings."
 msgstr ""
 
-#: includes/REST/SettingsEndpoint.php:170
+#: includes/REST/SettingsEndpoint.php:171
 msgid "Unknown settings tab."
 msgstr ""
 
-#: includes/REST/SettingsEndpoint.php:182
+#: includes/REST/SettingsEndpoint.php:183
 msgid "Payload must be an object."
 msgstr ""
 
-#: includes/REST/SettingsEndpoint.php:262
+#: includes/REST/SettingsEndpoint.php:263
 msgid "Subdomain + username are required."
 msgstr ""
 
 #. translators: 1: the shortest delay in days, 2: the longest.
-#: includes/REST/SettingsEndpoint.php:564
+#: includes/REST/SettingsEndpoint.php:565
 #, php-format
 msgid "The follow-up email delay must be a whole number of days from %1$d to %2$d."
 msgstr ""
 
 #. translators: 1: the shortest delay in minutes, 2: the longest.
-#: includes/REST/SettingsEndpoint.php:581
+#: includes/REST/SettingsEndpoint.php:582
 #, php-format
 msgid "The payment reminder delay must be a whole number of minutes from %1$d to %2$d."
 msgstr ""
 
 #. translators: 1: the shortest validity in days, 2: the longest.
-#: includes/REST/SettingsEndpoint.php:600
+#: includes/REST/SettingsEndpoint.php:601
 #, php-format
 msgid "A discount code must be valid for a whole number of days from %1$d to %2$d."
 msgstr ""
 
 #. translators: 1: the shortest cutoff in minutes, 2: the longest.
-#: includes/REST/SettingsEndpoint.php:627
+#: includes/REST/SettingsEndpoint.php:628
 #, php-format
 msgid "The abandoned-cart cutoff time must be from %1$d to %2$d minutes. A longer cutoff would send no reminder."
 msgstr ""
@@ -1939,19 +1939,19 @@ msgstr ""
 
 #: admin/src/components/dashboard/Dashboard.tsx:329
 #: admin/src/components/steps/TransactionalTriggersSection.tsx:36
-#: admin/src/state/workflow-removal.ts:82
+#: admin/src/state/workflow-removal.ts:84
 msgid "Order confirmation"
 msgstr ""
 
 #: admin/src/components/dashboard/Dashboard.tsx:330
 #: admin/src/components/steps/TransactionalTriggersSection.tsx:59
-#: admin/src/state/workflow-removal.ts:84
+#: admin/src/state/workflow-removal.ts:86
 msgid "Shipping confirmation"
 msgstr ""
 
 #: admin/src/components/dashboard/Dashboard.tsx:332
 #: admin/src/components/steps/TransactionalTriggersSection.tsx:95
-#: admin/src/state/workflow-removal.ts:86
+#: admin/src/state/workflow-removal.ts:88
 msgid "Follow-up email"
 msgstr ""
 
@@ -3252,6 +3252,15 @@ msgstr ""
 msgid "From 10 to %d minutes. Abandoned carts older than the set period are checked."
 msgstr ""
 
+#: admin/src/components/steps/Step3WooCommerce.tsx:118
+#: admin/src/state/workflow-removal.ts:82
+msgid "Back-in-stock alert"
+msgstr ""
+
+#: admin/src/components/steps/Step3WooCommerce.tsx:119
+msgid "Sent once to a signed-in shopper who asked to be told when an out-of-stock product is back, as soon as it can be ordered again. The \"Notify me when it's back\" button shows only to a shopper who has subscribed to marketing emails in your store, and the email goes only to a contact your Smaily account holds as subscribed."
+msgstr ""
+
 #: admin/src/components/steps/Step4Recommendations.tsx:30
 msgid "Step 4 of 6"
 msgstr ""
@@ -4046,14 +4055,26 @@ msgid "The shopper has unsubscribed from marketing emails in Smaily."
 msgstr ""
 
 #: admin/src/lib/transactional-reasons.ts:56
-msgid "The shopper has since changed their newsletter subscription, and the newer choice already reached Smaily."
+msgid "Your Smaily account does not hold the shopper as a subscribed contact, so the back-in-stock email was not sent and the request was removed."
+msgstr ""
+
+#: admin/src/lib/transactional-reasons.ts:61
+msgid "When the back-in-stock email was due, the product was out of stock again or no longer published."
 msgstr ""
 
 #: admin/src/lib/transactional-reasons.ts:63
+msgid "The shopper bought the product after asking to be told when it is back."
+msgstr ""
+
+#: admin/src/lib/transactional-reasons.ts:67
+msgid "The shopper has since changed their newsletter subscription, and the newer choice already reached Smaily."
+msgstr ""
+
+#: admin/src/lib/transactional-reasons.ts:74
 msgid "The shopper unsubscribed or was deleted in Smaily and has not subscribed again since, so the store does not create or subscribe them again."
 msgstr ""
 
-#: admin/src/lib/transactional-reasons.ts:70
+#: admin/src/lib/transactional-reasons.ts:81
 msgid "Smaily refused this contact in the contact import, so it was not imported. The details show Smaily’s answer code."
 msgstr ""
 

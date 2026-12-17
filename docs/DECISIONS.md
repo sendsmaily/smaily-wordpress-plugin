@@ -14847,3 +14847,77 @@ a sale run over three variations — three rows, no expand) and
 `RecEngineCatalogSaleStateTest::test_a_sold_variation_queues_only_its_own_row`
 (`wc_update_product_stock()` on one of two managed-stock variations; fails
 without the change).
+
+### CON-515 — A store without Campaign Intelligence sends the back-in-stock email itself, through its own Smaily automation (Erkki, 2026-12-17)
+
+**Context:** CON-360 built "Notify me when it's back" for stores connected
+to Campaign Intelligence, where the engine sends the email. Contract §6c
+rule 10 says a store without the engine runs its own logic: a marketing
+email to subscribed contacts only, through the store's own Smaily
+automation (route (b)); on connect it hands its open requests to the
+engine once and stops its own alerts. Erkki approved the design on
+2026-12-17 and split it into three pull requests: (1) signed-in shoppers,
+(2) guests, (3) the hand-over on connect.
+**Decision (PR 1 of 3 — signed-in shoppers):**
+- **Which branch:** the engine's when `RecEngineSettings::is_connected()`,
+  the store's own otherwise — not `sending_allowed()`: a refused or
+  deactivated engine account is still connected, so it never quietly
+  restarts the store's own emails (the PRO-1893 split). A connected store
+  behaves exactly as before.
+- **The switch:** a fourth automation card on Settings → WooCommerce,
+  "Back-in-stock alert" (`AutomationSection`), shown only while Campaign
+  Intelligence is not connected: on/off (`smly_plus_stock_alert_own`,
+  `'1'`/`''`) and the Smaily workflow per language as the multilingual mode
+  dictates (trigger `stock_alert`). The button texts stay where CON-360 put
+  them.
+- **The gate, in place of §12:** the switch on, a Smaily marketing account
+  connected (`NotificationManager::smaily_account_connected()`) and a
+  workflow chosen for `stock_alert` — local reads only. A signed-in shopper
+  may ask with `user_newsletter` = 1 and a workflow for their language
+  (`ContactLanguageResolver::for_user()` → `Router::resolve_workflow()`);
+  `CustomerScope` is an engine rule and is not asked.
+- **The store's copy:** the existing `smly_rec_stock_alert` rows (migration
+  014), with their retention (open 90 days, closed deleted 30 days later —
+  the janitor runs on every store), export and erasure. No migration: the
+  language is resolved when the email is queued, not stored with the
+  request.
+- **Restock:** the stock-status hook schedules ONE Action Scheduler job per
+  product with open requests (`smly_plus_stock_alert_restock`, group
+  `smaily-connect-stock-alert`) — no email is queued in an admin save or a
+  checkout. The job closes each open request as `restocked` and the call
+  that closed it queues one `automation.stock_alert` row in the Smaily
+  queue (a second run finds nothing open). With the switch off a restock
+  closes the requests as before (CON-516), nothing sent.
+- **The send (main Flusher):** the product must be in stock and published
+  (`product_unavailable`), the shopper must not have bought that product or
+  variation in a sale order placed after the request (`bought_since_request`,
+  the engine's rule), then the stricter consent rule
+  `AutomationConsent::subscribed_refusal()`: never a contact the store
+  remembers as unsubscribed or deleted in Smaily (OptOutMemory), and only a
+  contact the account `ContactAccount::for_language()` names holds with
+  `is_unsubscribed` `'0'` — the store's own consent record is not enough,
+  in any contact sync mode. A contact the account does not hold is refused
+  (`not_subscribed`), so no other account is read. A failed read retries
+  the row. A consent refusal deletes the store's request.
+- **The email's fields** (Erkki: this plugin sets them first, the other
+  Connect plugins follow — the CON-495 rule): `store_name` and
+  `store_url`; the run marker `stock_alert_automation_at`; `currency`; the
+  product as slot 1 under the abandoned-cart reminder's names —
+  `product_name_1`, `product_url_1`, `product_image_url_1`,
+  `product_sku_1`, `product_price_1` (`99.99 EUR`, tax included) — built at
+  send time by `CartPayloadBuilder::product_slot()`. No discount code.
+- **Guests, until PR 2:** a guest sees no form on a store without the
+  engine, and a guest post gets the same neutral answer with nothing
+  stored.
+**Erkki's answers (2026-12-17) for the later PRs:** a guest's request,
+with its email address, is kept for at most 90 days, and only for an
+address Smaily holds as subscribed (PR 2); when a store with its own alert
+connects Campaign Intelligence, the Campaign Intelligence back-in-stock
+button switches on by itself (PR 3); Woo sets the email's name and fields
+first and the other plugins follow.
+**Relationships:** CON-360 (the engine's path, unchanged), CON-516 (a
+restock closes the requests), CON-495 (the common email parameters),
+CON-520 (OptOutMemory), CON-446 (ContactAccount). Pinned by
+`OwnStockAlertsTest` and `AutomationConsentTest` (unit),
+`Step3WooCommerce.stockAlert.test.tsx`, and `OwnStockAlertsTest`
+(integration).

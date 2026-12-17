@@ -252,20 +252,41 @@ class CartPayloadBuilder {
 			$this->valid_cart_items( $items ),
 			function ( array $pair ) use ( $currency ): array {
 				[ $product, $item ] = $pair;
-
-				$slot_fields = array();
-				foreach ( self::PRODUCT_KEYS as $field ) {
-					$value = $this->product_field_value( $field, $product, $item, $currency );
-					if ( $value === null ) {
-						continue;
-					}
-					$slot_fields[ $field ] = in_array( $field, self::URL_KEYS, true )
-						? $value
-						: htmlspecialchars( $value, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 );
-				}
-				return $slot_fields;
+				return $this->slot_values( $product, $item, $currency );
 			}
 		);
+	}
+
+	/**
+	 * One product's slot values, keyed by the base field name (no slot
+	 * suffix), as a cart slot carries them: the store's own back-in-stock
+	 * email sends them as slot 1 (CON-515). A value the product has none of
+	 * (an image) is left out.
+	 *
+	 * @return array<string, string>
+	 */
+	public function product_slot( \WC_Product $product, string $currency ): array {
+		return $this->slot_values( $product, array(), $currency );
+	}
+
+	/**
+	 * @param \WC_Product          $product
+	 * @param array<string, mixed> $item
+	 *
+	 * @return array<string, string>
+	 */
+	private function slot_values( $product, array $item, string $currency ): array {
+		$slot_fields = array();
+		foreach ( self::PRODUCT_KEYS as $field ) {
+			$value = $this->product_field_value( $field, $product, $item, $currency );
+			if ( $value === null ) {
+				continue;
+			}
+			$slot_fields[ $field ] = in_array( $field, self::URL_KEYS, true )
+				? $value
+				: htmlspecialchars( $value, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 );
+		}
+		return $slot_fields;
 	}
 
 	/**
