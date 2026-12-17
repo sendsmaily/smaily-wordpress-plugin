@@ -1,7 +1,8 @@
 <?php
 /**
  * Integration: a failed read of the store's opt-out record sends nothing
- * and is tried again later (3.32.0 audit L2).
+ * and is tried again later (3.32.0 audit L2); a personal-data erasure
+ * keeps it and says so, an export fails (CON-529).
  *
  * @package Smaily\Connect\Tests\Integration
  */
@@ -14,22 +15,27 @@ use PHPUnit\Framework\TestCase;
 use Smaily\Connect\Bootstrap;
 use Smaily\Connect\Integrations\WooCommerce\HookHandler;
 use Smaily\Connect\Multilingual\Router;
+use Smaily\Connect\Privacy\GdprHandler;
+use Smaily\Connect\Settings\RecEngineSettings;
 use Smaily\Connect\Smaily\BackfillJob;
 use Smaily\Connect\Smaily\BackfillJobInterface;
 use Smaily\Connect\Smaily\CartFlusher;
+use Smaily\Connect\Smaily\CartSessionStore;
 use Smaily\Connect\Smaily\Client;
 use Smaily\Connect\Smaily\ContactSyncMode;
 use Smaily\Connect\Smaily\EventQueue;
 use Smaily\Connect\Smaily\OptOutMemory;
 use Smaily\Connect\Smaily\OptOutReadException;
 use Smaily\Connect\Smaily\OptOutStore;
+use Smaily\Connect\Smaily\RecEngine\IngestQueue;
 use Smaily\Connect\Tests\Integration\Support\EnvScrub;
+use Smaily\Connect\Tests\Integration\Support\OptOutRows;
 use Smaily\Connect\Tests\Integration\Support\PipelineFixture;
 
 /**
  * The REAL queue, the REAL Flusher and CartFlusher on their Action
- * Scheduler hooks and the REAL contact import, against the real opt-out
- * table. The read of the table is made to fail on WordPress's `query`
+ * Scheduler hooks, the REAL contact import and the REAL personal-data
+ * eraser and exporter, against the real opt-out table. The read of the table is made to fail on WordPress's `query`
  * filter (it names a table that does not exist, so MariaDB answers an
  * error); the Smaily transport is faked at the pre_http_request seam and
  * records every request.
@@ -169,6 +175,88 @@ final class SmailyOptOutReadFailureTest extends TestCase {
 		$state = $this->import_state();
 		self::assertSame( 'failed', $state['status'] );
 		self::assertSame( OptOutReadException::REASON, $state['error_message'] );
+	}
+
+	/**
+	 * CON-529 criteria 1 and 3: an erasure that cannot read the record
+	 * changes nothing of it and reports it retained, with a message that
+	 * names no address; run again once the record reads, it removes the
+	 * date and keeps only the keyed hash on the suppression list, as in
+	 * 3.32.0.
+	 */
+	public function test_an_erasure_keeps_the_record_and_says_so_until_it_is_run_again(): void {
+		$result = null;
+		$this->with_failed_reads(
+			function () use ( &$result ): void {
+				$result = $this->privacy( 'erasers' );
+			}
+		);
+
+		self::assertIsArray( $result );
+		self::assertTrue( $result['items_retained'], 'WordPress shows the data as not all erased.' );
+		self::assertContains( 'The store\'s record of an unsubscribe in Smaily could not be read, so it was not erased. Run the erasure again later.', $result['messages'] );
+		foreach ( $result['messages'] as $message ) {
+			self::assertStringNotContainsString( self::EMAIL, $message );
+		}
+		self::assertTrue( $result['done'] );
+		$row = OptOutRows::of( self::EMAIL );
+		self::assertNotNull( $row );
+		self::assertNotNull( $row[0], 'The dated record is left as it was.' );
+		self::assertSame( '0', $row[1] );
+
+		$result = $this->privacy( 'erasers' );
+
+		self::assertFalse( $result['items_retained'] );
+		self::assertTrue( $result['items_removed'] );
+		self::assertSame( array( null, '1' ), OptOutRows::of( self::EMAIL ), 'No date is left; only the keyed hash, on the suppression list.' );
+		self::assertSame( 0, OptOutMemory::remembered_at( self::EMAIL ) );
+		self::assertTrue( OptOutMemory::suppressed( self::EMAIL ) );
+	}
+
+	/**
+	 * CON-529 criteria 2 and 3: an export that cannot read the record
+	 * answers an error, never an export without it; once the record reads,
+	 * the export lists it as in 3.32.0.
+	 */
+	public function test_an_export_fails_instead_of_leaving_the_record_out(): void {
+		$result = null;
+		$this->with_failed_reads(
+			function () use ( &$result ): void {
+				$result = $this->privacy( 'exporters' );
+			}
+		);
+
+		self::assertInstanceOf( \WP_Error::class, $result );
+		self::assertSame( OptOutReadException::REASON, $result->get_error_code() );
+		self::assertStringNotContainsString( self::EMAIL, $result->get_error_message() );
+
+		$result = $this->privacy( 'exporters' );
+
+		self::assertIsArray( $result );
+		self::assertContains( 'smaily-connect-rec-engine-smaily-opt-out', array_column( $result['data'], 'item_id' ) );
+	}
+
+	/**
+	 * Run the plugin's exporter or eraser for EMAIL, page 1, as WordPress does.
+	 *
+	 * @return mixed What the callback answers.
+	 */
+	private function privacy( string $kind ) {
+		$handler = new GdprHandler(
+			new RecEngineSettings(),
+			static function (): \Smaily\Connect\Smaily\RecEngine\Client {
+				throw new \RuntimeException( 'engine must not be called while disconnected' );
+			},
+			new CartSessionStore(),
+			Bootstrap::instance()->event_queue(),
+			new IngestQueue()
+		);
+		$handler->register();
+
+		$callbacks = apply_filters( 'wp_privacy_personal_data_' . $kind, array() );
+		self::assertArrayHasKey( 'smaily-connect-rec-engine', $callbacks );
+
+		return call_user_func( $callbacks['smaily-connect-rec-engine']['callback'], self::EMAIL, 1 );
 	}
 
 	/**

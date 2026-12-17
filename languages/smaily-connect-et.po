@@ -6,7 +6,7 @@ msgstr ""
 "Language-Team: Eesti\n"
 "Last-Translator: \n"
 "MIME-Version: 1.0\n"
-"PO-Revision-Date: 2026-12-17T08:13:40+00:00\n"
+"PO-Revision-Date: 2026-12-17T17:38:10+00:00\n"
 "POT-Creation-Date: 2025-09-02T08:02:40+00:00\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 "Project-Id-Version: \n"
@@ -355,21 +355,29 @@ msgstr "Smaily Connect: Smaily lükkab salvestatud API-sisselogimisandmed tagasi
 msgid "Smaily Connect: a sync health check needs your attention."
 msgstr "Smaily Connect: sünkroonimise seisundikontroll vajab sinu tähelepanu."
 
-#: includes/Privacy/GdprHandler.php:202
-#: includes/Privacy/GdprHandler.php:215
+#: includes/Privacy/GdprHandler.php:203
+#: includes/Privacy/GdprHandler.php:216
 msgid "Smaily Connect data"
 msgstr "Smaily Connect andmed"
 
-#: includes/Privacy/GdprHandler.php:329
+#: includes/Privacy/GdprHandler.php:247
+msgid "The store's record of an unsubscribe in Smaily could not be read. Run the export again later."
+msgstr "Poe kirjet Smailys turunduskirjadest loobumise kohta ei õnnestunud lugeda. Käivita eksport hiljem uuesti."
+
+#: includes/Privacy/GdprHandler.php:350
 msgid "Campaign Intelligence gets the deletion request in the background. It is sent again until Campaign Intelligence accepts it."
 msgstr "Campaign Intelligence saab kustutamistaotluse taustal. Seda saadetakse uuesti, kuni Campaign Intelligence selle vastu võtab."
 
-#: includes/Privacy/GdprHandler.php:333
+#: includes/Privacy/GdprHandler.php:354
+msgid "The store's record of an unsubscribe in Smaily could not be read, so it was not erased. Run the erasure again later."
+msgstr "Poe kirjet Smailys turunduskirjadest loobumise kohta ei õnnestunud lugeda, seega seda ei kustutatud. Käivita kustutamine hiljem uuesti."
+
+#: includes/Privacy/GdprHandler.php:358
 msgid "This request does not remove the contact from your Smaily account. Remove it in Smaily too if needed."
 msgstr "See päring ei eemalda kontakti sinu Smaily kontolt. Vajaduse korral eemalda see ka Smailys."
 
 #. translators: %d: number of queued Smaily messages deleted.
-#: includes/Privacy/GdprHandler.php:756
+#: includes/Privacy/GdprHandler.php:781
 #, php-format
 msgid "Removed %d Smaily message that was still queued for this address."
 msgid_plural "Removed %d Smaily messages that were still queued for this address."
@@ -377,7 +385,7 @@ msgstr[0] "Eemaldati %d Smaily sõnum, mis oli selle aadressi jaoks veel järjek
 msgstr[1] "Eemaldati %d Smaily sõnumit, mis olid selle aadressi jaoks veel järjekorras."
 
 #. translators: %d: number of already-sent Smaily event-log records anonymised.
-#: includes/Privacy/GdprHandler.php:769
+#: includes/Privacy/GdprHandler.php:794
 #, php-format
 msgid "Anonymised %d already-sent Smaily record in the event log."
 msgid_plural "Anonymised %d already-sent Smaily records in the event log."
@@ -998,7 +1006,7 @@ msgstr "Nimi Silt"
 #: integrations/elementor/newsletter-widget.class.php:460
 #: public/partials/smaily-public-basic.php:36
 #: blocks/newsletter-signup/src/edit.js:338
-#: admin/src/components/steps/RssFeedSection.tsx:81
+#: admin/src/components/steps/RssFeedSection.tsx:80
 msgid "Name"
 msgstr "Nimi"
 
@@ -2864,73 +2872,73 @@ msgstr "Sinu WordPressi kasutajal ei ole kehtivat e-posti aadressi. Lisa see oma
 msgid "Campaign Intelligence could not be opened. Try again in a minute."
 msgstr "Campaign Intelligence'i ei õnnestunud avada. Proovi minuti pärast uuesti."
 
-#: admin/src/components/steps/RssFeedSection.tsx:33
+#: admin/src/components/steps/RssFeedSection.tsx:32
 msgid "All"
 msgstr "Kõik"
 
-#: admin/src/components/steps/RssFeedSection.tsx:39
+#: admin/src/components/steps/RssFeedSection.tsx:38
 msgid "Product RSS feed"
 msgstr "Toodete RSS-voog"
 
-#: admin/src/components/steps/RssFeedSection.tsx:40
+#: admin/src/components/steps/RssFeedSection.tsx:39
 msgid "Import products directly into your Smaily template. Paste this RSS feed to the template editor's RSS feed element and select products for import. The settings below only generate the URL — nothing is saved here."
 msgstr "Lisa tooted otse oma kirjapõhja. Vali all millise RSS voo soovid luua ning seejärel kopeeri voo link Smaily kirjapõhja RSS elementi. Allolevad seaded ainult kujundavad URL-i — siin midagi ei salvestata."
 
-#: admin/src/components/steps/RssFeedSection.tsx:47
+#: admin/src/components/steps/RssFeedSection.tsx:46
 msgid "Product category"
 msgstr "Tootekategooria"
 
-#: admin/src/components/steps/RssFeedSection.tsx:59
+#: admin/src/components/steps/RssFeedSection.tsx:58
 msgid "Limit"
 msgstr "Limiit"
 
-#: admin/src/components/steps/RssFeedSection.tsx:72
+#: admin/src/components/steps/RssFeedSection.tsx:71
 msgid "Sort by"
 msgstr "Sorteeri"
 
-#: admin/src/components/steps/RssFeedSection.tsx:78
+#: admin/src/components/steps/RssFeedSection.tsx:77
 msgid "Modified At"
 msgstr "Muutmise aeg"
 
-#: admin/src/components/steps/RssFeedSection.tsx:79
+#: admin/src/components/steps/RssFeedSection.tsx:78
 msgid "Created At"
 msgstr "Loomise aeg"
 
-#: admin/src/components/steps/RssFeedSection.tsx:80
+#: admin/src/components/steps/RssFeedSection.tsx:79
 msgid "ID"
 msgstr "ID"
 
-#: admin/src/components/steps/RssFeedSection.tsx:82
+#: admin/src/components/steps/RssFeedSection.tsx:81
 msgid "Type"
 msgstr "Tüüp"
 
-#: admin/src/components/steps/RssFeedSection.tsx:90
+#: admin/src/components/steps/RssFeedSection.tsx:89
 msgid "Order"
 msgstr "Järjestus"
 
-#: admin/src/components/steps/RssFeedSection.tsx:96
+#: admin/src/components/steps/RssFeedSection.tsx:95
 msgid "Ascending"
 msgstr "Kasvav"
 
-#: admin/src/components/steps/RssFeedSection.tsx:97
+#: admin/src/components/steps/RssFeedSection.tsx:96
 msgid "Descending"
 msgstr "Kahanev"
 
-#: admin/src/components/steps/RssFeedSection.tsx:105
+#: admin/src/components/steps/RssFeedSection.tsx:104
 msgid "Tax rate"
 msgstr "Maksumäär"
 
-#: admin/src/components/steps/RssFeedSection.tsx:120
+#: admin/src/components/steps/RssFeedSection.tsx:119
 msgid "Feed URL"
 msgstr "Voo-URL"
 
-#: admin/src/components/steps/RssFeedSection.tsx:133
+#: admin/src/components/steps/RssFeedSection.tsx:132
 #: admin/src/components/steps/Step5Integrations.tsx:81
 #: admin/src/components/steps/TransactionalOrderFieldsCard.tsx:102
 msgid "Copied ✓"
 msgstr "Kopeeritud ✓"
 
-#: admin/src/components/steps/RssFeedSection.tsx:133
+#: admin/src/components/steps/RssFeedSection.tsx:132
 #: admin/src/components/steps/Step5Integrations.tsx:81
 #: admin/src/components/steps/TransactionalOrderFieldsCard.tsx:102
 msgid "Copy"

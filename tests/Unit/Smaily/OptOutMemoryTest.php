@@ -334,7 +334,8 @@ final class OptOutMemoryTest extends TestCase {
 	/**
 	 * 3.32.0 audit L2: a read of the table that fails is not "not
 	 * remembered" — the send rule throws, so its caller sends nothing now
-	 * and tries again; the exporter's reads still answer from what they find.
+	 * and tries again. The exporter's reads and the erasure throw too,
+	 * before the erasure changes anything (CON-529).
 	 */
 	public function test_a_failed_read_of_the_table_throws_instead_of_letting_the_send_through(): void {
 		$GLOBALS['wpdb'] = new class() {
@@ -368,7 +369,14 @@ final class OptOutMemoryTest extends TestCase {
 
 		self::assertFalse( OptOutStore::row( md5( 'keyed:guest@example.test' ) ), 'A failed read is told apart from no row.' );
 		self::assertFalse( OptOutMemory::holds_back( array( 'email' => 'guest@example.test', 'is_unsubscribed' => 1 ) ), 'An unsubscribe reads nothing and still goes.' );
-		self::assertSame( 0, OptOutMemory::remembered_at( 'guest@example.test' ) );
+		foreach ( array( 'remembered_at', 'suppressed', 'erase' ) as $method ) {
+			try {
+				OptOutMemory::$method( 'guest@example.test' );
+				self::fail( $method . '() answered on a failed read.' );
+			} catch ( OptOutReadException $e ) {
+				self::assertSame( OptOutReadException::REASON, $e->getMessage(), $method );
+			}
+		}
 
 		$this->expectException( OptOutReadException::class );
 		OptOutMemory::holds_back( array( 'email' => 'guest@example.test' ) );
