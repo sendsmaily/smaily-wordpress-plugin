@@ -129,6 +129,18 @@ describe('stock-alert-core', () => {
     expect(auto.innerHTML).toBe('<p>If this address is on our email list…</p>');
   });
 
+  it('posts the page language with the form when the page has one (CON-515)', async () => {
+    const fetchMock = answer({ html: '<p>ok</p>' });
+    const auto = container('data-smaily-connect-stock-alert', '42');
+    auto.innerHTML = '<form data-smaily-connect-stock-alert-form><input name="product" value="42"><input name="action" value="request"></form>';
+
+    await submit({ ...BOOT, language: 'et' }, auto, auto.querySelector('form') as HTMLFormElement);
+    await settle();
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(String(init.body)).toBe('product=42&action=request&language=et');
+  });
+
   it('keeps the form when the post fails', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
     const auto = container('data-smaily-connect-stock-alert', '42');

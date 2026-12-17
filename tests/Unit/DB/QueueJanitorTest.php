@@ -249,9 +249,10 @@ final class QueueJanitorTest extends TestCase {
 		$this->janitor()->on_tick();
 
 		// 0 s, 5.05 s, 10.1 s, 15.15 s: four batches start inside the 20 s
-		// budget, then no more — on either table.
+		// budget, then no more — on either table. The first is the Smaily
+		// queue's guest stock-alert rule (CON-515), with nothing to delete.
 		self::assertCount( 4, $this->wpdb->deletes, 'no batch starts after the budget' );
-		self::assertSame( 96000, $this->wpdb->rows[ self::EVENT_QUEUE ]['sent'] );
+		self::assertSame( 97000, $this->wpdb->rows[ self::EVENT_QUEUE ]['sent'] );
 		self::assertSame( 100000, $this->wpdb->rows[ self::INGEST_QUEUE ]['sent'] );
 
 		self::assertCount( 1, $this->scheduled, 'exactly one follow-up' );
@@ -309,7 +310,7 @@ final class QueueJanitorTest extends TestCase {
 		self::assertNotEmpty( $this->wpdb->deletes );
 		foreach ( $this->wpdb->deletes as $sql ) {
 			self::assertMatchesRegularExpression(
-				"/ WHERE status = '(sent|failed)' | AND event_type = 'stock_alert\\.guest_request' LIMIT /",
+				"/ WHERE status = '(sent|failed)' | AND event_type = 'stock_alert\\.(own_)?guest_request' LIMIT /",
 				$sql,
 				'a status-blind DELETE is only ever the guest stock-alert rule'
 			);
@@ -318,8 +319,9 @@ final class QueueJanitorTest extends TestCase {
 
 	/**
 	 * CON-360: a guest's back-in-stock request carries the typed address, so
-	 * it goes after a day in any status — pending included — on the engine
-	 * queue only, and the run says how many with no address.
+	 * it goes after a day in any status — pending included — and the run
+	 * says how many with no address. The engine's rows here; the store's
+	 * own (CON-515) in the next test.
 	 *
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
@@ -340,7 +342,9 @@ final class QueueJanitorTest extends TestCase {
 
 		self::assertSame( 1200, $deleted );
 		self::assertSame( 0, $this->wpdb->rows[ self::INGEST_QUEUE ]['guest_request'] );
-		self::assertSame( array(), $this->wpdb->deletes_of( self::EVENT_QUEUE, 'guest_request' ), 'the Smaily queue has no stock-alert rows' );
+		foreach ( $this->wpdb->deletes_of( self::EVENT_QUEUE, 'guest_request' ) as $sql ) {
+			self::assertStringContainsString( "event_type = 'stock_alert.own_guest_request'", $sql, 'the Smaily queue deletes only its own guest rows' );
+		}
 
 		$guest = $this->wpdb->deletes_of( self::INGEST_QUEUE, 'guest_request' );
 		self::assertCount( 2, $guest, '1000 + 200' );
@@ -349,6 +353,22 @@ final class QueueJanitorTest extends TestCase {
 		$cutoff = gmdate( 'Y-m-d', time() - DAY_IN_SECONDS );
 		self::assertStringContainsString( "created_at < '{$cutoff}", $guest[0], 'one day' );
 		self::assertStringContainsString( '[smaily-connect queue-janitor] deleted 1200 guest stock-alert request(s) older than 1 day(s)', $written );
+	}
+
+	/**
+	 * CON-515: the store's own guest back-in-stock request in the Smaily
+	 * queue holds the typed address too — after a day it goes in any
+	 * status, pending included.
+	 */
+	public function test_the_stores_own_guest_requests_go_after_a_day_in_any_status(): void {
+		$this->wpdb->rows = array( self::EVENT_QUEUE => array( 'guest_request' => 3 ) );
+
+		self::assertSame( 3, $this->janitor()->run() );
+
+		$guest = $this->wpdb->deletes_of( self::EVENT_QUEUE, 'guest_request' );
+		self::assertCount( 1, $guest );
+		self::assertStringNotContainsString( 'status', $guest[0], 'any status, pending included' );
+		self::assertStringContainsString( "event_type = 'stock_alert.own_guest_request'", $guest[0] );
 	}
 
 	/**

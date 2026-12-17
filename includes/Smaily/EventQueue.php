@@ -729,6 +729,36 @@ class EventQueue {
 		);
 	}
 
+	/**
+	 * Delete the finished (`sent` or `failed`) rows of these event types.
+	 * Returns the number of rows deleted. A guest's back-in-stock request on
+	 * a store without Campaign Intelligence keeps the typed address only
+	 * until the Flusher has checked it (CON-515): the Flusher deletes its
+	 * rows after every flush, whatever the outcome — as IngestQueue does for
+	 * the engine's guest rows.
+	 *
+	 * @param array<int, string> $event_types
+	 */
+	public function delete_finished( array $event_types ): int {
+		global $wpdb;
+
+		if ( $event_types === array() ) {
+			return 0;
+		}
+
+		$table        = $this->table_name();
+		$placeholders = implode( ', ', array_fill( 0, count( $event_types ), '%s' ) );
+
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- custom plugin table (the file header's reason); the statuses and event types are one placeholder array.
+		return (int) $wpdb->query(
+			$wpdb->prepare(
+				"DELETE FROM {$table} WHERE status IN ( %s, %s ) AND event_type IN ( {$placeholders} )",
+				array_merge( array( self::STATUS_SENT, self::STATUS_FAILED ), array_values( $event_types ) )
+			)
+		);
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
+	}
+
 	public function mark_sent( int $id ): void {
 		global $wpdb;
 		$wpdb->update(

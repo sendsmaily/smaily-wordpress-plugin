@@ -28,6 +28,7 @@ use Smaily\Connect\Smaily\RecEngine\OrderFlusher;
 use Smaily\Connect\Smaily\RecEngine\PrivacyRequests;
 use Smaily\Connect\Smaily\RecEngine\StockAlertFlusher;
 use Smaily\Connect\Smaily\StaleSubscription;
+use Smaily\Connect\Smaily\StockAlertEmail;
 use Smaily\Connect\Smaily\TransactionalFlusher;
 use Smaily\Connect\Smaily\TransactionalResend;
 use Smaily\Connect\Smaily\TransactionalRetryGuard;
@@ -74,6 +75,9 @@ class EventsEndpoint {
 	 * this one list (CON-2).
 	 */
 	private const NOTHING_SENT_OUTCOMES = array( EventQueue::OUTCOME_SKIPPED, EventQueue::OUTCOME_CANCELLED );
+
+	/** A guest's back-in-stock request: its payload and sent copy hold the typed address, so Details shows neither. */
+	private const GUEST_REQUEST_TYPES = array( StockAlertFlusher::EVENT_GUEST_REQUEST, StockAlertEmail::EVENT_GUEST_REQUEST );
 
 	/** @var callable(): TransactionalResend */
 	private $resend_factory;
@@ -235,13 +239,14 @@ class EventsEndpoint {
 				'event'         => $this->shape_rows( array( $row ), false )[0],
 				// A waiting privacy request's payload holds the address; the
 				// row shows only its kind and anonymous id (CON-431). So does a
-				// guest's back-in-stock request, sent copy included (CON-360).
-				'payload'       => isset( $row['payload'] ) && ! in_array( (string) ( $row['event_type'] ?? '' ), array_merge( PrivacyRequests::EVENT_TYPES, array( StockAlertFlusher::EVENT_GUEST_REQUEST ) ), true ) ? (string) $row['payload'] : '',
+				// guest's back-in-stock request, sent copy included — the
+				// engine's (CON-360) and the store's own (CON-515).
+				'payload'       => isset( $row['payload'] ) && ! in_array( (string) ( $row['event_type'] ?? '' ), array_merge( PrivacyRequests::EVENT_TYPES, self::GUEST_REQUEST_TYPES ), true ) ? (string) $row['payload'] : '',
 				// The send-time exchange (F3-44): exactly what was POSTed + the
 				// engine reply. Empty for rows enqueued before this shipped, or
 				// not-yet-flushed rows. sent_payload is null/empty when nothing
 				// was POSTed (a terminal skip) — see last_response.outcome.
-				'sent_payload'  => isset( $row['sent_payload'] ) && (string) ( $row['event_type'] ?? '' ) !== StockAlertFlusher::EVENT_GUEST_REQUEST ? (string) $row['sent_payload'] : '',
+				'sent_payload'  => isset( $row['sent_payload'] ) && ! in_array( (string) ( $row['event_type'] ?? '' ), self::GUEST_REQUEST_TYPES, true ) ? (string) $row['sent_payload'] : '',
 				'last_response' => isset( $row['last_response'] ) ? (string) $row['last_response'] : '',
 			),
 			200

@@ -23,6 +23,7 @@ use Smaily\Connect\Smaily\EventQueue;
 use Smaily\Connect\Smaily\Flusher;
 use Smaily\Connect\Smaily\OptOutMemory;
 use Smaily\Connect\Smaily\StaleSubscription;
+use Smaily\Connect\Smaily\StockAlertEmail;
 use Smaily\Connect\Smaily\WorkflowMatch;
 use Smaily\Connect\Smaily\WorkflowResolverInterface;
 
@@ -759,6 +760,50 @@ final class FlusherTest extends TestCase {
 		self::assertSame( array( 8 ), $queue->marked_sent );
 	}
 
+	// --- a guest's back-in-stock request without the engine (CON-515) --------
+
+	/**
+	 * @return array<string, mixed>
+	 */
+	private function guest_request_event( int $id ): array {
+		return array(
+			'id'         => $id,
+			'event_type' => StockAlertEmail::EVENT_GUEST_REQUEST,
+			'attempts'   => 0,
+			'payload'    => json_encode(
+				array(
+					'email'               => 'guest@example.test',
+					'product_id'          => 101,
+					'requested_at'        => '2026-12-17 10:00:00',
+					'storefront_language' => '',
+				)
+			),
+		);
+	}
+
+	public function test_a_guest_request_smaily_does_not_hold_as_subscribed_is_dropped_and_its_row_deleted(): void {
+		$queue  = $this->fake_queue( array( $this->guest_request_event( 40 ) ) );
+		$router = $this->router_running_before_send();
+
+		$stats = ( new Flusher( $queue, $router, fn () => $this->reading_client( null ), $this->no_discounts() ) )->flush();
+
+		self::assertSame( 1, $stats['sent'] );
+		self::assertSame( array(), $router->posted, 'Nothing is posted for a request.' );
+		self::assertSame( AutomationConsent::REASON_NOT_SUBSCRIBED, EventQueue::skip_reason( (string) $queue->exchanges[40]['response'] ) );
+		self::assertSame( array( array( StockAlertEmail::EVENT_GUEST_REQUEST ) ), $queue->deleted_finished, 'The finished row, address and all, goes after the flush.' );
+	}
+
+	public function test_a_subscribed_guests_request_that_cannot_be_stored_is_tried_again(): void {
+		// The schema option answers 0: migration 017's table is not there yet.
+		$queue = $this->fake_queue( array( $this->guest_request_event( 41 ) ) );
+
+		$stats = ( new Flusher( $queue, $this->router_running_before_send(), fn () => $this->reading_client( '0' ), $this->no_discounts() ) )->flush();
+
+		self::assertSame( 1, $stats['retried'] );
+		self::assertSame( 'stock_alert_guest_not_stored', $queue->attempts[0]['error'] );
+		self::assertSame( array(), $queue->marked_sent );
+	}
+
 	// --- the first-order email follows the consent rule (CON-386) -------------
 
 	/**
@@ -1284,6 +1329,14 @@ final class FlusherTest extends TestCase {
 
 			public function update_payload( int $id, array $payload ): void {
 				$this->payloads[ $id ] = $payload;
+			}
+
+			/** @var array<int, array<int, string>> The event types delete_finished() was asked for. */
+			public array $deleted_finished = array();
+
+			public function delete_finished( array $event_types ): int {
+				$this->deleted_finished[] = $event_types;
+				return 0;
 			}
 
 			/** @var array<int, string> What later_delivered_payloads() answers (CON-395). */

@@ -57,6 +57,26 @@ final class DetectorFactory {
 	}
 
 	/**
+	 * The language of the storefront this request is made on, as the
+	 * store's multilingual plugin reports it (PRO-4253) — the abandoned-cart
+	 * tracker and the back-in-stock button (CON-515) record it for a send
+	 * made later, which cannot know it. '' when no multilingual plugin can
+	 * tell: on a single-language store the "current language" is the site
+	 * locale, which is never a contact language source (F3-47).
+	 * TranslatePress reports it like WPML and Polylang (CON-203).
+	 *
+	 * @param DetectorInterface|null $detector Null: the active plugin's detector.
+	 */
+	public static function storefront_language( ?DetectorInterface $detector = null ): string {
+		$detector = $detector ?? self::create();
+		if ( $detector instanceof SiteLocaleAdapter ) {
+			return '';
+		}
+
+		return trim( $detector->get_current_language() );
+	}
+
+	/**
 	 * Clears the per-request cache. Production code never calls this —
 	 * the detector is stable for the lifetime of a request — but tests
 	 * mocking ICL_SITEPRESS_VERSION / function_exists between cases need

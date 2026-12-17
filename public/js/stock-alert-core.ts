@@ -23,6 +23,8 @@
 export interface StockAlertBoot {
   /** The store's route (StockAlertEndpoint). */
   url: string;
+  /** The page's storefront language, '' on a single-language store (CON-515). */
+  language?: string;
 }
 
 declare global {
@@ -82,13 +84,20 @@ export async function load(boot: StockAlertBoot, target: Element, product: strin
   });
 }
 
-/** Post a container's form and show the answer. */
+/**
+ * Post a container's form and show the answer. The page's language goes
+ * with it: a guest's request on a store without Campaign Intelligence
+ * keeps it for the store's own email (CON-515).
+ */
 export async function submit(boot: StockAlertBoot, target: Element, form: HTMLFormElement): Promise<void> {
   const body = new URLSearchParams();
   for (const [name, value] of new FormData(form)) {
     if (typeof value === 'string') {
       body.append(name, value);
     }
+  }
+  if (boot.language) {
+    body.set('language', boot.language);
   }
   await show(target, () => boot.url, { method: 'POST', body });
 }

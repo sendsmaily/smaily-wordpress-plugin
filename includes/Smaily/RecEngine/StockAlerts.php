@@ -20,6 +20,7 @@ use Smaily\Connect\Smaily\EventQueue;
 use Smaily\Connect\Smaily\RecEngine\Support\IsoDate;
 use Smaily\Connect\Smaily\RecEngine\Support\SkuResolver;
 use Smaily\Connect\Smaily\StockAlertEmail;
+use Smaily\Connect\Smaily\StockAlertGuests;
 use Smaily\Connect\Support\ContactLanguageResolver;
 use Smaily\Connect\Support\DebugLog;
 
@@ -61,13 +62,18 @@ use Smaily\Connect\Support\DebugLog;
  *   - may_ask(): `user_newsletter` = 1 and a workflow for the shopper's
  *     language (ContactLanguageResolver) — no CustomerScope, an engine rule;
  *   - request() / cancel(): the store's copy only, nothing queued for the
- *     engine. A guest sees nothing and request_guest() stores nothing
- *     (guests come with CON-515's second change);
+ *     engine;
+ *   - request_guest(): a guest sees the form; the request, with a workflow
+ *     for the page's language, goes into the Smaily queue
+ *     (StockAlertEmail::EVENT_GUEST_REQUEST) and the Flusher keeps it in
+ *     StockAlertGuests only when Smaily holds the address as subscribed —
+ *     the route answers the same whatever happens (CON-515's second
+ *     change);
  *   - on_stock_change(): with the switch on, ONE Action Scheduler job per
  *     product (StockAlertEmail::RESTOCK_HOOK) — never a send in the admin
- *     save or the checkout request; on_restock() closes each open request
- *     and queues one `automation.stock_alert` email row for it. With the
- *     switch off the requests close as before, nothing sent.
+ *     save or the checkout request; on_restock() closes each open request,
+ *     a guest's too, and queues one `automation.stock_alert` email row for
+ *     it. With the switch off the requests close as before, nothing sent.
  *
  * Not final: unit tests double the clock and the product lookup.
  */
@@ -136,6 +142,9 @@ class StockAlerts {
 
 	/** The shoppers' contact language; null: built when first needed. */
 	private ?ContactLanguageResolver $language_resolver = null;
+
+	/** The guests' requests (CON-515); null: built when first needed. */
+	private ?StockAlertGuests $guests = null;
 
 	/**
 	 * @param callable(): Client $client_factory A single-attempt client with a short timeout.
@@ -266,10 +275,10 @@ class StockAlerts {
 		return $product !== null && $this->live() ? $product : null;
 	}
 
-	/** What this shopper sees for the product. A guest sees nothing from the store's own email yet. */
+	/** What this shopper sees for the product. A guest sees the form. */
 	public function state( int $user_id, \WC_Product $product ): string {
 		if ( $user_id <= 0 ) {
-			return $this->own() ? self::STATE_NONE : self::STATE_GUEST;
+			return self::STATE_GUEST;
 		}
 		if ( ! $this->may_ask( $user_id ) ) {
 			return self::STATE_NONE;
@@ -366,15 +375,20 @@ class StockAlerts {
 			return;
 		}
 
-		$id = (int) $product->get_id();
+		$id     = (int) $product->get_id();
+		$guests = $this->own() ? $this->guests() : null;
 		if ( $this->own_sending() ) {
 			// CON-515: the emails are queued in a job, never in this request.
-			if ( $this->requests->open_for_product( $id ) !== array() ) {
+			if ( $this->requests->open_for_product( $id ) !== array() || ( $guests !== null && $guests->has_open( $id ) ) ) {
 				$this->schedule_restock( $id );
 			}
 			return;
 		}
-		$this->requests->close_restocked( $id, gmdate( 'Y-m-d H:i:s', $this->now() ) );
+		$closed_at = gmdate( 'Y-m-d H:i:s', $this->now() );
+		$this->requests->close_restocked( $id, $closed_at );
+		if ( $guests !== null ) {
+			$guests->close_restocked( $id, $closed_at );
+		}
 	}
 
 	/**
@@ -411,18 +425,35 @@ class StockAlerts {
 				StockAlertEmail::payload( (string) $user->user_email, (int) $user->ID, $request, $this->language( $user ) )
 			);
 		}
+
+		// The guests' requests the same way (CON-515), in the language of the
+		// page each was made on.
+		$guests = $this->guests();
+		foreach ( $guests !== null ? $guests->open_for_product( (int) $product->get_id() ) : array() as $request ) {
+			if ( ! $guests->close_one_restocked( (int) $request['id'], $closed_at ) || ! $send ) {
+				continue;
+			}
+			$this->email_queue()->enqueue(
+				StockAlertEmail::EVENT_TYPE,
+				'stock_alert_guest:' . (int) $request['id'],
+				StockAlertEmail::payload( (string) $request['email'], 0, $request, $this->guest_language( (string) $request['language'] ) )
+			);
+		}
 	}
 
 	/**
 	 * A guest's request: the typed address, trimmed, in the queue item only
 	 * (rule 2, 8). The row is named by a keyed hash of the address, so the
-	 * privacy eraser finds it and the Event Log shows no address.
+	 * privacy eraser finds it and the Event Log shows no address. Without
+	 * the engine it goes to request_own_guest() (CON-515).
+	 *
+	 * @param string $storefront_language The page's language the form posted; the engine's request ignores it.
 	 */
-	public function request_guest( string $email, \WC_Product $product ): bool {
-		if ( $this->own() ) {
-			return false; // Not before CON-515's guest change: nothing is stored.
-		}
+	public function request_guest( string $email, \WC_Product $product, string $storefront_language = '' ): bool {
 		$email = trim( $email );
+		if ( $this->own() ) {
+			return $this->request_own_guest( $email, $product, $storefront_language );
+		}
 
 		return $this->enqueue(
 			StockAlertFlusher::EVENT_GUEST_REQUEST,
@@ -435,6 +466,36 @@ class StockAlerts {
 				'source'         => self::SOURCE_PRODUCT_PAGE,
 			)
 		);
+	}
+
+	/**
+	 * A guest's request for the store's own email (CON-515): queued for the
+	 * Flusher's subscribed check with the page's language (the storefront
+	 * language, as the abandoned-cart tracker records it) — only when a
+	 * workflow takes the email in that language. The row is named by a keyed
+	 * hash of the address, as the engine's guest row is.
+	 *
+	 * @param string $storefront_language The page's language the form posted, '' when none.
+	 */
+	private function request_own_guest( string $email, \WC_Product $product, string $storefront_language ): bool {
+		$storefront = substr( (string) preg_replace( '/[^A-Za-z_-]/', '', $storefront_language ), 0, 16 );
+		$language   = $this->guest_language( $storefront );
+		if ( ! $this->own_workflow_for_language( $language ) ) {
+			return false;
+		}
+
+		$payload = array(
+			'email'               => $email,
+			'product_id'          => (int) $product->get_id(),
+			'requested_at'        => gmdate( 'Y-m-d H:i:s', $this->now() ),
+			'storefront_language' => $storefront,
+		);
+		if ( $language !== '' ) {
+			// The account the Flusher reads follows it (ContactAccount).
+			$payload['language'] = $language;
+		}
+
+		return null !== $this->email_queue()->enqueue( StockAlertEmail::EVENT_GUEST_REQUEST, PrivacyRequests::anonymous_id( $email ), $payload );
 	}
 
 	/**
@@ -504,15 +565,40 @@ class StockAlerts {
 	/** A workflow takes the email in the shopper's language (or the fallback). Protected for unit tests. */
 	protected function own_workflow_for_user( int $user_id ): bool {
 		$user = $this->user( $user_id );
-		return $user !== null && $this->router()->resolve_workflow( StockAlertEmail::TRIGGER, $this->language( $user ) ) !== null;
+		return $user !== null && $this->own_workflow_for_language( $this->language( $user ) );
+	}
+
+	/** A workflow takes the email in this language (or the fallback). Protected for unit tests. */
+	protected function own_workflow_for_language( string $language ): bool {
+		return $this->router()->resolve_workflow( StockAlertEmail::TRIGGER, $language ) !== null;
 	}
 
 	/** The shopper's contact language (ContactLanguageResolver). Protected for unit tests. */
 	protected function language( \WP_User $user ): string {
+		return $this->language_resolver()->for_user( $user );
+	}
+
+	/** A guest's contact language from the page's language (ContactLanguageResolver). Protected for unit tests. */
+	protected function guest_language( string $storefront_language ): string {
+		return $this->language_resolver()->for_guest( $storefront_language );
+	}
+
+	/** The guests' requests; null before migration 017 made the table. Protected for unit tests. */
+	protected function guests(): ?StockAlertGuests {
+		if ( ! StockAlertGuests::ready() ) {
+			return null;
+		}
+		if ( $this->guests === null ) {
+			$this->guests = new StockAlertGuests();
+		}
+		return $this->guests;
+	}
+
+	private function language_resolver(): ContactLanguageResolver {
 		if ( $this->language_resolver === null ) {
 			$this->language_resolver = new ContactLanguageResolver();
 		}
-		return $this->language_resolver->for_user( $user );
+		return $this->language_resolver;
 	}
 
 	private function router(): Router {

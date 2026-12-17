@@ -114,8 +114,8 @@ final class StockAlertEndpointTest extends TestCase {
 	public function test_a_guest_gets_the_same_answer_for_every_outcome(): void {
 		$answers = array();
 
-		$answers['queued'] = $this->endpoint()->submit( $this->guest_post( ' shopper@example.test ' ) );
-		self::assertSame( array( array( 'request_guest', 'shopper@example.test', 101 ) ), $this->world->calls, 'The typed address, trimmed.' );
+		$answers['queued'] = $this->endpoint()->submit( $this->guest_post( ' shopper@example.test ', array( 'language' => 'et' ) ) );
+		self::assertSame( array( array( 'request_guest', 'shopper@example.test', 101, 'et' ) ), $this->world->calls, 'The typed address, trimmed, and the page language (CON-515).' );
 
 		$answers['honeypot']        = $this->endpoint()->submit( $this->guest_post( 'bot@example.test', array( StockAlertButton::HONEYPOT_FIELD => 'https://spam.example' ) ) );
 		$answers['invalid address'] = $this->endpoint()->submit( $this->guest_post( 'not an address' ) );
@@ -343,8 +343,8 @@ final class StockAlertEndpointTest extends TestCase {
 				return true;
 			}
 
-			public function request_guest( string $email, \WC_Product $product ): bool {
-				$this->world->calls[] = array( 'request_guest', $email, (int) $product->get_id() );
+			public function request_guest( string $email, \WC_Product $product, string $storefront_language = '' ): bool {
+				$this->world->calls[] = array( 'request_guest', $email, (int) $product->get_id(), $storefront_language );
 				return true;
 			}
 		};
