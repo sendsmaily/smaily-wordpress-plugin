@@ -11660,6 +11660,8 @@ field now goes up to 100 instead of 250, and the docs site says so.
 must not make the store load and render its whole catalog. An existing
 newsletter address keeps working — category, order_by, order and tax_rate
 are unchanged, and a limit over 100 gives 100 products instead of an error.
+**Superseded in part by CON-526 (2026-12-17):** the maximum is 250, and a
+built feed is kept 15 minutes; the password-protected rule stands.
 **Alternatives:** filter password-protected products out after the query
 (`post_password_required()`): rejected, a filtered page then lists fewer
 products than asked.
@@ -14525,3 +14527,58 @@ PRO-3988, CON-520, PRO-3981. Pinned by `BackfillJobTest`,
 `BackfillEndpointTest`, `EventQueueTest`, `EventLog.test.tsx`,
 `tests/Integration/RecEngineEventsTest.php` and
 `tests/Integration/ContactBackfillAudienceTest.php`.
+
+### CON-526 — The product RSS feed lists up to 250 products and keeps a built feed 15 minutes (Erkki, 2026-12-17)
+
+**Context:** a store picks the products of a newsletter from the feed in
+Smaily's RSS element (support case SUP-556): the element shows the feed as a
+picker list, so the list must hold a whole category. Since 3.24.1 the feed
+lists at most 100 products (CON-345); the plugin before the rewrite allowed
+250. The 100 came from the pre-3.24.1 security review: the address is
+public, and a large limit made the store load and render that many products
+on every request.
+**Decision (Erkki, 17 Dec):** (1) `Rss::MAX_FEED_ITEMS` is 250 — a limit of
+1–250 as asked, a missing or 0 limit 50, a negative or larger one 250; the
+Settings card's Limit field goes up to 250 and the docs site says so. (2) A
+built feed is kept `Rss::FEED_CACHE_SECONDS` (15 minutes) in a transient
+(`smly_plus_rss_feed_<md5>`, a finite TTL, so not autoloaded), so the public
+address cannot make the store build it more than once in that time, and a
+product change shows in the feed within it. (3) Password-protected products
+stay out (CON-345).
+**How the cache stays bounded:** what a caller can vary freely never reaches
+the key. `Rss::cached_items()` builds the first 250 products of a category
+and a sort, and `list_rss_feed_items()` applies the address's limit (a slice)
+and tax rate (`Helper::prices_on_tax_rate()` on the cached
+`Helper::price_parts()`) on every request. The key holds: the category — one
+of the store's product categories by `get_term_by()`, its stored slug; an
+unknown one lists nothing, builds nothing and stores nothing; the sort — one
+of the Settings card's `modified`, `date`, `id`, `name`, `type` (case folded)
+or none; the order — `ASC`, else `DESC`; the locale and the currency the store
+answers in (`get_locale()`, `get_woocommerce_currency()` — a multilingual
+store's language, a currency switcher's currency); and the plugin version, so
+an update never reads an older shape. So the entries are at most (categories
++ 1) × 6 × 2 × languages × currencies, each rebuilt at most once in 15
+minutes; expired ones go with WordPress's daily expired-transient cleanup.
+**Not cached:** a signed-in visitor's request neither reads nor stores the
+cache — their prices can be their own (a WooCommerce Memberships discount, a
+VAT exemption, Discount Rules for WooCommerce), and they must not reach the
+newsletter. It builds the 250 and slices, as a guest's cache miss does, so
+a signed-in account can still make the store build the feed on every
+request (before CON-526: up to 100 products, for anyone).
+**Accepted:** for an address without `tax_rate` (the Settings card writes one
+unless its Tax rate field is emptied), the cached price is the one the shop showed the guest whose
+request built it; on a store whose shown price depends on the visitor's
+location (tax by customer address with geolocation) another guest can get
+that price for up to 15 minutes. An `order_by` outside the five (for example
+`price` or `rand`, never offered in Settings) now lists the products
+unsorted instead of passing the value to `WP_Query`. The first request of a
+category and sort builds 250 products even when it asks for fewer.
+**Alternatives:** the limit and the tax rate in the key — rejected: 250
+limits × any number make the key unbounded, and each new value a new build;
+deleting the feed on every product save — rejected: 15 minutes is the
+agreed freshness, and the TTL alone gives it; one option holding every feed
+— rejected: each new feed would rewrite a large row.
+**Relationships:** supersedes CON-345's maximum of 100; CON-348 (the Limit
+field caps a larger value); CON-353 (the same feed's texts). Pinned by
+`RssFeedItemsTest` (integration, renders the feed template) and
+`RssFeedSection.test.tsx`.
