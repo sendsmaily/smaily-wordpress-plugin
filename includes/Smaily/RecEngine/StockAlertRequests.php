@@ -102,20 +102,22 @@ class StockAlertRequests extends AbstractStockAlertTable {
 	}
 
 	/**
-	 * The open requests for the product, oldest first (CON-515: the store's
-	 * own back-in-stock email, one per request).
+	 * The open requests for the product, oldest first, at most $limit
+	 * (CON-515: the store's own back-in-stock email, one per request, a
+	 * pass at a time).
 	 *
 	 * @return array<int, array{id: string, user_id: string, product_id: string, requested_at: string}>
 	 */
-	public function open_for_product( int $product_id ): array {
+	public function open_for_product( int $product_id, int $limit ): array {
 		global $wpdb;
 		$table = $this->table();
 
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT id, user_id, product_id, requested_at FROM {$table} WHERE product_id = %d AND state = %s ORDER BY id",
+				"SELECT id, user_id, product_id, requested_at FROM {$table} WHERE product_id = %d AND state = %s ORDER BY id LIMIT %d",
 				$product_id,
-				self::STATE_OPEN
+				self::STATE_OPEN,
+				$limit
 			),
 			ARRAY_A
 		);

@@ -7,7 +7,8 @@
  * sends the store's email; a restock that meets the hand-over's lock waits;
  * a request the engine does not store is deleted quietly; a disconnect gives
  * the store's own email the requests the store still holds; a hand-over
- * bigger than one pass goes in passes, each request once.
+ * bigger than one pass goes in passes, each request once; so does a restock
+ * bigger than one pass (3.33.0 audit CQ L1).
  *
  * @package Smaily\Connect\Tests\Integration
  */
@@ -326,6 +327,40 @@ final class StockAlertHandOverTest extends TestCase {
 			self::$engine->stock_alert_items()
 		);
 		self::assertSame( array( (string) $this->user_id, (string) $this->more_users[0] ), $sent, 'Only the first pass reached the engine.' );
+	}
+
+	public function test_a_restock_bigger_than_one_pass_goes_in_passes_and_each_request_gets_one_email(): void {
+		// 3.33.0 audit CQ L1: not connected, 3 signed-in + 2 guest requests,
+		// passes of 2 — each pass inside the lock, a full one queues the next.
+		$this->add_requests();
+		$this->restock();
+		as_unschedule_all_actions( StockAlertEmail::RESTOCK_HOOK, array( $this->product_id ), StockAlertEmail::AS_GROUP );
+		$bootstrap = Bootstrap::instance();
+		$alerts    = new StockAlerts(
+			$bootstrap->rec_engine_settings(),
+			$bootstrap->ingest_queue(),
+			new StockAlertRequests(),
+			$bootstrap->customer_scope(),
+			static function (): \Smaily\Connect\Smaily\RecEngine\Client {
+				throw new \LogicException( 'The own email reads no engine.' );
+			},
+			$bootstrap->event_queue(),
+			self::SMALL_PASS
+		);
+
+		foreach ( array( 2, 4 ) as $emails ) {
+			$alerts->on_restock( $this->product_id );
+			self::assertSame( $emails, $this->email_rows() );
+			self::assertTrue( ScheduledActions::pending( StockAlertEmail::RESTOCK_HOOK, StockAlertEmail::AS_GROUP, array( $this->product_id ) ), 'A full pass queues the next one.' );
+			$lock = StockAlertHandOver::lock();
+			self::assertTrue( $lock->acquire(), 'Each pass releases the lock.' );
+			$lock->release();
+			as_unschedule_all_actions( StockAlertEmail::RESTOCK_HOOK, array( $this->product_id ), StockAlertEmail::AS_GROUP );
+		}
+
+		$alerts->on_restock( $this->product_id );
+		self::assertSame( 5, $this->email_rows(), 'One email per request.' );
+		self::assertFalse( ScheduledActions::pending( StockAlertEmail::RESTOCK_HOOK, StockAlertEmail::AS_GROUP, array( $this->product_id ) ), 'A pass that found fewer queues none.' );
 	}
 
 	// --- helpers -----------------------------------------------------------

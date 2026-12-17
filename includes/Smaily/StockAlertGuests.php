@@ -89,19 +89,21 @@ class StockAlertGuests extends AbstractStockAlertTable {
 	}
 
 	/**
-	 * The open requests for the product, oldest first.
+	 * The open requests for the product, oldest first, at most $limit (a
+	 * restock pass).
 	 *
 	 * @return array<int, array{id: string, email: string, product_id: string, language: string, requested_at: string}>
 	 */
-	public function open_for_product( int $product_id ): array {
+	public function open_for_product( int $product_id, int $limit ): array {
 		global $wpdb;
 		$table = $this->table();
 
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT id, email, product_id, language, requested_at FROM {$table} WHERE product_id = %d AND state = %s ORDER BY id",
+				"SELECT id, email, product_id, language, requested_at FROM {$table} WHERE product_id = %d AND state = %s ORDER BY id LIMIT %d",
 				$product_id,
-				self::STATE_OPEN
+				self::STATE_OPEN,
+				$limit
 			),
 			ARRAY_A
 		);
