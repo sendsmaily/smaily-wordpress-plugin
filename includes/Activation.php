@@ -54,6 +54,14 @@ final class Activation {
 	public const OPTION_PRICE_BASIS_CHECKED = 'smly_rec_price_basis_checked';
 
 	/**
+	 * Set once the update that sends each translation's own link and name
+	 * and the current sale price has restarted the products import on a
+	 * connected store (CON-527; autoload=false, a smly_rec_* option, so
+	 * uninstall sweeps it).
+	 */
+	public const OPTION_CATALOG_RESENT = 'smly_rec_catalog_links_sales_resent';
+
+	/**
 	 * Activation callback. WordPress passes a $network_wide boolean we ignore
 	 * for now — multisite network-wide activation is in the v1.x backlog
 	 * (PLUGIN.md §1 "Selgelt väljas").
@@ -62,6 +70,7 @@ final class Activation {
 		self::set_default_options();
 		self::run_migrations();
 		self::resend_prices_on_shop_basis();
+		self::resend_catalog_once();
 		self::cleanup_retired_options();
 		self::purge_autoloaded_profiling_cache();
 		self::reencrypt_legacy_secrets();
@@ -216,6 +225,27 @@ final class Activation {
 			return;
 		}
 		update_option( self::OPTION_PRICE_BASIS_CHECKED, '1', false );
+	}
+
+	/**
+	 * CON-527: before it, a multilingual store sent every translation the
+	 * original-language address (WPML), and a sale that started or ended
+	 * on its own was never sent. The rows already in the engine stay wrong
+	 * until the product changes, and the nightly manifest sends no names,
+	 * links or prices — so the update restarts the products import once
+	 * on every connected store (Erkki, 2026-12-17). The same shape as
+	 * resend_prices_on_shop_basis(): a store that is not connected needs
+	 * none, and an import that did not start leaves the marker unset.
+	 */
+	public static function resend_catalog_once(): void {
+		if ( get_option( self::OPTION_CATALOG_RESENT, '' ) !== '' ) {
+			return;
+		}
+		if ( ( new Settings\RecEngineSettings() )->is_connected()
+			&& ! Bootstrap::instance()->restart_rec_import( 'products' ) ) {
+			return;
+		}
+		update_option( self::OPTION_CATALOG_RESENT, '1', false );
 	}
 
 	/**

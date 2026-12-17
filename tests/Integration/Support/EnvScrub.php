@@ -228,6 +228,8 @@ final class EnvScrub {
 			// marker is autoload=false and asserted on by
 			// RecEngineCatalogPriceBasisTest.
 			\Smaily\Connect\Activation::OPTION_PRICE_BASIS_CHECKED,
+			// Same again (CON-527): the one-time full catalogue resend.
+			\Smaily\Connect\Activation::OPTION_CATALOG_RESENT,
 		) );
 		foreach ( $keys_to_flush as $key ) {
 			wp_cache_delete( (string) $key, 'options' );
