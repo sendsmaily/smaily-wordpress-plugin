@@ -6,7 +6,7 @@ Requires at least: 6.6
 Tested up to: 7.2
 WC requires at least: 6.9
 WC tested up to: 10.7
-Stable tag: 3.31.0
+Stable tag: 3.32.0
 License: GPLv3 or later
 
 Connect WordPress and WooCommerce to Smaily to collect subscribers, automate emails and add optional personalized product recommendations.
@@ -199,6 +199,16 @@ Use the [Smaily Connect documentation](https://smaily.com/connect-woo/) for setu
 
 The latest releases are listed here. Earlier releases are listed at https://github.com/sendsmaily/smaily-wordpress-plugin/releases
 
+= 3.32.0 =
+* Fixed: on a WPML store, Campaign Intelligence receives each translation's own product link and name. Earlier versions sent every translation the original language's address with only the language prefix changed, so a recommendation in an email could open the wrong page.
+* Fixed: a scheduled sale price that starts or ends reaches Campaign Intelligence with the product's current price and compare price.
+* Changed: the update sends your whole product catalogue to Campaign Intelligence once more on every connected store, so each product arrives with its current price and, on a multilingual store, with each language's own link and name. It runs once; the customers and orders imports do not run again.
+* Changed: the product RSS feed lists up to 250 products (before: 100), so a whole category fits into Smaily's RSS element; the Limit field in Settings goes up to 250. The store keeps a built feed for 15 minutes, so a product change, such as a new price, shows in the feed within 15 minutes.
+* Improved: the store keeps its record of the unsubscribes, deletions and complaints made in Smaily in a table of its own, one row per address, instead of one large WordPress option. The update moves the existing records.
+* Improved (pre-release review): when the store cannot read that record because of a database error, it sends nothing to Smaily for the contact: the contact sync or the email is tried again later, and a contact import stops, so you can start it again. The Event Log shows it as opt_out_read_failed. The record is also found on a database server that keeps table names in lower case.
+* Improved (pre-release review): the RSS feed always keeps the prices a visitor without an account sees, with tax for your store's own address, never the prices of one shopper's session.
+* Docs: the merchant guide describes the sale prices sent to Campaign Intelligence, the one-time catalogue resend, the RSS feed's limit and 15-minute cache, and opt_out_read_failed.
+
 = 3.31.0 =
 * Changed: Campaign Intelligence receives each product's price as your shop shows it to a guest — with VAT or without, as WooCommerce → Settings → Tax → "Display prices in the shop" says — whichever way you enter prices. If the two differ on your store, the update imports your products once more, and the next product sync updates their prices in Campaign Intelligence. A later change of these tax settings imports the products again.
 * Changed: the store remembers an unsubscribe, a deletion or a spam complaint made in Smaily, in every contact sync mode. Until that person opts in again in the store (the checkout box, registration, My Account or a newsletter form), the store does not add them to Smaily or subscribe them again, and sends them no first-order email or cart reminder; the Event Log shows such a contact sync as skipped. After a personal-data erasure, the store keeps only a keyed fingerprint of the address, so it stays held back.
@@ -342,6 +352,9 @@ The latest releases are listed here. Earlier releases are listed at https://gith
 * Updated to the Smaily Campaign Intelligence API contract v1.29.0.
 
 == Upgrade Notice ==
+
+= 3.32.0 =
+Campaign Intelligence gets each WPML translation's own product link and the sale prices that start or end (your products are sent once more after the update), and the RSS feed lists up to 250 products.
 
 = 3.31.0 =
 Campaign Intelligence gets prices as your shop shows them (one products import may run). Unsubscribes made in Smaily are read correctly and remembered in every contact sync mode, and an AI assistant link is added.
