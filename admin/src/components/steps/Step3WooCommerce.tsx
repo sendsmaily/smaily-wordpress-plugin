@@ -171,7 +171,7 @@ function Step3Cards({
           dispatch={dispatch}
           trigger="stock_alert"
           title={ __( 'Back-in-stock alert', 'smaily-connect' ) }
-          description={ __( 'Sent once to a signed-in shopper who asked to be told when an out-of-stock product is back, as soon as it can be ordered again. The "Notify me when it\'s back" button shows only to a shopper who has subscribed to marketing emails in your store, and the email goes only to a contact your Smaily account holds as subscribed.', 'smaily-connect' ) }
+          description={ __( 'Sent once to a shopper who asked to be told when an out-of-stock product is back, as soon as it can be ordered again. A signed-in shopper sees the "Notify me when it\'s back" button only after subscribing to marketing emails in your store; a guest types an email address, which the store keeps only while your Smaily account holds it as subscribed. The email goes only to a contact your Smaily account holds as subscribed.', 'smaily-connect' ) }
           isEnabled={state.stockAlertOwnEnabled}
           onEnabledChange={(enabled) =>
             dispatch({ type: 'SET_STOCK_ALERT_OWN_ENABLED', payload: enabled })
