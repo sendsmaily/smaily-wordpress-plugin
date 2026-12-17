@@ -30,6 +30,7 @@ use Smaily\Connect\Smaily\RecEngine\LoginMerge;
 use Smaily\Connect\Smaily\RecEngine\PrivacyRequests;
 use Smaily\Connect\Smaily\RecEngine\StockAlertFlusher;
 use Smaily\Connect\Smaily\RecEngine\StockAlertRequests;
+use Smaily\Connect\Smaily\StockAlertGuests;
 
 final class GdprHandlerTest extends TestCase {
 
@@ -409,6 +410,98 @@ final class GdprHandlerTest extends TestCase {
 		);
 	}
 
+	public function test_export_lists_a_guests_back_in_stock_requests_without_the_row_id(): void {
+		// CON-515: a guest's request on a store without the engine is kept
+		// with the address; the address is the request's key.
+		$guests = $this->fake_guests(
+			array(
+				array(
+					'id'           => '4',
+					'product_id'   => '42',
+					'requested_at' => '2026-12-17 10:00:00',
+					'state'        => 'open',
+					'closed_at'    => null,
+				),
+			)
+		);
+
+		$export = $this->handler( $this->fake_store( array() ), null, array(), null, null, $guests )->export( 'guest@example.test' );
+		$item   = $this->find_group_item( $export, 'Back-in-stock request' );
+
+		self::assertNotNull( $item );
+		self::assertSame( array( 'guest@example.test' ), $guests->read_calls );
+		self::assertSame( '42', $this->field( $item, 'product_id' ) );
+		self::assertSame( 'open', $this->field( $item, 'state' ) );
+		self::assertNotContains( 'id', array_column( $item['data'], 'name' ) );
+		self::assertNotContains( 'closed_at', array_column( $item['data'], 'name' ) );
+	}
+
+	public function test_an_export_whose_guest_requests_cannot_be_read_is_an_error(): void {
+		// CON-529's rule: never an export that silently leaves them out.
+		$export = $this->handler( $this->fake_store( array() ), null, array(), null, null, $this->fake_guests( false ) )->export( 'guest@example.test' );
+
+		self::assertInstanceOf( \WP_Error::class, $export );
+		self::assertSame( GdprHandler::GUEST_STOCK_ALERTS_UNREADABLE, $export->get_error_code() );
+	}
+
+	public function test_erase_deletes_a_guests_back_in_stock_requests(): void {
+		$guests = $this->fake_guests( array(), 2 );
+
+		$result = $this->handler( $this->fake_store( array() ), null, array(), null, null, $guests )->erase( 'guest@example.test' );
+
+		self::assertTrue( $result['items_removed'] );
+		self::assertFalse( $result['items_retained'] );
+		self::assertSame( array( 'guest@example.test' ), $guests->delete_calls );
+	}
+
+	public function test_an_erasure_whose_guest_requests_cannot_be_deleted_reports_them_retained(): void {
+		$result = $this->handler( $this->fake_store( array() ), null, array(), null, null, $this->fake_guests( array(), false ) )->erase( 'guest@example.test' );
+
+		self::assertTrue( $result['items_retained'] );
+		self::assertContains( 'The store\'s back-in-stock requests could not be erased. Run the erasure again later.', $result['messages'] );
+	}
+
+	/**
+	 * A guest's requests (CON-515): what the read and the delete answer.
+	 *
+	 * @param array<int, array<string, string|null>>|false $rows
+	 * @param int|false                                     $deleted
+	 */
+	private function fake_guests( $rows, $deleted = 0 ): StockAlertGuests {
+		return new class( $rows, $deleted ) extends StockAlertGuests {
+			/** @var array<int, array<string, string|null>>|false */
+			private $rows;
+
+			/** @var int|false */
+			private $deleted;
+
+			/** @var array<int, string> */
+			public array $read_calls = array();
+
+			/** @var array<int, string> */
+			public array $delete_calls = array();
+
+			/**
+			 * @param array<int, array<string, string|null>>|false $rows
+			 * @param int|false                                     $deleted
+			 */
+			public function __construct( $rows, $deleted ) {
+				$this->rows    = $rows;
+				$this->deleted = $deleted;
+			}
+
+			public function all_for_address( string $email ) {
+				$this->read_calls[] = $email;
+				return $this->rows;
+			}
+
+			public function delete_for_address( string $email ) {
+				$this->delete_calls[] = $email;
+				return $this->deleted;
+			}
+		};
+	}
+
 	public function test_export_lists_the_users_membership_price_group(): void {
 		// CON-382: the marker says which membership plans the customer holds.
 		$this->user_with_address( 7, 'shopper@example.test' );
@@ -654,7 +747,7 @@ final class GdprHandlerTest extends TestCase {
 	 * @param \WC_Order[] $orders What the order lookup returns — the unit suite
 	 *                            cannot define `wc_get_orders` (it would leak).
 	 */
-	private function handler( CartSessionStore $store, ?EventQueue $queue = null, array $orders = array(), ?IngestQueue $ingest = null, ?StockAlertRequests $alerts = null ): GdprHandler {
+	private function handler( CartSessionStore $store, ?EventQueue $queue = null, array $orders = array(), ?IngestQueue $ingest = null, ?StockAlertRequests $alerts = null, ?StockAlertGuests $guests = null ): GdprHandler {
 		$settings = $this->createMock( RecEngineSettings::class );
 		$settings->method( 'is_connected' )->willReturn( false );
 		$settings->method( 'sending_allowed' )->willReturn( false );
@@ -668,7 +761,8 @@ final class GdprHandlerTest extends TestCase {
 			$queue ?? $this->fake_queue(),
 			$ingest ?? $this->fake_ingest_queue( 0 ),
 			$orders,
-			$alerts ?? $this->fake_stock_alerts( array() )
+			$alerts ?? $this->fake_stock_alerts( array() ),
+			$guests
 		) extends GdprHandler {
 			/** @var array<int, \WC_Order> */
 			private array $orders = array();
@@ -682,8 +776,8 @@ final class GdprHandlerTest extends TestCase {
 			/**
 			 * @param \WC_Order[] $orders
 			 */
-			public function __construct( RecEngineSettings $settings, callable $client_factory, CartSessionStore $cart_store, EventQueue $event_queue, IngestQueue $ingest_queue, array $orders, StockAlertRequests $alerts ) {
-				parent::__construct( $settings, $client_factory, $cart_store, $event_queue, $ingest_queue, null, $alerts );
+			public function __construct( RecEngineSettings $settings, callable $client_factory, CartSessionStore $cart_store, EventQueue $event_queue, IngestQueue $ingest_queue, array $orders, StockAlertRequests $alerts, ?StockAlertGuests $guests ) {
+				parent::__construct( $settings, $client_factory, $cart_store, $event_queue, $ingest_queue, null, $alerts, $guests );
 				foreach ( $orders as $order ) {
 					$this->orders[ (int) $order->get_id() ] = $order;
 				}
