@@ -93,6 +93,13 @@ describe('Step4Recommendations — a deactivated account is stated, not disguise
     expect(screen.queryByText('Account deactivated')).not.toBeInTheDocument();
   });
 
+  it('has no back-in-stock card: its button switch is on the WooCommerce tab (CON-530)', () => {
+    render(<Step4Recommendations state={connected} dispatch={vi.fn()} inSettings />);
+
+    expect(screen.queryByText(/Notify me when it/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: /out-of-stock/ })).not.toBeInTheDocument();
+  });
+
   it('replaces the connected tick with the deactivated banner', () => {
     render(
       <Step4Recommendations

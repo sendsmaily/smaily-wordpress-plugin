@@ -652,6 +652,8 @@ class EnvDetector {
 			'abandonedCartEnabled'          => \Smaily_Connect\Includes\Options::abandoned_cart_status()['enabled'],
 			// CON-515: the store's own back-in-stock email (no Campaign Intelligence).
 			'stockAlertOwnEnabled'          => StockAlerts::own_switch_on(),
+			// The "Notify me when it's back" button with Campaign Intelligence (CON-360, CON-530).
+			'stockAlertButtonEnabled'       => (bool) get_option( StockAlerts::OPTION_ENABLED, false ),
 			'automationMappings'            => $this->automation_mappings(),
 			// CON-199: each automation's "Send a discount code" settings.
 			'automationDiscounts'           => $this->automation_discounts(),
@@ -757,8 +759,6 @@ class EnvDetector {
 			// seeds recEngineFeatures.trackBrowsing from this (the only Step-4
 			// toggle left after 3.9 — sync is now unconditional while connected).
 			'trackBrowsing' => (bool) get_option( 'smly_plus_rec_track_browsing', false ),
-			// The "Notify me when it's back" switch (CON-360), kept the same way.
-			'stockAlerts'   => (bool) get_option( StockAlerts::OPTION_ENABLED, false ),
 		);
 	}
 
