@@ -116,6 +116,7 @@ final class RecEngineCatalogPriceBasisTest extends TestCase {
 		wp_set_current_user( 0 );
 		TaxSettingsHookHandler::reset_restarted();
 		delete_option( Activation::OPTION_PRICE_BASIS_CHECKED );
+		delete_option( Activation::OPTION_CATALOG_RESENT );
 		as_unschedule_all_actions( BackfillJobInterface::TICK_HOOK, array( 'job_type' => 'products' ), EventQueue::AS_GROUP );
 		$this->truncate_queue();
 		$this->rates    = array();
@@ -225,6 +226,38 @@ final class RecEngineCatalogPriceBasisTest extends TestCase {
 		as_unschedule_all_actions( BackfillJobInterface::TICK_HOOK, array( 'job_type' => 'products' ), EventQueue::AS_GROUP );
 		Activation::resend_prices_on_shop_basis();
 		self::assertFalse( as_has_scheduled_action( BackfillJobInterface::TICK_HOOK, array( 'job_type' => 'products' ), EventQueue::AS_GROUP ), 'Once.' );
+	}
+
+	/**
+	 * An update that owes both resends (CON-518's and CON-527's) starts the
+	 * products import once — a second start() would reset the first — and
+	 * sets both markers.
+	 */
+	public function test_an_update_that_owes_both_resends_restarts_the_products_import_once(): void {
+		global $wpdb;
+		$this->basis( 'no', 'incl' );
+		delete_option( Activation::OPTION_PRICE_BASIS_CHECKED );
+		delete_option( Activation::OPTION_CATALOG_RESENT );
+		$starts = 0;
+		$table  = $wpdb->prefix . AbstractBackfillJob::TABLE_SUFFIX;
+		$count  = static function ( string $query ) use ( &$starts, $table ): string {
+			if ( strpos( $query, 'INSERT INTO ' . $table ) === 0 && strpos( $query, "'products'" ) !== false ) {
+				++$starts;
+			}
+			return $query;
+		};
+
+		add_filter( 'query', $count );
+		try {
+			Activation::run();
+		} finally {
+			remove_filter( 'query', $count );
+		}
+
+		self::assertSame( 1, $starts );
+		self::assertSame( BackfillJobInterface::STATUS_RUNNING, AbstractBackfillJob::read_state( 'products' )['status'] ?? null );
+		self::assertSame( '1', get_option( Activation::OPTION_PRICE_BASIS_CHECKED ) );
+		self::assertSame( '1', get_option( Activation::OPTION_CATALOG_RESENT ) );
 	}
 
 	public function test_the_update_restarts_nothing_where_the_bases_match_or_the_store_is_not_connected(): void {

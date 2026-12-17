@@ -883,9 +883,7 @@ final class Bootstrap {
 			$this->multilingual_detector()
 		);
 		add_action( 'save_post_product', array( $catalog, 'on_save_product' ), 10, 1 );
-		// A save that writes no post fields — a scheduled sale starting or
-		// ending sets only the price — fires no save_post_product, but
-		// WooCommerce fires these on every product save (CON-527).
+		// CON-527: see CatalogHookHandler::on_update_product().
 		add_action( 'woocommerce_update_product', array( $catalog, 'on_update_product' ), 10, 2 );
 		add_action( 'woocommerce_update_product_variation', array( $catalog, 'on_update_product' ), 10, 2 );
 		add_action( 'woocommerce_product_set_stock_status', array( $catalog, 'on_stock_change' ), 10, 3 );

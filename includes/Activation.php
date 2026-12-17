@@ -69,8 +69,7 @@ final class Activation {
 	public static function run(): void {
 		self::set_default_options();
 		self::run_migrations();
-		self::resend_prices_on_shop_basis();
-		self::resend_catalog_once();
+		self::resend_catalog_once( self::resend_prices_on_shop_basis() );
 		self::cleanup_retired_options();
 		self::purge_autoloaded_profiling_cache();
 		self::reencrypt_legacy_secrets();
@@ -215,16 +214,8 @@ final class Activation {
 	 * its connect starts the import. An import that did not start leaves the
 	 * marker unset, so the next update tries again.
 	 */
-	public static function resend_prices_on_shop_basis(): void {
-		if ( get_option( self::OPTION_PRICE_BASIS_CHECKED, '' ) !== '' ) {
-			return;
-		}
-		if ( ( new Settings\RecEngineSettings() )->is_connected()
-			&& ( new ShopPriceBasis() )->differs()
-			&& ! Bootstrap::instance()->restart_rec_import( 'products' ) ) {
-			return;
-		}
-		update_option( self::OPTION_PRICE_BASIS_CHECKED, '1', false );
+	public static function resend_prices_on_shop_basis(): bool {
+		return self::resend_products_once( self::OPTION_PRICE_BASIS_CHECKED, ( new ShopPriceBasis() )->differs(), false );
 	}
 
 	/**
@@ -236,16 +227,37 @@ final class Activation {
 	 * on every connected store (Erkki, 2026-12-17). The same shape as
 	 * resend_prices_on_shop_basis(): a store that is not connected needs
 	 * none, and an import that did not start leaves the marker unset.
+	 *
+	 * @param bool $restarted Whether an earlier step of this run already
+	 *                        restarted the products import.
 	 */
-	public static function resend_catalog_once(): void {
-		if ( get_option( self::OPTION_CATALOG_RESENT, '' ) !== '' ) {
-			return;
+	public static function resend_catalog_once( bool $restarted = false ): bool {
+		return self::resend_products_once( self::OPTION_CATALOG_RESENT, true, $restarted );
+	}
+
+	/**
+	 * The one-time products-import restart both updates above share: on a
+	 * connected store that $needed it, restart the import and set $marker;
+	 * an import that did not start leaves $marker unset, so the next update
+	 * tries again. When an earlier step of this run already $restarted it,
+	 * a second start() would only reset that import — the one restart
+	 * covers this step too, so only its marker is set.
+	 *
+	 * @return bool Whether the products import was restarted in this run,
+	 *              by this step or an earlier one.
+	 */
+	private static function resend_products_once( string $marker, bool $needed, bool $restarted ): bool {
+		if ( get_option( $marker, '' ) !== '' ) {
+			return $restarted;
 		}
-		if ( ( new Settings\RecEngineSettings() )->is_connected()
-			&& ! Bootstrap::instance()->restart_rec_import( 'products' ) ) {
-			return;
+		if ( $needed && ! $restarted && ( new Settings\RecEngineSettings() )->is_connected() ) {
+			if ( ! Bootstrap::instance()->restart_rec_import( 'products' ) ) {
+				return false;
+			}
+			$restarted = true;
 		}
-		update_option( self::OPTION_CATALOG_RESENT, '1', false );
+		update_option( $marker, '1', false );
+		return $restarted;
 	}
 
 	/**
