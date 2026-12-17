@@ -1018,8 +1018,9 @@ fake of `history.php` answers through `Support\SmailyActionLog::answer()`.
 ### An unsubscribe or delete in Smaily is remembered — `OptOutMemory`, one rule (CON-520)
 The sync-back remembers every `optout`, `delete` and `complaint` in every
 mode: user meta `_smaily_opted_out_at` on the WP user with the address, else
-`md5( wp_hash( address ) )` in the non-autoloaded option
-`smly_plus_smaily_opt_outs` (never the address). `OptOutMemory::holds_back()`
+a row keyed `md5( wp_hash( address ) )` in the table `smly_plus_opt_out`
+(never the address; migration 015, CON-523 — `Smaily\OptOutStore`, called
+only by `OptOutMemory`). `OptOutMemory::holds_back()`
 is the one send rule — a remembered contact sync goes only when it
 unsubscribes: the Flusher closes the rest as skipped (`smaily_opt_out`), the
 contact import leaves it out, `AutomationConsent` refuses it as
@@ -1030,11 +1031,11 @@ tick, `run_as_storefront_optin()`, `record_newsletter_optin()`,
 action of an address in a page wins, `OptOutMemory::record()`) — never a
 staff edit or an import; a new storefront opt-in path calls
 `OptOutMemory::forget()`. The eraser calls `OptOutMemory::erase()`: the
-date and the user meta go, the keyed hash alone stays in
-`smly_plus_smaily_suppressed`, which holds the address back until the same
+date and the user meta go, the keyed hash alone stays in the row
+(`suppressed` 1, no date), which holds the address back until the same
 new consent; the exporter lists both. A customer's record outlives the
 account (pre-3.31.0 audit L3): on `delete_user` / `wpmu_delete_user` it is
-copied to the hashed option under the user's address, and on
+copied to a hashed row under the user's address, and on
 `profile_update` with a changed email the OLD address is added there (the
 meta stays on the user) — `OptOutMemory::on_user_deleted()` /
 `on_profile_update()`, bound in `Bootstrap::boot()`. A new way a user's
@@ -1043,6 +1044,25 @@ A salt change (`AUTH_KEY` / `AUTH_SALT`) voids every hashed entry —
 accepted (DECISIONS "CON-520" addendum). **Unit-test trap:** it reads
 `get_option`, `wp_hash` and `get_user_by` on every contact sync — a unit test
 of a flusher, the import or `HookHandler` stubs them (`FlusherTest::setUp()`).
+**One row, never the whole list (CON-523):** a page of the action log is one
+batched `DELETE … IN ()` and one batched `INSERT … ON DUPLICATE KEY UPDATE`
+(500 rows a statement, an existing row keeps its date), a check is one
+primary-key read. Never load the whole table, and never put the list back
+into an option. **The table has its own gate:** `OptOutStore::table_ready()`
+(schema ≥ 15 AND `SHOW TABLES LIKE`, remembered per request, an error not
+remembered; `Migrator::forget_schema_check()` clears it too). Until it is
+true the CON-520 options `smly_plus_smaily_opt_outs` /
+`smly_plus_smaily_suppressed` are used as before and no query names the
+table; migration 016 (`Migration\OptOutTableMove`) copies them in and
+deletes them, `DEFERRED` on a database error, and while they exist the reads
+still look in them and `forget()` / `erase()` / an opt-in take the hash out.
+The background imports' `schema_ready()` does not wait for this table. A
+unit test's `get_option` stub that answers no schema version keeps the
+option path — that is the seam; the table path is pinned in integration
+(`SmailyOptOutTableTest`). **Integration-test trap:** `EnvScrub` TRUNCATEs
+the table and keeps the two option names in its flush list for the move
+test; a test that drops the table or moves the schema version restores both
+in tearDown (`SmailyOptOutTableTest::tearDown()`).
 
 ### Deactivation cancels our AS groups; the upgrade runs behind UpgradeLock; never `set_transient( …, 0 )` per entity (PRO-2433..2436)
 Three residues found on MiuMjau (2026-09-10, "deactivated the plugin, still
