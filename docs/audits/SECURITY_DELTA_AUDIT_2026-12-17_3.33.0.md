@@ -493,13 +493,13 @@ the card that guests are included (CQ L3), and hand guests over at a pace
 the engine takes (CQ L4). Erkki decides whether to close
 them before 3.33.0.
 
-## Disposition (pending — Erkki)
+## Disposition (2026-12-17, Erkki: fix all five, pace the guests)
 
 | # | Disposition |
 |---|---|
-| L1 (Low) | Pending. |
-| L2 (Low) | Pending (a retention rule — fix or accept in DECISIONS CON-515). |
-| CQ L1 (Low) | Pending. |
-| CQ L2 (Low) | Pending. |
-| CQ L3 (Low) | Pending (an EN + ET string). |
-| CQ L4 (Low) | Pending (pace, an engine exemption, or accept). |
+| L1 (Low) | **Fixed in `a5edc90`** (branch `erkki/fix-3-33-0-audit`) — `StockAlertGuests` keys `address_hash` by the salt-free `EventQueue::contact_key()` (sha256 of the lower-cased, trimmed address) in `open()`, `all_for_address()` and `delete_for_address()`; migration 017 changed in place (`CHAR(64)`, unreleased); `OptOutMemory::key()` private again. `OwnStockAlertGuestsTest::test_a_change_of_the_sites_salts_never_hides_a_guests_request_from_the_exporter_or_the_eraser` (fails without the change) and `SchemaMigrationTest::test_the_guest_requests_key_holds_a_salt_free_sha256_digest`. A dev database that ran the first draft of 017 needs the table made again (CLAUDE.md). DECISIONS "CON-515" addendum. |
+| L2 (Low) | **Fixed in `a4ebdfc`**, Erkki's decision "delete at once" — `OptOutMemory::record()`, the one place the sync-back records an unsubscribe, deletion or complaint, deletes the address's open guest requests (`StockAlertGuests::delete_open_for_addresses()`, one statement). `OwnStockAlertGuestsTest::test_an_unsubscribe_the_sync_back_reads_deletes_the_guests_open_requests` (through `ContactReconciler::reconcile()`; an opt-in deletes nothing). The sync-back runs only while contact sync or the welcome is on — the docs site says so. DECISIONS "CON-515" addendum. |
+| CQ L1 (Low) | **Fixed in `5671d62`** — a restock run reads at most `StockAlertHandOver::PASS_LIMIT` (500) open requests, signed-in first, and a full pass queues the next as a new job (`ScheduledActions::schedule_unless_pending()`, delay 0) inside the lock. `OwnStockAlertsTest::test_a_restock_bigger_than_one_pass_goes_in_passes_each_queuing_the_next` (unit) and `StockAlertHandOverTest::test_a_restock_bigger_than_one_pass_goes_in_passes_and_each_request_gets_one_email` (pass limit 2). |
+| CQ L2 (Low) | **Fixed in `860141f`** — a hand-over pass stops at the first request the queue refuses and skips the guests, so `handed_over_through` is the last request queued and the retry resumes after it. `StockAlertHandOverTest::test_a_pass_stops_at_the_first_request_the_queue_does_not_take_and_the_next_resumes_after_the_last_queued` (a forced queue-insert failure; fails without the change). `delete_open()`'s own failure is still not checked — a follow-up. |
+| CQ L3 (Low) | **Fixed in `538f155`** — the card text names guests and when the store keeps their address; `.pot` / `-et.po` rebuilt with `bin/build-i18n.sh` (937 msgids each), the ET pair waits for the Estonian proofread. |
+| CQ L4 (Low) | **Fixed in `f979794`**, Erkki's decision "pace the guests" — a hand-over pass queues at most what is left of `StockAlertHandOver::GUESTS_PER_HOUR` (400) guest requests in the last hour (`guests_sent` in the marker); while guests remain, the next pass waits until the hour frees some; signed-in requests are not paced. The engine's 10-open-per-customer limit is accepted (DECISIONS "CON-515" addendum). `StockAlertHandOverTest::test_the_guests_are_paced_to_the_hours_budget_and_the_signed_in_requests_are_not` (fake clock, a budget of 1). |

@@ -15057,6 +15057,53 @@ general lock. Shared helpers from the same review:
 `schedule_unless_pending()`), `Support\Options::read_fresh()`. Pinned by
 two `StockAlertHandOverTest` tests with a pass limit of 2 (the passes; a
 restock between passes — fails without the handed-over check).
+**Addendum — the pre-3.33.0 audit's six Lows (Erkki, 2026-12-17: fix all
+five, pace the guests).** From `SECURITY_DELTA_AUDIT_2026-12-17_3.33.0.md`:
+- **L1 — a salt-free key.** The guests' table was keyed by
+  `OptOutMemory::key()` (`md5( wp_hash( … ) )`, salted) beside the address
+  in clear, so a salt change hid a guest's rows from the eraser and the
+  exporter and let a second row in. `address_hash` is now
+  `EventQueue::contact_key()` (sha256 of the lower-cased, trimmed address,
+  the Smaily queue's erasure key) for the unique key, the exporter and the
+  eraser. Migration 017 was unreleased, so it changed in place (CHAR(64));
+  `OptOutMemory::key()` is private again. A dev database that ran the
+  first draft needs the table made again (CLAUDE.md).
+- **L2 — an opt-out deletes the guest's requests.** The retention rule
+  above ("only for an address Smaily holds as subscribed") now holds
+  between the two checks too: `OptOutMemory::record()` — the one place the
+  sync-back records an unsubscribe, deletion or complaint — deletes the
+  address's open guest requests in the same call. The sync-back runs only
+  while contact sync or the welcome is on (CON-511 addendum); on a store
+  with only the back-in-stock email the send-time check still refuses the
+  email and the request goes at its restock or expiry.
+- **CQ L1 — the restock job in passes.** A run reads at most `PASS_LIMIT`
+  (500) open requests of the product, signed-in first, and a full pass
+  queues the next as a new job (`schedule_unless_pending()`, delay 0)
+  before it releases the lock; every request read is closed, so the next
+  pass reads the next ones. A run the host stops leaves the rest for the
+  job already queued.
+- **CQ L2 — a pass stops at its first failure.** A request the queue does
+  not take ends the pass (the guests are skipped): `handed_over_through` is
+  always the last request queued, the retry a minute later starts after
+  it, and a restock in between never emails a request the engine holds.
+  `delete_open()`'s own failure is not checked (a follow-up).
+- **CQ L3:** the card text names guests (EN + ET).
+- **CQ L4 — the guests paced.** Contract §6c "Engine limits for guests":
+  the engine skips (`limit`) a guest request beyond 500 per store per hour
+  or 10 open per customer, `source: import` included, and the store deletes
+  its copy as it queues one. A pass now queues at most what is left of
+  `StockAlertHandOver::GUESTS_PER_HOUR` (400 — room for the live guest
+  requests) in the last hour, recorded in the marker as `guests_sent`
+  (`[time, count]` pairs); while guests remain, the next pass waits until
+  the oldest pass of the hour is an hour old. Signed-in requests are not
+  paced. **Accepted:** the 10-open-per-customer limit — an address with
+  more than 10 open requests at the hand-over loses the ones past the
+  tenth, quietly, as any skip (the store's own limit is 3 per address per
+  hour over 90 days, so it takes a determined guest).
+Pinned by `OwnStockAlertGuestsTest` (the salt change; the sync-back's
+opt-out), `SchemaMigrationTest` (CHAR(64)), `OwnStockAlertsTest` (unit,
+restock passes) and `StockAlertHandOverTest` (restock passes, a forced
+queue failure, the pacing on a fake clock).
 
 ### CON-530 — One card per automation email: the button switch on the back-in-stock card, a discount code for the store's own back-in-stock alert, "Edit design" only with Campaign Intelligence (Erkki, 2026-12-17)
 

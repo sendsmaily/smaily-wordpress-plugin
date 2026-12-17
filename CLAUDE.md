@@ -2066,7 +2066,10 @@ schedules ONE `smly_plus_stock_alert_restock` action per product (group in
 `Deactivation::AS_GROUPS`) — never a send in the save or checkout request;
 `on_restock()` closes each request with `close_one_restocked()` and only
 that call queues its `automation.stock_alert` row (Smaily queue, main
-Flusher). The Flusher re-checks the product (`StockAlertEmail::product()`),
+Flusher) — at most `StockAlertHandOver::PASS_LIMIT` (500) requests a run,
+signed-in first, a full pass queuing the next as a new job inside the lock
+(3.33.0 audit CQ L1); a new reader of a product's open requests passes a
+limit (`open_for_product( $id, $limit )`). The Flusher re-checks the product (`StockAlertEmail::product()`),
 a purchase since the request (`bought_since()`), then the stricter
 `AutomationConsent::subscribed_refusal()` — a new subscribed-only email
 asks it, never `refusal()`; a consent refusal deletes the request. The
@@ -2084,7 +2087,9 @@ page renders, sent in `window.smailyConnectStockAlert.language` and posted
 with the form (the cart tracker reads the same helper; never read the
 language in the REST request). The main Flusher keeps it in
 `smly_plus_stock_alert_guest` (migration 017, `StockAlertGuests`, keyed by
-`OptOutMemory::key()`) only on `subscribed_refusal()` = '' and deletes the
+the salt-free `EventQueue::contact_key()` — never a salted hash: the address
+sits beside it in clear, 3.33.0 audit L1) only on `subscribed_refusal()` = ''
+and deletes the
 finished queue rows after a flush that took one (`EventQueue::delete_finished()`);
 the janitor deletes one after a day in any status. Restock queues the guest's
 email row with `guest_request_id` (`StockAlertEmail::for_guest()`),
@@ -2093,9 +2098,17 @@ row is deleted once its email row is done. Retention: open → `expired` after
 90 days, deleted 30 days after closing (`prune()` of
 `AbstractStockAlertTable`, the signed-in table's rule too; janitor, through
 `StockAlertGuests::when_ready()`). The exporter/eraser cover the table with
-CON-529's rule (unreadable → export error, failed delete → retained). A new
+CON-529's rule (unreadable → export error, failed delete → retained). An
+opt-out the sync-back records (`OptOutMemory::record()`) deletes the
+address's open guest rows in the same call (3.33.0 audit L2) — a new place
+that records an opt-out goes through `record()`. A new
 path that reads or writes the table gets it from
 `StockAlertGuests::when_ready()` (null before migration 017).
+**Dev-site trap (3.33.0 audit L1):** migration 017 changed in place before
+release (`address_hash` CHAR(32) → CHAR(64)); a database that ran the first
+draft keeps CHAR(32), and `SchemaMigrationTest` fails on it — drop the table
+and set `smly_plus_schema_version` to 16, and the next migrator run makes it
+again.
 **Unit-test trap:** `StockAlerts::guests()` is null in the unit suite (no
 table) — a test of the guests' restock overrides it, as
 `OwnStockAlertsTest`'s double does. **Integration-test trap:** the guest
@@ -2128,7 +2141,13 @@ import (`Bootstrap::on_backfill_tick()`) queues the job
 `connected_at` go as `stock_alert.request` (`source: import`), the open
 guest rows as `stock_alert.guest_request` and are deleted — at most
 `PASS_LIMIT` (500) rows a job, a full pass queuing the next as a new job
-and recording the last signed-in id (`handed_over_through`); the own switch on
+and recording the last signed-in id (`handed_over_through`); a request the
+queue refuses stops the pass there, so that id is always the last one
+queued (3.33.0 audit CQ L2). The guests are paced: at most
+`GUESTS_PER_HOUR` (400) in any hour (`guests_sent` in the marker), the next
+guest pass waiting until the hour frees some — the engine skips guest
+requests beyond 500 per store per hour, and the store has deleted its copy
+by then (CQ L4); signed-in requests are not paced. The own switch on
 turns the engine's button switch on; the marker gets `handed_over_at`.
 Until then a restock still sends the store's email for the requests made
 before the connection that no pass handed over —
@@ -2144,6 +2163,9 @@ writes the marker (EnvSeed::connect() too, through `store()`), and a
 completed products import queues the hand-over job — run it with
 `do_action( StockAlertHandOver::HOOK )` and unschedule the
 `smaily-connect-stock-alert` group in tearDown (`StockAlertHandOverTest`).
+A test of the pacing moves the hand-over's clock (subclass `now()`) and
+passes a small `guests_per_hour`; `ScheduledActions` schedules on the real
+clock, so assert the delay (`as_next_scheduled_action()` − `time()`).
 
 ### An Elementor repeater row field needs an explicit `default` (PRO-3872)
 A repeater whose `fields` are raw arrays (not `Elementor\Repeater::add_control()`)
