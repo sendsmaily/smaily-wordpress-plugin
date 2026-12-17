@@ -1159,6 +1159,23 @@ To screenshot a state the dev site is not in, patch `window.smailyConnectBoot`
 in the browser (Playwright `addInitScript` with a setter) and stop or answer
 the plugin's REST calls there — no option change needed.
 
+### The product RSS feed keeps a built feed 15 minutes — its key holds fixed sets only (CON-526)
+The public feed (`/smaily-rss-feed`) lists up to `Rss::MAX_FEED_ITEMS` (250)
+and keeps the first 250 products of a category and a sort in a transient
+(`smly_plus_rss_feed_<md5>`, `Rss::FEED_CACHE_SECONDS`). The address's limit
+and tax rate are applied after the cache (`Helper::prices_on_tax_rate()` on
+the cached `Helper::price_parts()`). A new feed parameter that changes the
+output is applied after the cache, or goes into the key only once it is
+normalised to a fixed set (as the category, sort and order are) — never a
+free value, or each new value is a new stored feed and a new build. A
+signed-in request neither reads nor stores it. **Integration-test trap:**
+these transients outlive a run — EnvScrub sweeps them
+(`Rss::FEED_CACHE_PREFIX`), so a test that renders the feed calls
+`EnvScrub::reset()` in setUp and tearDown, and a product changed after a
+render shows only once the stored feed expires (`RssFeedItemsTest` takes
+the stored name from the `set_transient` action — `setted_transient`
+before WordPress 6.8 — and deletes it).
+
 ### Build / test / walk commands
 - `npm run ci:strict` — PHPCS + PHPStan + PHPUnit unit + JS (eslint/tsc/vitest).
   Must be `exit=0`.

@@ -8,6 +8,7 @@ import { Step5Integrations } from './Step5Integrations';
 
 const rss: RssFeedBootData = {
   baseUrl: 'https://shop.test/smaily-rss-feed',
+  maxLimit: 250,
   categories: [
     { slug: 'hoodies', name: 'Hoodies' },
     { slug: 'tshirts', name: 'T-shirts' },
@@ -36,20 +37,29 @@ describe('RssFeedSection', () => {
     );
   });
 
-  it('shows a saved limit above the feed maximum as 100', () => {
-    render(<RssFeedSection rss={{ ...rss, defaults: { ...rss.defaults, limit: 150 } }} />);
+  it('shows a saved limit above the feed maximum as 250', () => {
+    render(<RssFeedSection rss={{ ...rss, defaults: { ...rss.defaults, limit: 300 } }} />);
 
-    expect(screen.getByLabelText('Limit')).toHaveValue(100);
-    expect(feedUrlInput().value).toContain('limit=100');
+    expect(screen.getByLabelText('Limit')).toHaveValue(250);
+    expect(feedUrlInput().value).toContain('limit=250');
   });
 
-  it('shows a typed limit above the feed maximum as 100', () => {
+  it('asks for 250 products when the merchant enters 250', () => {
     render(<RssFeedSection rss={rss} />);
 
     fireEvent.change(screen.getByLabelText('Limit'), { target: { value: '250' } });
 
-    expect(screen.getByLabelText('Limit')).toHaveValue(100);
-    expect(feedUrlInput().value).toContain('limit=100');
+    expect(screen.getByLabelText('Limit')).toHaveValue(250);
+    expect(new URL(feedUrlInput().value).searchParams.get('limit')).toBe('250');
+  });
+
+  it('shows a typed limit above the feed maximum as 250', () => {
+    render(<RssFeedSection rss={rss} />);
+
+    fireEvent.change(screen.getByLabelText('Limit'), { target: { value: '500' } });
+
+    expect(screen.getByLabelText('Limit')).toHaveValue(250);
+    expect(feedUrlInput().value).toContain('limit=250');
   });
 
   it('updates the URL live when a field changes', () => {

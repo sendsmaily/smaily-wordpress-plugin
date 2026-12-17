@@ -150,6 +150,7 @@ final class EnvDetectorTest extends TestCase {
 
 		self::assertNotNull( $rss );
 		self::assertSame( 'https://shop.test/smaily-rss-feed', $rss['baseUrl'] );
+		self::assertSame( \Smaily_Connect\Integrations\WooCommerce\Rss::MAX_FEED_ITEMS, $rss['maxLimit'] );
 		self::assertSame(
 			array(
 				array(

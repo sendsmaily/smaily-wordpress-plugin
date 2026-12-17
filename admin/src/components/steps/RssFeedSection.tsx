@@ -22,19 +22,18 @@ export interface RssFeedSectionProps {
  *
  * Field set, ranges and defaults mirror the legacy RSS settings tab
  * (its options are the boot payload's prefill, EnvDetector::rss_snapshot()),
- * except the limit's maximum: the feed lists at most 100 products
- * (Rss::MAX_FEED_ITEMS, CON-345), so the Limit field never shows more —
- * a saved or typed larger limit shows as 100 (CON-348).
+ * and the limit's maximum is the feed's (`rss.maxLimit` =
+ * Rss::MAX_FEED_ITEMS, CON-345, raised from 100 to 250 by CON-526), so
+ * the Limit field never shows more — a saved or typed larger limit shows
+ * as the maximum (CON-348).
  */
-const MAX_LIMIT = 100;
-
-function capLimit(value: string): string {
-  return Number(value) > MAX_LIMIT ? String(MAX_LIMIT) : value;
+function capLimit(value: string, max: number): string {
+  return Number(value) > max ? String(max) : value;
 }
 
 export function RssFeedSection({ rss }: RssFeedSectionProps): React.JSX.Element {
   const [category, setCategory] = useState(rss.defaults.category);
-  const [limit, setLimit] = useState(capLimit(String(rss.defaults.limit)));
+  const [limit, setLimit] = useState(capLimit(String(rss.defaults.limit), rss.maxLimit));
   const [sortBy, setSortBy] = useState(rss.defaults.sortBy);
   const [order, setOrder] = useState(rss.defaults.order);
   const [taxRate, setTaxRate] = useState(String(rss.defaults.taxRate));
@@ -89,9 +88,9 @@ export function RssFeedSection({ rss }: RssFeedSectionProps): React.JSX.Element 
           <NumberInput
             id="smaily-rss-limit"
             min={1}
-            max={MAX_LIMIT}
+            max={rss.maxLimit}
             value={limit}
-            onChange={(e) => setLimit(capLimit(e.target.value))}
+            onChange={(e) => setLimit(capLimit(e.target.value, rss.maxLimit))}
           />
         </div>
 
