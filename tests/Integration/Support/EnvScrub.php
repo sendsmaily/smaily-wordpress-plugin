@@ -86,6 +86,7 @@ final class EnvScrub {
 			'smly_plus_backfill_job',
 			'smly_plus_automation_mapping',
 			'smly_plus_cart_session',
+			'smly_plus_opt_out',
 			'smly_rec_event_queue',
 			'smly_rec_stock_alert',
 		);
@@ -211,8 +212,10 @@ final class EnvScrub {
 			\Smaily\Connect\Smaily\ContactReconciler::OPTION_CURSOR,
 			\Smaily\Connect\Smaily\ContactReconciler::OPTION_ACCOUNT_CURSORS,
 			// Same class again (CON-520): the addresses remembered as
-			// unsubscribed or deleted in Smaily are autoload=false and
-			// asserted on by SmailyOptOutMemoryTest.
+			// unsubscribed or deleted in Smaily were autoload=false options;
+			// since CON-523 they are the table above, and the options stay
+			// here for SmailyOptOutTableTest, which seeds them in the 3.31.0
+			// shape and moves them.
 			\Smaily\Connect\Smaily\OptOutMemory::OPTION,
 			\Smaily\Connect\Smaily\OptOutMemory::OPTION_SUPPRESSED,
 			// Same class again (CON-478): the forms' workflow step and its

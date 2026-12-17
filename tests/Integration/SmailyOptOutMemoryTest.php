@@ -25,6 +25,7 @@ use Smaily\Connect\Smaily\ContactReconciler;
 use Smaily\Connect\Smaily\ContactSyncMode;
 use Smaily\Connect\Smaily\EventQueue;
 use Smaily\Connect\Smaily\OptOutMemory;
+use Smaily\Connect\Smaily\OptOutStore;
 use Smaily\Connect\Smaily\RecEngine\IngestQueue;
 use Smaily\Connect\Tests\Integration\Support\EnvScrub;
 use Smaily\Connect\Tests\Integration\Support\PipelineFixture;
@@ -136,7 +137,7 @@ final class SmailyOptOutMemoryTest extends TestCase {
 
 		$this->read_smaily( array( $this->action( 4, $email, 'delete' ) ) );
 		self::assertGreaterThan( 0, OptOutMemory::remembered_at( $email ) );
-		self::assertFalse( strpos( (string) wp_json_encode( get_option( OptOutMemory::OPTION ) ), $email ), 'The address is never stored in clear.' );
+		self::assertSame( array( md5( wp_hash( $email ) ) ), $this->opt_out_rows( 'address_hash' ), 'The address is never stored in clear (CON-523: one row, its keyed hash).' );
 
 		$order = $this->checkout( $email, false );
 
@@ -248,9 +249,9 @@ final class SmailyOptOutMemoryTest extends TestCase {
 		$erased = $this->privacy( 'erasers', $email );
 		self::assertTrue( $erased['items_removed'] );
 		self::assertSame( 0, OptOutMemory::remembered_at( $email ), 'No date is kept.' );
-		self::assertSame( array(), get_option( OptOutMemory::OPTION ) );
+		self::assertSame( array( null ), $this->opt_out_rows( 'opted_out_at' ), 'No date in the table (CON-523).' );
 		self::assertTrue( OptOutMemory::suppressed( $email ) );
-		self::assertSame( array( true ), array_values( (array) get_option( OptOutMemory::OPTION_SUPPRESSED ) ), 'Only the keyed hash.' );
+		self::assertSame( array( '1' ), $this->opt_out_rows( 'suppressed' ), 'Only the keyed hash, on the suppression list.' );
 
 		$export = $this->privacy( 'exporters', $email );
 		$items  = array_column( $export['data'], 'item_id' );
@@ -533,6 +534,19 @@ final class SmailyOptOutMemoryTest extends TestCase {
 			'cookies'  => array(),
 			'filename' => '',
 		);
+	}
+
+	/**
+	 * One column of every row of the opt-out table (CON-523).
+	 *
+	 * @return array<int, string|null>
+	 */
+	private function opt_out_rows( string $column ): array {
+		global $wpdb;
+		$table = $wpdb->prefix . OptOutStore::TABLE_SUFFIX;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- test read of the plugin's own table.
+		return $wpdb->get_col( "SELECT {$column} FROM {$table}" );
 	}
 
 	/**
