@@ -8,7 +8,7 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-17T18:47:36+00:00\n"
+"POT-Creation-Date: 2026-12-17T19:23:48+00:00\n"
 "Project-Id-Version: Smaily Connect 3.32.0\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/smaily-connect\n"
 "X-Domain: smaily-connect\n"
@@ -144,7 +144,7 @@ msgid "A product no longer in the shop"
 msgstr ""
 
 #: includes/Integrations/WooCommerce/StockAlertAccount.php:107
-#: includes/Integrations/WooCommerce/StockAlertButton.php:127
+#: includes/Integrations/WooCommerce/StockAlertButton.php:128
 msgid "Cancel the alert"
 msgstr ""
 
@@ -152,60 +152,60 @@ msgstr ""
 msgid "The stock alert is cancelled."
 msgstr ""
 
-#: includes/Integrations/WooCommerce/StockAlertButton.php:139
+#: includes/Integrations/WooCommerce/StockAlertButton.php:140
 msgid "Leave this field empty"
 msgstr ""
 
-#: includes/Integrations/WooCommerce/StockAlertButton.php:189
+#: includes/Integrations/WooCommerce/StockAlertButton.php:190
 #: integrations/elementor/newsletter-widget.class.php:927
 msgid "Button"
 msgstr ""
 
-#: includes/Integrations/WooCommerce/StockAlertButton.php:190
+#: includes/Integrations/WooCommerce/StockAlertButton.php:191
 msgid "After a logged-in shopper asks"
 msgstr ""
 
-#: includes/Integrations/WooCommerce/StockAlertButton.php:191
+#: includes/Integrations/WooCommerce/StockAlertButton.php:192
 msgid "Email field label (guests)"
 msgstr ""
 
-#: includes/Integrations/WooCommerce/StockAlertButton.php:192
+#: includes/Integrations/WooCommerce/StockAlertButton.php:193
 msgid "After a guest asks"
 msgstr ""
 
-#: includes/Integrations/WooCommerce/StockAlertButton.php:193
+#: includes/Integrations/WooCommerce/StockAlertButton.php:194
 msgid "Newsletter link text"
 msgstr ""
 
-#: includes/Integrations/WooCommerce/StockAlertButton.php:194
+#: includes/Integrations/WooCommerce/StockAlertButton.php:195
 msgid "Newsletter signup page address"
 msgstr ""
 
-#: includes/Integrations/WooCommerce/StockAlertButton.php:198
+#: includes/Integrations/WooCommerce/StockAlertButton.php:199
 msgid "\"Notify me when it's back\" (Smaily)"
 msgstr ""
 
-#: includes/Integrations/WooCommerce/StockAlertButton.php:200
+#: includes/Integrations/WooCommerce/StockAlertButton.php:201
 msgid "The texts of the button Smaily Connect shows on an out-of-stock product. Leave a field empty for the default text in the shop's language. Switch the button on in Smaily Connect → Settings → WooCommerce, on the back-in-stock card."
 msgstr ""
 
-#: includes/Integrations/WooCommerce/StockAlertButton.php:228
+#: includes/Integrations/WooCommerce/StockAlertButton.php:229
 msgid "Notify me when it's back"
 msgstr ""
 
-#: includes/Integrations/WooCommerce/StockAlertButton.php:229
+#: includes/Integrations/WooCommerce/StockAlertButton.php:230
 msgid "We'll email you once when it's back in stock."
 msgstr ""
 
-#: includes/Integrations/WooCommerce/StockAlertButton.php:230
+#: includes/Integrations/WooCommerce/StockAlertButton.php:231
 msgid "Your email address"
 msgstr ""
 
-#: includes/Integrations/WooCommerce/StockAlertButton.php:231
+#: includes/Integrations/WooCommerce/StockAlertButton.php:232
 msgid "If this address is on our email list, we'll email you once when it's back in stock. Not on our list yet?"
 msgstr ""
 
-#: includes/Integrations/WooCommerce/StockAlertButton.php:232
+#: includes/Integrations/WooCommerce/StockAlertButton.php:233
 msgid "Subscribe to our newsletter."
 msgstr ""
 
@@ -355,29 +355,37 @@ msgstr ""
 msgid "Smaily Connect: a sync health check needs your attention."
 msgstr ""
 
-#: includes/Privacy/GdprHandler.php:203
-#: includes/Privacy/GdprHandler.php:216
+#: includes/Privacy/GdprHandler.php:212
+#: includes/Privacy/GdprHandler.php:225
 msgid "Smaily Connect data"
 msgstr ""
 
-#: includes/Privacy/GdprHandler.php:247
+#: includes/Privacy/GdprHandler.php:257
 msgid "The store's record of an unsubscribe in Smaily could not be read. Run the export again later."
 msgstr ""
 
-#: includes/Privacy/GdprHandler.php:350
+#: includes/Privacy/GdprHandler.php:264
+msgid "The store's back-in-stock requests could not be read. Run the export again later."
+msgstr ""
+
+#: includes/Privacy/GdprHandler.php:378
 msgid "Campaign Intelligence gets the deletion request in the background. It is sent again until Campaign Intelligence accepts it."
 msgstr ""
 
-#: includes/Privacy/GdprHandler.php:354
+#: includes/Privacy/GdprHandler.php:382
 msgid "The store's record of an unsubscribe in Smaily could not be read, so it was not erased. Run the erasure again later."
 msgstr ""
 
-#: includes/Privacy/GdprHandler.php:358
+#: includes/Privacy/GdprHandler.php:385
+msgid "The store's back-in-stock requests could not be erased. Run the erasure again later."
+msgstr ""
+
+#: includes/Privacy/GdprHandler.php:389
 msgid "This request does not remove the contact from your Smaily account. Remove it in Smaily too if needed."
 msgstr ""
 
 #. translators: %d: number of queued Smaily messages deleted.
-#: includes/Privacy/GdprHandler.php:781
+#: includes/Privacy/GdprHandler.php:849
 #, php-format
 msgid "Removed %d Smaily message that was still queued for this address."
 msgid_plural "Removed %d Smaily messages that were still queued for this address."
@@ -385,7 +393,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of already-sent Smaily event-log records anonymised.
-#: includes/Privacy/GdprHandler.php:794
+#: includes/Privacy/GdprHandler.php:862
 #, php-format
 msgid "Anonymised %d already-sent Smaily record in the event log."
 msgid_plural "Anonymised %d already-sent Smaily records in the event log."
@@ -485,7 +493,7 @@ msgstr ""
 msgid "Campaign Intelligence answered with a link that does not lead to Campaign Intelligence, so it was not opened. Try again later, and contact Smaily if this keeps happening."
 msgstr ""
 
-#: includes/REST/EventsEndpoint.php:144
+#: includes/REST/EventsEndpoint.php:148
 msgid "You do not have permission to view the event log."
 msgstr ""
 

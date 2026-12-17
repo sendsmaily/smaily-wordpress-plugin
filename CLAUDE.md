@@ -801,9 +801,11 @@ card's Import now begins a new one, Products/Customers Import now none.
 consume the action AS has queued — the import's first check sits at +180 s
 after a connect; `HistoryProgress::forget()` in tearDown clears it, and the
 option is in `EnvScrub`'s flush list. **Migration-test trap (hit by migration
-013):** a test of one migration that pins the schema version to that
-migration's number goes red when the next migration lands — assert the
-highest migration file instead (`RetiredTablesMigrationTest`).
+013, and by 017 in `SmailyOptOutTableTest`):** a test of one migration that
+pins the schema version — or the exact list `migrate()` returns — to that
+migration's numbers goes red when the next migration lands — assert the
+highest migration file, or only the migrations the test is about, instead
+(`RetiredTablesMigrationTest`).
 
 ### Use the IsoDate helper for datetimes — never raw format
 The engine's strict Zod `.datetime()` requires Z-suffix (`Y-m-d\TH:i:s\Z`), NOT
@@ -2059,8 +2061,7 @@ is the own switch `smly_plus_stock_alert_own` ('1'/'') + a Smaily
 marketing account + a workflow mapped for trigger `stock_alert` (local
 reads, no remote call); `may_ask()` is `user_newsletter` = 1 + a workflow
 for the shopper's language, no `CustomerScope`; `request()`/`cancel()` touch
-only the store's copy; a guest sees nothing and `request_guest()` stores
-nothing (guests: CON-515's second change). A restock with the switch on
+only the store's copy. A restock with the switch on
 schedules ONE `smly_plus_stock_alert_restock` action per product (group in
 `Deactivation::AS_GROUPS`) — never a send in the save or checkout request;
 `on_restock()` closes each request with `close_one_restocked()` and only
@@ -2074,6 +2075,32 @@ slot 1 — reuse it, never a copy of the cart's field logic.
 **Integration-test trap:** a restock in a test schedules a real AS action
 — run it with `do_action( StockAlertEmail::RESTOCK_HOOK, $id )` and
 unschedule the group in tearDown (`OwnStockAlertsTest`).
+**A guest without the engine (CON-515 PR 2):** the guest sees the form;
+`request_guest()` queues `stock_alert.own_guest_request` in the SMAILY
+queue (entity `PrivacyRequests::anonymous_id()`, the address in `email` so
+the row gets a contact key the eraser finds) only when a workflow takes the
+page's language — `DetectorFactory::storefront_language()`, read while the
+page renders, sent in `window.smailyConnectStockAlert.language` and posted
+with the form (the cart tracker reads the same helper; never read the
+language in the REST request). The main Flusher keeps it in
+`smly_plus_stock_alert_guest` (migration 017, `StockAlertGuests`, keyed by
+`OptOutMemory::key()`) only on `subscribed_refusal()` = '' and deletes the
+finished queue rows after every flush (`EventQueue::delete_finished()`); the
+janitor deletes one after a day in any status. Restock queues the guest's
+email row with `guest_request_id` (`StockAlertEmail::for_guest()`),
+`bought_since()` matches a guest's orders by `billing_email`, and the guest
+row is deleted once its email row is done. Retention: open → `closed` after
+90 days, deleted 30 days after closing (`StockAlertGuests::prune()`, janitor,
+behind `StockAlertGuests::ready()`). The exporter/eraser cover the table with
+CON-529's rule (unreadable → export error, failed delete → retained). A new
+path that reads or writes the table asks `StockAlertGuests::ready()` first.
+**Unit-test trap:** `StockAlerts::guests()` is null in the unit suite (no
+table) — a test of the guests' restock overrides it, as
+`OwnStockAlertsTest`'s double does. **Integration-test trap:** the guest
+route's per-address limit is 3 an hour — a test that asks again clears the
+counters (`StockAlertRoute::forget_transients()`), and a flush deletes the
+request row it checked, so assert on `smly_plus_stock_alert_guest`, not on
+the queue (`OwnStockAlertGuestsTest`).
 **Integration-test trap (#498):** `StockAlerts` memoises whether a
 `stock_alert` workflow is chosen on the shared Bootstrap instance —
 `Bootstrap::instance()->stock_alerts()->forget_workflow_memo()` must follow

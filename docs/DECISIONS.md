@@ -14921,6 +14921,62 @@ CON-520 (OptOutMemory), CON-446 (ContactAccount). Pinned by
 `OwnStockAlertsTest` and `AutomationConsentTest` (unit),
 `Step3WooCommerce.stockAlert.test.tsx`, and `OwnStockAlertsTest`
 (integration).
+**Addendum (PR 2 of 3 — guests; Erkki approved the design 2026-12-17):**
+- **The route is unchanged for a guest:** the same neutral answer, status
+  200, after the queue write and before any check, whatever the outcome; the
+  same limits. While the store's own alert sends, a guest's request goes into
+  the Smaily queue as `stock_alert.own_guest_request` — named by
+  `PrivacyRequests::anonymous_id()`, its payload and sent copy hidden in the
+  Event Log, and its address stamped as the row's contact key so the eraser
+  deletes it. **This reverses PR 1's "a guest sees no form":** a guest now
+  sees the form while the store's own alert sends.
+- **The guest's language** is the page's storefront language, read while
+  the product page renders (`DetectorFactory::storefront_language()`, the
+  abandoned-cart tracker's reader, moved there), printed in the button's
+  boot object and posted with the form; `ContactLanguageResolver::
+  for_guest()` resolves it (clamped to the store's languages). A REST
+  request cannot tell the storefront language reliably, and the value only
+  picks the workflow and the Smaily account. A language with no workflow
+  keeps nothing.
+- **Subscribed only:** the main Flusher reads the address in the account
+  `ContactAccount::for_language()` names and asks
+  `AutomationConsent::subscribed_refusal()` — the signed-in shopper's rule,
+  OptOutMemory included. A pass keeps the request in a new table; a refusal
+  keeps nothing, and the debug log names only the reason; a failed read or a
+  failed write retries the row. The finished queue rows are deleted after
+  every flush, and the janitor deletes such a row after a day in any status
+  (as the engine's guest rows).
+- **The table (migration 017, `smly_plus_stock_alert_guest`):** the address
+  (to send), its keyed hash (`OptOutMemory::key()`, made public for it: the
+  lookup, the eraser and the key), product or variation id, the storefront
+  language, requested and closed times, state `open` | `restocked` |
+  `closed`; unique per (hash, product) — one email per address and product,
+  a request again reopens the row. `Migrator::REQUIRED_VERSION` is 17; code
+  that queries the table asks `StockAlertGuests::ready()`.
+- **Restock:** the restock job is scheduled when a guest's request is open
+  too, closes each one as `restocked` and queues one `automation.stock_alert`
+  row (`user_id` 0, `guest_request_id`) with the same fields and discount
+  code; the code is limited to the address. At send time the same checks:
+  the product buyable, not bought since the request — for a guest, a sale
+  order whose billing email is the typed address (`wc_get_orders()`
+  `billing_email`, matched by the database's case-insensitive collation) —
+  and `subscribed_refusal()`. The guest's row is deleted once its email row
+  is done, sent or stopped. With the own alert switched off a restock closes
+  the guests' requests as it closes the signed-in shoppers'.
+- **Retention (Erkki, 2026-12-17):** a store without Campaign Intelligence
+  keeps a guest's data only for an address Smaily holds as subscribed, and
+  at most 90 + 30 days: an unanswered request closes after 90 days and is
+  deleted 30 days after it closed (the janitor, behind the table check).
+- **Privacy:** the exporter lists a guest's requests (product, requested,
+  state, closed — no address: it is the key); the eraser deletes them by the
+  keyed hash, and the waiting queue rows with the Smaily queue's. CON-529's
+  rule: a table that cannot be read fails the export
+  (`stock_alert_guests_read_failed`), a failed delete reports them retained.
+- **Engine-connected stores are unchanged:** their guest path is the
+  engine's. The hand-over of the stored requests on connect is PR 3.
+Pinned by `OwnStockAlertsTest`, `FlusherTest`, `GdprHandlerTest`,
+`QueueJanitorTest`, `StockAlertEndpointTest` (unit),
+`stock-alert-core.test.ts`, and `OwnStockAlertGuestsTest` (integration).
 
 ### CON-530 — One card per automation email: the button switch on the back-in-stock card, a discount code for the store's own back-in-stock alert, "Edit design" only with Campaign Intelligence (Erkki, 2026-12-17)
 

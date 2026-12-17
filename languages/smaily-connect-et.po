@@ -6,7 +6,7 @@ msgstr ""
 "Language-Team: Eesti\n"
 "Last-Translator: \n"
 "MIME-Version: 1.0\n"
-"PO-Revision-Date: 2026-12-17T18:47:38+00:00\n"
+"PO-Revision-Date: 2026-12-17T19:23:51+00:00\n"
 "POT-Creation-Date: 2025-09-02T08:02:40+00:00\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 "Project-Id-Version: \n"
@@ -144,7 +144,7 @@ msgid "A product no longer in the shop"
 msgstr "Toode, mida poes enam pole"
 
 #: includes/Integrations/WooCommerce/StockAlertAccount.php:107
-#: includes/Integrations/WooCommerce/StockAlertButton.php:127
+#: includes/Integrations/WooCommerce/StockAlertButton.php:128
 msgid "Cancel the alert"
 msgstr "Tühista teavitus"
 
@@ -152,60 +152,60 @@ msgstr "Tühista teavitus"
 msgid "The stock alert is cancelled."
 msgstr "Laoteavitus on tühistatud."
 
-#: includes/Integrations/WooCommerce/StockAlertButton.php:139
+#: includes/Integrations/WooCommerce/StockAlertButton.php:140
 msgid "Leave this field empty"
 msgstr "Jäta see väli tühjaks"
 
-#: includes/Integrations/WooCommerce/StockAlertButton.php:189
+#: includes/Integrations/WooCommerce/StockAlertButton.php:190
 #: integrations/elementor/newsletter-widget.class.php:927
 msgid "Button"
 msgstr "Nupp"
 
-#: includes/Integrations/WooCommerce/StockAlertButton.php:190
+#: includes/Integrations/WooCommerce/StockAlertButton.php:191
 msgid "After a logged-in shopper asks"
 msgstr "Pärast sisse logitud ostja palvet"
 
-#: includes/Integrations/WooCommerce/StockAlertButton.php:191
+#: includes/Integrations/WooCommerce/StockAlertButton.php:192
 msgid "Email field label (guests)"
 msgstr "E-posti välja silt (külalised)"
 
-#: includes/Integrations/WooCommerce/StockAlertButton.php:192
+#: includes/Integrations/WooCommerce/StockAlertButton.php:193
 msgid "After a guest asks"
 msgstr "Pärast külalise palvet"
 
-#: includes/Integrations/WooCommerce/StockAlertButton.php:193
+#: includes/Integrations/WooCommerce/StockAlertButton.php:194
 msgid "Newsletter link text"
 msgstr "Uudiskirja lingi tekst"
 
-#: includes/Integrations/WooCommerce/StockAlertButton.php:194
+#: includes/Integrations/WooCommerce/StockAlertButton.php:195
 msgid "Newsletter signup page address"
 msgstr "Uudiskirjaga liitumise lehe aadress"
 
-#: includes/Integrations/WooCommerce/StockAlertButton.php:198
+#: includes/Integrations/WooCommerce/StockAlertButton.php:199
 msgid "\"Notify me when it's back\" (Smaily)"
 msgstr "„Teata, kui toode on tagasi“ (Smaily)"
 
-#: includes/Integrations/WooCommerce/StockAlertButton.php:200
+#: includes/Integrations/WooCommerce/StockAlertButton.php:201
 msgid "The texts of the button Smaily Connect shows on an out-of-stock product. Leave a field empty for the default text in the shop's language. Switch the button on in Smaily Connect → Settings → WooCommerce, on the back-in-stock card."
 msgstr "Smaily Connecti nupu tekstid laost otsas toote lehel. Jäta väli tühjaks, et näidata vaiketeksti poe keeles. Lülita nupp sisse menüüs Smaily Connect → Seaded → WooCommerce, laoteavituse kaardil."
 
-#: includes/Integrations/WooCommerce/StockAlertButton.php:228
+#: includes/Integrations/WooCommerce/StockAlertButton.php:229
 msgid "Notify me when it's back"
 msgstr "Teata, kui toode on tagasi"
 
-#: includes/Integrations/WooCommerce/StockAlertButton.php:229
+#: includes/Integrations/WooCommerce/StockAlertButton.php:230
 msgid "We'll email you once when it's back in stock."
 msgstr "Saadame sulle ühe e-kirja, kui toode on jälle laos."
 
-#: includes/Integrations/WooCommerce/StockAlertButton.php:230
+#: includes/Integrations/WooCommerce/StockAlertButton.php:231
 msgid "Your email address"
 msgstr "Sinu e-posti aadress"
 
-#: includes/Integrations/WooCommerce/StockAlertButton.php:231
+#: includes/Integrations/WooCommerce/StockAlertButton.php:232
 msgid "If this address is on our email list, we'll email you once when it's back in stock. Not on our list yet?"
 msgstr "Kui see aadress on meie e-posti listis, saadame sulle ühe e-kirja, kui toode on jälle laos. Pole veel meie listis?"
 
-#: includes/Integrations/WooCommerce/StockAlertButton.php:232
+#: includes/Integrations/WooCommerce/StockAlertButton.php:233
 msgid "Subscribe to our newsletter."
 msgstr "Liitu meie uudiskirjaga."
 
@@ -355,29 +355,37 @@ msgstr "Smaily Connect: Smaily lükkab salvestatud API-sisselogimisandmed tagasi
 msgid "Smaily Connect: a sync health check needs your attention."
 msgstr "Smaily Connect: sünkroonimise seisundikontroll vajab sinu tähelepanu."
 
-#: includes/Privacy/GdprHandler.php:203
-#: includes/Privacy/GdprHandler.php:216
+#: includes/Privacy/GdprHandler.php:212
+#: includes/Privacy/GdprHandler.php:225
 msgid "Smaily Connect data"
 msgstr "Smaily Connect andmed"
 
-#: includes/Privacy/GdprHandler.php:247
+#: includes/Privacy/GdprHandler.php:257
 msgid "The store's record of an unsubscribe in Smaily could not be read. Run the export again later."
 msgstr "Poe kirjet Smailys turunduskirjadest loobumise kohta ei õnnestunud lugeda. Käivita eksport hiljem uuesti."
 
-#: includes/Privacy/GdprHandler.php:350
+#: includes/Privacy/GdprHandler.php:264
+msgid "The store's back-in-stock requests could not be read. Run the export again later."
+msgstr "Poe laoteavituse soove ei õnnestunud lugeda. Käivita eksport hiljem uuesti."
+
+#: includes/Privacy/GdprHandler.php:378
 msgid "Campaign Intelligence gets the deletion request in the background. It is sent again until Campaign Intelligence accepts it."
 msgstr "Campaign Intelligence saab kustutamistaotluse taustal. Seda saadetakse uuesti, kuni Campaign Intelligence selle vastu võtab."
 
-#: includes/Privacy/GdprHandler.php:354
+#: includes/Privacy/GdprHandler.php:382
 msgid "The store's record of an unsubscribe in Smaily could not be read, so it was not erased. Run the erasure again later."
 msgstr "Poe kirjet Smailys turunduskirjadest loobumise kohta ei õnnestunud lugeda, seega seda ei kustutatud. Käivita kustutamine hiljem uuesti."
 
-#: includes/Privacy/GdprHandler.php:358
+#: includes/Privacy/GdprHandler.php:385
+msgid "The store's back-in-stock requests could not be erased. Run the erasure again later."
+msgstr "Poe laoteavituse soove ei õnnestunud kustutada. Käivita kustutamine hiljem uuesti."
+
+#: includes/Privacy/GdprHandler.php:389
 msgid "This request does not remove the contact from your Smaily account. Remove it in Smaily too if needed."
 msgstr "See päring ei eemalda kontakti sinu Smaily kontolt. Vajaduse korral eemalda see ka Smailys."
 
 #. translators: %d: number of queued Smaily messages deleted.
-#: includes/Privacy/GdprHandler.php:781
+#: includes/Privacy/GdprHandler.php:849
 #, php-format
 msgid "Removed %d Smaily message that was still queued for this address."
 msgid_plural "Removed %d Smaily messages that were still queued for this address."
@@ -385,7 +393,7 @@ msgstr[0] "Eemaldati %d Smaily sõnum, mis oli selle aadressi jaoks veel järjek
 msgstr[1] "Eemaldati %d Smaily sõnumit, mis olid selle aadressi jaoks veel järjekorras."
 
 #. translators: %d: number of already-sent Smaily event-log records anonymised.
-#: includes/Privacy/GdprHandler.php:794
+#: includes/Privacy/GdprHandler.php:862
 #, php-format
 msgid "Anonymised %d already-sent Smaily record in the event log."
 msgid_plural "Anonymised %d already-sent Smaily records in the event log."
@@ -485,7 +493,7 @@ msgstr "Toetamata töötüüp (job_type)."
 msgid "Campaign Intelligence answered with a link that does not lead to Campaign Intelligence, so it was not opened. Try again later, and contact Smaily if this keeps happening."
 msgstr "Campaign Intelligence vastas lingiga, mis ei vii Campaign Intelligence'isse, nii et seda ei avatud. Proovi hiljem uuesti ja kui see kordub, võta ühendust Smailyga."
 
-#: includes/REST/EventsEndpoint.php:144
+#: includes/REST/EventsEndpoint.php:148
 msgid "You do not have permission to view the event log."
 msgstr "Sul ei ole õigust sündmuste logi vaadata."
 
