@@ -142,6 +142,8 @@ function automationName(trigger: AutomationTrigger): string {
       return __('First-order email', 'smaily-connect');
     case 'abandoned_cart':
       return __('Abandoned-cart reminder', 'smaily-connect');
+    case 'stock_alert':
+      return __('Back-in-stock alert', 'smaily-connect');
     case 'order_confirmation':
       return __('Order confirmation', 'smaily-connect');
     case 'shipping_confirmation':

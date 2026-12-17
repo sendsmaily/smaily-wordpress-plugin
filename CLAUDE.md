@@ -2051,6 +2051,29 @@ counters are transients EnvScrub does not sweep, and the counters outlive a
 run — `RecEngineStockAlertsTest::forget_transients()`. The mock catalogue has
 no `back_in_stock`: `set_automation_setup( 'back_in_stock', … )` adds it to
 §12 `setup[]`.
+**Without the engine the store sends the email itself (CON-515).** The
+branch is `RecEngineSettings::is_connected()` — never `sending_allowed()`,
+so a refused engine never restarts the store's own emails — asked inside
+`StockAlerts` (`own()`), never at a call site. Not connected: `enabled()`
+is the own switch `smly_plus_stock_alert_own` ('1'/'') + a Smaily
+marketing account + a workflow mapped for trigger `stock_alert` (local
+reads, no remote call); `may_ask()` is `user_newsletter` = 1 + a workflow
+for the shopper's language, no `CustomerScope`; `request()`/`cancel()` touch
+only the store's copy; a guest sees nothing and `request_guest()` stores
+nothing (guests: CON-515's second change). A restock with the switch on
+schedules ONE `smly_plus_stock_alert_restock` action per product (group in
+`Deactivation::AS_GROUPS`) — never a send in the save or checkout request;
+`on_restock()` closes each request with `close_one_restocked()` and only
+that call queues its `automation.stock_alert` row (Smaily queue, main
+Flusher). The Flusher re-checks the product (`StockAlertEmail::product()`),
+a purchase since the request (`bought_since()`), then the stricter
+`AutomationConsent::subscribed_refusal()` — a new subscribed-only email
+asks it, never `refusal()`; a consent refusal deletes the request. The
+email's product fields come from `CartPayloadBuilder::product_slot()` as
+slot 1 — reuse it, never a copy of the cart's field logic.
+**Integration-test trap:** a restock in a test schedules a real AS action
+— run it with `do_action( StockAlertEmail::RESTOCK_HOOK, $id )` and
+unschedule the group in tearDown (`OwnStockAlertsTest`).
 
 ### An Elementor repeater row field needs an explicit `default` (PRO-3872)
 A repeater whose `fields` are raw arrays (not `Elementor\Repeater::add_control()`)

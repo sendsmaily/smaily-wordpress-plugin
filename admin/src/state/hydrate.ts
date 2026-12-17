@@ -175,6 +175,8 @@ export interface BootPayload {
     welcomeEnabled: boolean;
     firstOrderEnabled: boolean;
     abandonedCartEnabled: boolean;
+    /** The store's own back-in-stock email (CON-515). Optional for payload compatibility. */
+    stockAlertOwnEnabled?: boolean;
     /** Each automation's "Send a discount code" settings (CON-199). Optional for payload compatibility. */
     automationDiscounts?: AutomationDiscounts;
     /**
@@ -285,6 +287,7 @@ export function hydrateState(boot: BootPayload | null, inSettings: boolean): Wiz
       welcomeEnabled: false,
       firstOrderEnabled: false,
       abandonedCartEnabled: false,
+      stockAlertOwnEnabled: false,
       abandonedCartCutoffMinutes: 30,
       automationDiscounts: defaultAutomationDiscounts(),
       transactionalEmailsEnabled: false,
@@ -378,6 +381,7 @@ export function hydrateState(boot: BootPayload | null, inSettings: boolean): Wiz
     welcomeEnabled: s.welcomeEnabled,
     firstOrderEnabled: s.firstOrderEnabled,
     abandonedCartEnabled: s.abandonedCartEnabled,
+    stockAlertOwnEnabled: s.stockAlertOwnEnabled ?? false,
     abandonedCartCutoffMinutes: s.abandonedCartCutoffMinutes,
     automationDiscounts: { ...defaultAutomationDiscounts(), ...s.automationDiscounts },
     transactionalEmailsEnabled: s.transactionalEmailsEnabled ?? false,
@@ -439,6 +443,7 @@ const VALID_TRIGGERS: readonly AutomationTrigger[] = [
   'welcome',
   'first_order',
   'abandoned_cart',
+  'stock_alert',
   'order_confirmation',
   'shipping_confirmation',
   'follow_up',

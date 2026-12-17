@@ -89,6 +89,7 @@ class SettingsEndpoint {
 		'welcome',
 		'first_order',
 		'abandoned_cart',
+		'stock_alert',
 		'order_confirmation',
 		'shipping_confirmation',
 		'follow_up',
@@ -642,6 +643,9 @@ class SettingsEndpoint {
 
 		update_option( 'smly_plus_welcome_enabled', $welcome );
 		update_option( 'smly_plus_first_order_enabled', $first );
+		// The store's own back-in-stock email (CON-515), as '1' / '': an
+		// unsaved option written false writes nothing.
+		update_option( StockAlerts::OPTION_OWN, ! empty( $data['stockAlertOwnEnabled'] ) ? '1' : '' );
 		if ( $discounts !== null ) {
 			update_option( AutomationDiscount::OPTION, $discounts );
 		}
