@@ -57,15 +57,24 @@ use Smaily\Connect\Support\ScheduledActions;
  *     hand-over — once per connection.
  *   - The restock job and every pass take one lock (lock()), so each
  *     request goes one way only.
+ *   - The guests' requests are paced (3.33.0 audit CQ L4): the engine skips
+ *     a guest request beyond 500 per store per hour (contract §6c "Engine
+ *     limits for guests"), and the store deletes its copy as it queues one,
+ *     so a pass queues at most what is left of GUESTS_PER_HOUR in the last
+ *     hour, and while guests remain the next pass waits until the hour frees
+ *     some. The signed-in requests are not paced.
  *   - Disconnect deletes OPTION (forget()): the store's own email takes the
  *     open signed-in requests the store still holds, and a new connection
  *     hands over again.
+ *
+ * Not final: tests give it a clock (now()).
  */
-final class StockAlertHandOver {
+class StockAlertHandOver {
 
 	/**
 	 * `{connected_at}` while the hand-over waits (plus `handed_over_through`
-	 * once a pass handed signed-in requests over), `{connected_at,
+	 * once a pass handed signed-in requests over, and `guests_sent` — the
+	 * last hour's guest passes as `[time, count]` pairs), `{connected_at,
 	 * handed_over_at}` once done. Absent: not connected, or connected before
 	 * this release (nothing to hand over). Autoload off; uninstall deletes it.
 	 */
@@ -86,6 +95,9 @@ final class StockAlertHandOver {
 	/** Open requests one pass reads at most. */
 	public const PASS_LIMIT = 500;
 
+	/** Guest requests the hand-over queues in any hour — under the engine's 500, leaving room for the live ones. */
+	public const GUESTS_PER_HOUR = 400;
+
 	/** §6c `source` of a request the store held before it was connected. */
 	public const SOURCE_IMPORT = 'import';
 
@@ -97,14 +109,18 @@ final class StockAlertHandOver {
 
 	private int $pass_limit;
 
+	private int $guests_per_hour;
+
 	/**
-	 * @param int $pass_limit Open requests one pass reads (PASS_LIMIT; tests pass fewer).
+	 * @param int $pass_limit      Open requests one pass reads (PASS_LIMIT; tests pass fewer).
+	 * @param int $guests_per_hour Guest requests queued in any hour (GUESTS_PER_HOUR; tests pass fewer).
 	 */
-	public function __construct( RecEngineSettings $settings, IngestQueue $queue, StockAlertRequests $requests, int $pass_limit = self::PASS_LIMIT ) {
-		$this->settings   = $settings;
-		$this->queue      = $queue;
-		$this->requests   = $requests;
-		$this->pass_limit = max( 1, $pass_limit );
+	public function __construct( RecEngineSettings $settings, IngestQueue $queue, StockAlertRequests $requests, int $pass_limit = self::PASS_LIMIT, int $guests_per_hour = self::GUESTS_PER_HOUR ) {
+		$this->settings        = $settings;
+		$this->queue           = $queue;
+		$this->requests        = $requests;
+		$this->pass_limit      = max( 1, $pass_limit );
+		$this->guests_per_hour = max( 1, $guests_per_hour );
 	}
 
 	/** A new connection: the requests made until now wait for the hand-over. */
@@ -219,10 +235,13 @@ final class StockAlertHandOver {
 				$through = (int) $request['id'];
 			}
 
-			$read   = count( $users );
-			$guests = ! $failed && $read < $this->pass_limit ? StockAlertGuests::when_ready() : null;
-			$handed = array();
-			foreach ( $guests !== null ? $guests->open_all( $this->pass_limit - $read ) : array() as $request ) {
+			$now     = $this->now();
+			$recent  = self::guests_sent( $now );
+			$read    = count( $users );
+			$guests  = ! $failed && $read < $this->pass_limit ? StockAlertGuests::when_ready() : null;
+			$handed  = array();
+			$allowed = min( $this->pass_limit - $read, $this->guests_left( $recent ) );
+			foreach ( $guests !== null && $allowed > 0 ? $guests->open_all( $allowed ) : array() as $request ) {
 				++$read;
 				$email  = (string) $request['email'];
 				$queued = StockAlertFlusher::enqueue_row(
@@ -239,22 +258,30 @@ final class StockAlertHandOver {
 			}
 			if ( $guests !== null && $handed !== array() ) {
 				$guests->delete_open( $handed );
-				$sent += count( $handed );
+				$sent    += count( $handed );
+				$recent[] = array( $now, count( $handed ) );
 			}
+			$guests_wait = ! $failed && $read < $this->pass_limit && $guests !== null && $guests->open_all( 1 ) !== array();
 
 			DebugLog::write( sprintf( '[smaily-connect stock-alerts] hand-over: %d requests queued for Campaign Intelligence%s', $sent, $failed ? ', stopped at one the queue did not take' : '' ) );
-			if ( $failed || $read >= $this->pass_limit ) {
-				// The queue could not take them (the next job tries again), or
-				// more may wait (the next pass, in a new job).
+			if ( $failed || $read >= $this->pass_limit || $guests_wait ) {
+				// The queue could not take them (the next job tries again), more
+				// may wait (the next pass, in a new job), or guests wait for the
+				// hour to free some of GUESTS_PER_HOUR.
 				update_option(
 					self::OPTION,
 					array(
 						'connected_at'        => $until,
 						'handed_over_through' => $through,
+						'guests_sent'         => $recent,
 					),
 					false
 				);
-				self::schedule( $failed ? self::RETRY_SECONDS : 0 );
+				if ( $failed ) {
+					self::schedule( self::RETRY_SECONDS );
+				} else {
+					self::schedule( $read >= $this->pass_limit ? 0 : $this->guests_wait( $recent, $now ) );
+				}
 				return;
 			}
 
@@ -272,6 +299,53 @@ final class StockAlertHandOver {
 		} finally {
 			$lock->release();
 		}
+	}
+
+	/** The clock. Protected: tests move it. */
+	protected function now(): int {
+		return time();
+	}
+
+	/**
+	 * The guest passes of the last hour, `[time, count]` pairs (OPTION's
+	 * `guests_sent`), read after own_until( true ).
+	 *
+	 * @return array<int, array{0: int, 1: int}>
+	 */
+	private static function guests_sent( int $now ): array {
+		$state  = self::state( false );
+		$recent = array();
+		foreach ( is_array( $state['guests_sent'] ?? null ) ? $state['guests_sent'] : array() as $pass ) {
+			if ( is_array( $pass ) && (int) ( $pass[0] ?? 0 ) > $now - HOUR_IN_SECONDS ) {
+				$recent[] = array( (int) $pass[0], (int) ( $pass[1] ?? 0 ) );
+			}
+		}
+
+		return $recent;
+	}
+
+	/**
+	 * What is left of GUESTS_PER_HOUR in the last hour.
+	 *
+	 * @param array<int, array{0: int, 1: int}> $recent
+	 */
+	private function guests_left( array $recent ): int {
+		return max( 0, $this->guests_per_hour - (int) array_sum( array_column( $recent, 1 ) ) );
+	}
+
+	/**
+	 * Seconds until the next guest pass may queue one: none while some of
+	 * the hour's budget is left, else until the oldest pass of the hour is
+	 * an hour old.
+	 *
+	 * @param array<int, array{0: int, 1: int}> $recent
+	 */
+	private function guests_wait( array $recent, int $now ): int {
+		if ( $this->guests_left( $recent ) > 0 || $recent === array() ) {
+			return 0;
+		}
+
+		return max( 1, min( array_column( $recent, 0 ) ) + HOUR_IN_SECONDS - $now );
 	}
 
 	/**
