@@ -87,6 +87,7 @@ final class EnvScrub {
 			'smly_plus_automation_mapping',
 			'smly_plus_cart_session',
 			'smly_plus_opt_out',
+			'smly_plus_stock_alert_guest',
 			'smly_rec_event_queue',
 			'smly_rec_stock_alert',
 		);

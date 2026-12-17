@@ -193,6 +193,7 @@ $tables = array(
 	'smly_plus_cart_session',
 	'smly_plus_event_queue',
 	'smly_plus_opt_out',
+	'smly_plus_stock_alert_guest',
 	'smly_rec_event_queue',
 	'smly_rec_stock_alert',
 	'smly_rec_visitor',

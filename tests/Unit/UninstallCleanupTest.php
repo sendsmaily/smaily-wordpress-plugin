@@ -156,6 +156,14 @@ final class UninstallCleanupTest extends TestCase {
 		}
 	}
 
+	/** CON-515: the guests' back-in-stock requests (migration 017) go with the plugin. */
+	public function test_drops_the_guest_stock_alert_table(): void {
+		self::assertMatchesRegularExpression(
+			"/\\\$tables = array\\([^)]*'" . \Smaily\Connect\Smaily\StockAlertGuests::TABLE_SUFFIX . "'/s",
+			$this->uninstall_source()
+		);
+	}
+
 	/** CON-523: the record of Smaily opt-outs (migration 015) goes with the plugin. */
 	public function test_drops_the_opt_out_table(): void {
 		self::assertMatchesRegularExpression(
