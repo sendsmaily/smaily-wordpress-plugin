@@ -35,9 +35,11 @@ use Smaily\Connect\Smaily\RecEngine\StockAlerts;
  * `stock_alert_automation_at`), `currency`, and the product as slot 1 under
  * the abandoned-cart reminder's names (`product_name_1`, `product_url_1`,
  * `product_image_url_1`, `product_sku_1`, `product_price_1`), built at send
- * time by CartPayloadBuilder. No discount code. These names are this
- * plugin's first; the other Connect plugins follow them (DECISIONS
- * "CON-515", the CON-495 rule).
+ * time by CartPayloadBuilder; and the discount code fields
+ * `stock_alert_coupon_code` / `stock_alert_coupon_expires_at`, sent `''`
+ * until the Flusher issues a code (AutomationDiscount, CON-530). These
+ * names are this plugin's first; the other Connect plugins follow them
+ * (DECISIONS "CON-515" / "CON-530", the CON-495 rule).
  */
 final class StockAlertEmail {
 

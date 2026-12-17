@@ -167,8 +167,12 @@ export interface TransactionalSendStatus {
   untickedRecentStatuses: string[];
 }
 
-/** The automations whose emails can carry a discount code (CON-199). */
-export type DiscountTrigger = 'welcome' | 'first_order' | 'abandoned_cart';
+/**
+ * The automations whose emails can carry a discount code (CON-199; the
+ * store's own back-in-stock alert since CON-530). The transactional emails
+ * never do: a code would make them promotional.
+ */
+export type DiscountTrigger = 'welcome' | 'first_order' | 'abandoned_cart' | 'stock_alert';
 
 /** One automation's "Send a discount code" settings (CON-199). */
 export interface AutomationDiscountSetting {
@@ -207,7 +211,7 @@ export const FALLBACK_DISCOUNT_VALID_DAYS: DayRangeLimits = { min: 1, max: 365, 
 /** Every automation off, with the default days — the state before anything is saved. */
 export function defaultAutomationDiscounts(): AutomationDiscounts {
   const off = { enabled: false, templateId: 0, validDays: FALLBACK_DISCOUNT_VALID_DAYS.default };
-  return { welcome: { ...off }, first_order: { ...off }, abandoned_cart: { ...off } };
+  return { welcome: { ...off }, first_order: { ...off }, abandoned_cart: { ...off }, stock_alert: { ...off } };
 }
 
 export interface AutomationMapping {

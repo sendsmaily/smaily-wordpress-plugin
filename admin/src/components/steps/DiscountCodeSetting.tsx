@@ -140,5 +140,7 @@ function automationEnabled(state: WizardState, trigger: DiscountTrigger): boolea
       return state.firstOrderEnabled;
     case 'abandoned_cart':
       return state.abandonedCartEnabled;
+    case 'stock_alert':
+      return state.stockAlertOwnEnabled;
   }
 }

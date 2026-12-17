@@ -19,6 +19,7 @@ namespace Smaily\Connect\Tests\Integration;
 
 use PHPUnit\Framework\TestCase;
 use Smaily\Connect\Bootstrap;
+use Smaily\Connect\Integrations\WooCommerce\AutomationDiscount;
 use Smaily\Connect\Notifications\NotificationManager;
 use Smaily\Connect\Smaily\AutomationConsent;
 use Smaily\Connect\Smaily\ContactAudience;
@@ -145,11 +146,84 @@ final class OwnStockAlertsTest extends TestCase {
 		self::assertSame( get_woocommerce_currency(), $address['currency'] );
 		self::assertSame( untrailingslashit( home_url() ), $address['store_url'] );
 		self::assertMatchesRegularExpression( '/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $address['stock_alert_automation_at'] );
-		self::assertArrayNotHasKey( 'stock_alert_coupon_code', $address, 'No discount code.' );
+		self::assertSame( '', $address['stock_alert_coupon_code'], 'No discount code while its switch is off.' );
+		self::assertSame( '', $address['stock_alert_coupon_expires_at'] );
 		foreach ( $this->urls as $url ) {
 			self::assertStringStartsWith( 'https://testsub.sendsmaily.net/', $url, 'The default account reads and sends.' );
 		}
 		self::assertSame( 'sent', $this->email_rows()[0]['status'] );
+	}
+
+	public function test_the_email_carries_a_single_use_discount_code_when_its_switch_is_on(): void {
+		$template = new \WC_Coupon();
+		$template->set_props(
+			array(
+				'code'          => 'con530-template-' . strtolower( wp_generate_password( 6, false ) ),
+				'discount_type' => 'percent',
+				'amount'        => '10',
+			)
+		);
+		$template_id = (int) $template->save();
+		try {
+			RestRequestHelper::login_as_admin();
+			$saved = RestRequestHelper::post(
+				'/settings',
+				array(
+					'tab'  => 'woocommerce',
+					'data' => array(
+						'stockAlertOwnEnabled' => true,
+						'automationDiscounts'  => array(
+							StockAlertEmail::TRIGGER => array(
+								'enabled'    => true,
+								'templateId' => $template_id,
+								'validDays'  => 5,
+							),
+						),
+						'automationMappings'   => array(
+							array(
+								'triggerType'       => StockAlertEmail::TRIGGER,
+								'language'          => 'default',
+								'accountKey'        => 'default',
+								'workflowId'        => self::WORKFLOW,
+								'isDefaultFallback' => true,
+							),
+						),
+					),
+				)
+			);
+			self::assertSame( 200, $saved->get_status() );
+			Bootstrap::instance()->stock_alerts()->forget_workflow_memo();
+			wp_set_current_user( 0 );
+
+			$this->ask_and_restock();
+			$posts = $this->flush( '0' );
+
+			self::assertCount( 1, $posts );
+			$address = $posts[0]['addresses'][0];
+			$code    = (string) $address['stock_alert_coupon_code'];
+			self::assertNotSame( '', $code );
+			self::assertMatchesRegularExpression( '/^\d{4}-\d{2}-\d{2}$/', (string) $address['stock_alert_coupon_expires_at'] );
+			$coupon = new \WC_Coupon( $code );
+			self::assertGreaterThan( 0, $coupon->get_id() );
+			self::assertSame( (string) $template_id, (string) $coupon->get_meta( AutomationDiscount::META_GENERATED_FROM ) );
+			self::assertSame( StockAlertEmail::TRIGGER, (string) $coupon->get_meta( AutomationDiscount::META_TRIGGER ) );
+			self::assertSame( array( strtolower( PipelineFixture::email_of( $this->user_id ) ) ), $coupon->get_email_restrictions() );
+			self::assertSame( 1, $coupon->get_usage_limit() );
+		} finally {
+			foreach ( get_posts(
+				array(
+					'post_type'   => 'shop_coupon',
+					'post_status' => 'any',
+					'numberposts' => -1,
+					'fields'      => 'ids',
+					'meta_key'    => AutomationDiscount::META_GENERATED_FROM, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+					'meta_value'  => (string) $template_id, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+				)
+			) as $coupon_id ) {
+				wp_delete_post( (int) $coupon_id, true );
+			}
+			wp_delete_post( $template_id, true );
+		}
 	}
 
 	public function test_a_shopper_smaily_holds_as_unsubscribed_gets_nothing_and_the_request_is_removed(): void {

@@ -65,6 +65,32 @@ describe('Step3WooCommerce — back-in-stock alert card (CON-515)', () => {
     );
   });
 
+  it('offers a discount code like the other store-run cards and puts it into the save (CON-530)', () => {
+    let latest: WizardState | undefined;
+    const base = buildSettingsInitialState({ smailyConnected: true });
+    render(
+      <Harness
+        initial={{ ...base, env: { ...base.env, discountTemplates: [{ id: 42, label: 'SPRING — 10%' }] } }}
+        onState={(s) => (latest = s)}
+      />,
+    );
+    const card = screen.getByRole('heading', { name: 'Back-in-stock alert' }).parentElement?.parentElement?.parentElement;
+    if (!(card instanceof HTMLElement)) {
+      throw new Error('no card');
+    }
+    expect(within(card).queryByRole('switch', { name: 'Send a discount code' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Enable back-in-stock alert' }));
+    fireEvent.click(within(card).getByRole('switch', { name: 'Send a discount code' }));
+    fireEvent.change(within(card).getByLabelText('Discount (WooCommerce coupon)'), { target: { value: '42' } });
+
+    if (latest === undefined) {
+      throw new Error('no state');
+    }
+    const payload = buildTabPayload(latest, 'woocommerce') as { automationDiscounts: Record<string, unknown> };
+    expect(payload.automationDiscounts['stock_alert']).toEqual({ enabled: true, templateId: 42, validDays: 7 });
+  });
+
   it('is not shown while Campaign Intelligence is connected', () => {
     const base = buildSettingsInitialState({ smailyConnected: true });
     render(<Harness initial={{ ...base, recEngineConnection: { kind: 'success', message: 'Store' } }} />);
