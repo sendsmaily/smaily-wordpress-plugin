@@ -104,6 +104,34 @@ final class RecEngineCatalogSaleStateTest extends TestCase {
 		self::assertEquals( array( 'price' => 51.43, 'compare_price' => 60.5 ), $this->sent( $variation ) );
 	}
 
+	/**
+	 * 3.32.0 audit CQ L1: a checkout's stock update of a sold variation
+	 * (`wc_update_product_stock()` saves it) queues that variation's row
+	 * only, not one per variation of its product.
+	 */
+	public function test_a_sold_variation_queues_only_its_own_row(): void {
+		list( $parent, $sold ) = $this->variable( 0 );
+		$other                 = new \WC_Product_Variation();
+		$other->set_parent_id( $parent );
+		$other->set_attributes( array( 'size' => '12 kg' ) );
+		$other->set_regular_price( '60.50' );
+		$other_id         = (int) $other->save();
+		$this->products[] = $other_id;
+		foreach ( array( $sold, $other_id ) as $variation_id ) {
+			$variation = wc_get_product( $variation_id );
+			$variation->set_manage_stock( true );
+			$variation->set_stock_quantity( 5 );
+			$variation->save();
+		}
+		\WC_Product_Variable::sync( $parent );
+		$this->truncate_queue();
+		CatalogHookHandler::reset_seen();
+
+		wc_update_product_stock( wc_get_product( $sold ), 1, 'decrease' );
+
+		self::assertSame( array( array( CatalogHookHandler::EVENT_CATALOG_UPSERT, (string) $sold ) ), $this->queued() );
+	}
+
 	public function test_a_save_that_fires_both_hooks_queues_one_row(): void {
 		$product = $this->simple( 0, 0 );
 		$this->truncate_queue();

@@ -203,6 +203,11 @@ final class Flusher {
 				++$stats['failed'];
 			} catch ( ApiException $e ) {
 				++$stats[ RetryPolicy::apply( $this->queue, $id, (int) ( $event['attempts'] ?? 0 ), $e ) ];
+			} catch ( OptOutReadException $e ) {
+				// The store's opt-out record could not be read (3.32.0 audit
+				// L2): nothing was sent, and the row is asked again later,
+				// like a failed Smaily read.
+				++$stats[ RetryPolicy::apply( $this->queue, $id, (int) ( $event['attempts'] ?? 0 ), new ApiException( $e->getMessage() ) ) ];
 			} catch ( \Throwable $e ) {
 				// Anything else is deterministic data or configuration — e.g. a
 				// Smaily client that cannot be built for the row's account. It

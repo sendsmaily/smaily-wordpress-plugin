@@ -126,39 +126,87 @@ final class CatalogHookHandlerTest extends TestCase {
 		self::assertCount( 1, $queue->enqueued );
 	}
 
-	public function test_a_variation_update_queues_what_a_save_of_its_product_queues(): void {
+	/**
+	 * 3.32.0 audit CQ L1: a sold variation (a checkout's stock save) queues
+	 * its own row — not every variation of its product.
+	 */
+	public function test_a_variation_update_queues_only_that_variation(): void {
+		$queue   = $this->fake_queue();
+		$parent  = $this->fake_product( 50, '' );
+		$v1      = $this->fake_product( 101, 'V-1', 'food/dry', 'https://shop.test/p', 50 );
+		$v2      = $this->fake_product( 102, 'V-2', 'food/dry', 'https://shop.test/p', 50 );
+		$handler = $this->handler( $queue, true, array( 50 => $parent, 101 => $v1, 102 => $v2 ), array( $v1, $v2 ) );
+
+		$handler->on_update_variation( 101, $v1 );
+
+		self::assertSame( array( CatalogHookHandler::EVENT_CATALOG_UPSERT ), array_column( $queue->enqueued, 'type' ) );
+		self::assertSame( array( '101' ), array_column( $queue->enqueued, 'entity_id' ) );
+		self::assertSame( 0, $this->builder->expand_calls, 'The other variations are not loaded.' );
+	}
+
+	public function test_a_sale_run_over_every_variation_queues_each_variation_s_own_row(): void {
+		// wc_scheduled_sales() saves each variation of a variable product:
+		// one woocommerce_update_product_variation per variation (CON-527).
+		$queue      = $this->fake_queue();
+		$parent     = $this->fake_product( 50, '' );
+		$variations = array(
+			101 => $this->fake_product( 101, 'V-1', 'food/dry', 'https://shop.test/p', 50 ),
+			102 => $this->fake_product( 102, 'V-2', 'food/dry', 'https://shop.test/p', 50 ),
+			103 => $this->fake_product( 103, 'V-3', 'food/dry', 'https://shop.test/p', 50 ),
+		);
+		$handler    = $this->handler( $queue, true, array( 50 => $parent ) + $variations, array_values( $variations ) );
+
+		foreach ( $variations as $variation ) {
+			$handler->on_update_variation( $variation->get_id(), $variation );
+			$handler->on_update_variation( $variation->get_id(), $variation );
+		}
+
+		self::assertSame( array( '101', '102', '103' ), array_column( $queue->enqueued, 'entity_id' ), 'One row each, a repeat in the request deduped.' );
+		self::assertSame( array_fill( 0, 3, CatalogHookHandler::EVENT_CATALOG_UPSERT ), array_column( $queue->enqueued, 'type' ) );
+		self::assertSame( 0, $this->builder->expand_calls, 'The variable product is never expanded.' );
+	}
+
+	public function test_an_update_of_the_variable_product_still_queues_every_variation(): void {
 		$queue   = $this->fake_queue();
 		$parent  = $this->fake_product( 50, '' );
 		$v1      = $this->fake_product( 101, 'V-1', 'food/dry', 'https://shop.test/p', 50 );
 		$v2      = $this->fake_product( 102, 'V-2', 'food/dry', 'https://shop.test/p', 50 );
 		$handler = $this->handler( $queue, true, array( 50 => $parent ), array( $v1, $v2 ) );
 
-		$handler->on_update_product( 101, $v1 );
+		$handler->on_update_product( 50, $parent );
 
-		self::assertSame( array( CatalogHookHandler::EVENT_CATALOG_UPSERT, CatalogHookHandler::EVENT_CATALOG_UPSERT ), array_column( $queue->enqueued, 'type' ) );
 		self::assertSame( array( '101', '102' ), array_column( $queue->enqueued, 'entity_id' ) );
 	}
 
-	public function test_a_sale_run_over_every_variation_expands_the_variable_product_once(): void {
-		// wc_scheduled_sales() saves each variation of a variable product:
-		// one woocommerce_update_product_variation per variation, each a
-		// save of the same variable product (CON-527).
-		$queue      = $this->fake_queue();
-		$parent     = $this->fake_product( 50, '' );
-		$variations = array(
-			$this->fake_product( 101, 'V-1', 'food/dry', 'https://shop.test/p', 50 ),
-			$this->fake_product( 102, 'V-2', 'food/dry', 'https://shop.test/p', 50 ),
-			$this->fake_product( 103, 'V-3', 'food/dry', 'https://shop.test/p', 50 ),
-		);
-		$handler    = $this->handler( $queue, true, array( 50 => $parent ), $variations );
+	public function test_a_variation_update_follows_its_variable_product_s_status(): void {
+		$v1 = $this->fake_product( 101, 'V-1', 'food/dry', 'https://shop.test/p', 50 );
 
-		foreach ( $variations as $variation ) {
-			$handler->on_update_product( $variation->get_id(), $variation );
+		$queue = $this->fake_queue();
+		$this->handler( $queue, true, array( 101 => $v1 ), array( $v1 ), null, array( 50 => 'draft' ) )->on_update_variation( 101, $v1 );
+		self::assertSame( array( CatalogHookHandler::EVENT_CATALOG_DELETE ), array_column( $queue->enqueued, 'type' ), 'An unpublished product: the removal.' );
+
+		foreach ( array( 'trash', 'auto-draft' ) as $status ) {
+			CatalogHookHandler::reset_seen();
+			$queue = $this->fake_queue();
+			$this->handler( $queue, true, array( 101 => $v1 ), array( $v1 ), null, array( 50 => $status ) )->on_update_variation( 101, $v1 );
+			self::assertSame( array(), $queue->enqueued, $status );
 		}
 
-		self::assertSame( array( '101', '102', '103' ), array_column( $queue->enqueued, 'entity_id' ) );
-		self::assertSame( array_fill( 0, 3, CatalogHookHandler::EVENT_CATALOG_UPSERT ), array_column( $queue->enqueued, 'type' ) );
-		self::assertSame( 1, $this->builder->expand_calls, 'The variations are loaded once per request, not once per variation.' );
+		CatalogHookHandler::reset_seen();
+		$queue = $this->fake_queue();
+		$this->handler( $queue, false, array( 101 => $v1 ), array( $v1 ) )->on_update_variation( 101, $v1 );
+		self::assertSame( array(), $queue->enqueued, 'Not connected.' );
+	}
+
+	public function test_a_variation_update_of_a_translation_queues_the_canonical_variation(): void {
+		$queue     = $this->fake_queue();
+		$canonical = $this->fake_product( 101, 'V-1', 'food/dry', 'https://shop.test/p', 50 );
+		$copy      = $this->fake_product( 201, 'V-1-ET', 'food/dry', 'https://shop.test/p', 60 );
+		$handler   = $this->handler( $queue, true, array( 101 => $canonical, 201 => $copy ), array(), $this->detector( array( 201 => 101 ) ) );
+
+		$handler->on_update_variation( 201, $copy );
+
+		self::assertSame( array( '101' ), array_column( $queue->enqueued, 'entity_id' ) );
 	}
 
 	public function test_an_update_of_an_unpublished_product_enqueues_the_removal(): void {

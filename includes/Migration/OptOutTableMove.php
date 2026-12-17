@@ -12,6 +12,7 @@ namespace Smaily\Connect\Migration;
 
 defined( 'ABSPATH' ) || exit;
 
+use Smaily\Connect\DB\Migrator;
 use Smaily\Connect\Smaily\OptOutMemory;
 use Smaily\Connect\Smaily\OptOutStore;
 
@@ -27,7 +28,9 @@ use Smaily\Connect\Smaily\OptOutStore;
  * gains the flag (OptOutStore::upsert()), so a run after a partial copy adds
  * nothing twice. A failed statement leaves both options and returns false —
  * migration 016 then answers Migrator::DEFERRED, and OptOutMemory keeps
- * reading the options beside the table until a later update finishes.
+ * reading the options beside the table until a later update finishes. It
+ * copies nothing while OptOutStore::ready() — the reader's own test — is
+ * false, and answers false the same way.
  */
 class OptOutTableMove {
 
@@ -35,9 +38,17 @@ class OptOutTableMove {
 	public const VERSION = 16;
 
 	/**
-	 * @return bool False when the copy must be retried on the next update.
+	 * @return bool False when the copy must be retried on the next update —
+	 *              also while OptOutMemory cannot see the table, so the
+	 *              options are never deleted before it reads the rows
+	 *              (3.32.0 audit L1).
 	 */
 	public function run(): bool {
+		Migrator::forget_schema_check();
+		if ( ! OptOutStore::ready() ) {
+			return false;
+		}
+
 		$ok = self::copy(
 			OptOutMemory::OPTION,
 			static fn ( $at ): ?array => (int) $at > 0 ? array( (int) $at, false ) : null

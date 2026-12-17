@@ -14622,6 +14622,23 @@ field caps a larger value); CON-353 (the same feed's texts). Pinned by
 `RssFeedItemsTest` (integration, renders the feed template) and
 `RssFeedSection.test.tsx`.
 
+**Addendum — a guest's session prices (pre-3.32.0 audit security L3,
+Erkki, 2026-12-17): fixed.** The stored feed held the prices of the guest
+whose request built it, and a guest can carry state of their own: a VAT
+exemption an EU VAT-number plugin set at checkout, or a cart that meets a
+Discount Rules for WooCommerce condition. Now a guest's prices are built
+inside `ShopPriceBasis::as_guest()` (CON-518's context, moved out of
+`shown()` so both use it: no `WC()->customer`, tax on the store's base
+location), and only a request without a WooCommerce session
+(`WC()->session->has_session()` false) stores the feed. A request with a
+session reads a stored feed, and on a miss builds its own the same way and
+stores nothing. The "Accepted" geolocation case above no longer applies to
+a stored feed. A signed-in request is unchanged. The docs site's feed
+paragraph says which prices the stored feed keeps (EN + ET, for Erkki's
+proofread). Pinned by
+`RssFeedItemsTest::test_the_stored_feed_carries_the_guest_price_whatever_the_shopper`
+(a VAT-exempt Finnish shopper; fails without the change).
+
 ### CON-523 — The store's record of Smaily opt-outs is a table, one row per address (Erkki, 2026-12-17)
 
 **Context:** CON-520 kept the addresses remembered without a WP user in two
@@ -14700,6 +14717,35 @@ erased address, the move from 3.31.0's options, a deferred re-run, a failed
 copy) and `SmailyOptOutMemoryTest`
 (its three asserts on the options now read the table).
 
+**Addendum — a case-folding database server (pre-3.32.0 audit security
+L1, Erkki, 2026-12-17): fixed.** `Migrator::table_present()` compared the
+`SHOW TABLES` answer byte for byte; a server with `lower_case_table_names=1`
+lists a table of an upper-case prefix (`WP_`) in lower case, so
+`OptOutStore::ready()` stayed false, while migration 016 copied the rows
+and deleted the options — every address-only record and suppression entry
+then went unread. Now the name is compared without case, and migration 016
+answers `DEFERRED` (copies and deletes nothing) unless `OptOutStore::ready()`
+— the reader's own test, asked afresh — is true. Pinned by
+`MigratorTest::test_a_table_listed_in_lower_case_is_found` and
+`OptOutTableMoveTest`.
+**Addendum — a failed read of the table (pre-3.32.0 audit security L2,
+Erkki, 2026-12-17: "wait and retry").** `OptOutStore::row()` answered null
+for a database error as for no row, so a held-back contact sync, import row
+or automation went through. Now `row()` answers `false` when
+`$wpdb->last_error` is set, and `OptOutMemory::remembers()` /
+`holds_back()` throw `OptOutReadException` — the CON-480 rule ("a failed
+read throws: nothing is sent"): the Flusher and the CartFlusher retry the
+row through `RetryPolicy` with `opt_out_read_failed` (the contact sync, the
+first-order email, the cart reminder), and the contact import stops failed
+with that reason, as for a failed Smaily read — Start import, or the next
+daily refresh, walks the contact again. A row whose read keeps failing ends
+`failed` after `RetryPolicy::MAX_ATTEMPTS`, retryable from the Event Log;
+never sent. The exporter's reads (`remembered_at()`, `suppressed()`) and
+`erase()` keep reading a failed row as none. The docs site's "Last error"
+list names `opt_out_read_failed` (EN + ET, for Erkki's proofread). Pinned by
+`OptOutMemoryTest::test_a_failed_read_of_the_table_throws_instead_of_letting_the_send_through`
+and `SmailyOptOutReadFailureTest` (all four fail without the change).
+
 ### CON-527 — Each translation reaches the engine with its own link and name; a sale that starts or ends on its own is sent; the catalogue is sent again once (Erkki, 2026-12-17)
 
 **Context:** on MiuMjau (WPML Multilingual CMS 5.4.2 and WPML Multilingual
@@ -14732,12 +14778,15 @@ the shop, €60.50 with no compare price in the engine).
   TranslatePress keeps one post for all languages and is out of scope.
 - **Sale prices:** `woocommerce_update_product` and
   `woocommerce_update_product_variation` (fired on every WooCommerce
-  product save, also one that writes no post fields) go to
+  product save, also one that writes no post fields) queue a re-sync.
+  `woocommerce_update_product` goes to
   `CatalogHookHandler::on_update_product()`, which queues what a save of
-  the product queues — a variation counts as a save of its variable
-  product. One enqueue rule: the same canonical-product, publish-only
-  (PRO-3884) and trash guards as `on_save_product()`. An admin save fires
-  both hooks; the per-request dedupe keeps it at one row per unit.
+  the product queues. `woocommerce_update_product_variation` goes to
+  `on_update_variation()`, which queues that variation's own row (the
+  pre-3.32.0 audit addendum below). One enqueue rule: the same
+  canonical-product, publish-only (PRO-3884) and trash guards as
+  `on_save_product()`. An admin save fires both hooks; the per-request
+  dedupe keeps it at one row per unit.
 - **One full resend:** the update restarts the products import once on
   EVERY connected store, not only multilingual ones
   (`Activation::resend_catalog_once()`, marker
@@ -14757,3 +14806,19 @@ published product is recommendable), F3-40 (the trash guard). Pinned by
 `WPMLAdapterTest`, `CatalogHookHandlerTest` (unit),
 `RecEngineCatalogSaleStateTest`, `RecEngineCatalogResendOnUpdateTest` and
 `PolylangProductTranslationsTest` (integration).
+
+**Addendum — a sold variation (pre-3.32.0 audit code-quality L1, Erkki,
+2026-12-17): fixed.** A variation's save counted as a save of its variable
+product, so a sale of one variation with managed stock loaded every
+variation in the checkout request and queued one row per variation — not
+the "one catalogue row" accepted above. Now
+`woocommerce_update_product_variation` → `on_update_variation()` queues
+that variation's own row: nothing while its variable product is trashed or
+an auto-draft, the removal while it is not published, the canonical
+variation of a translation, no `expand()`. A save of the variable product
+itself (`woocommerce_update_product`, `save_post_product`) still queues
+every variation. Pinned by `CatalogHookHandlerTest` (a variation update,
+a sale run over three variations — three rows, no expand) and
+`RecEngineCatalogSaleStateTest::test_a_sold_variation_queues_only_its_own_row`
+(`wc_update_product_stock()` on one of two managed-stock variations; fails
+without the change).

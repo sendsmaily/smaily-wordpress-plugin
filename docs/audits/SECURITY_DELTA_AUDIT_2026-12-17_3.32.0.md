@@ -87,6 +87,9 @@ code-quality half are both in this file.
 as at 3.31.0, the Lows wait for Erkki's disposition (fix, or accept in
 DECISIONS) before the release.
 
+Erkki dispositioned every Low on 2026-12-17 (see "Disposition"): all four
+are fixed in PR #491; for L2 he chose "wait and retry".
+
 The new table never holds an address: only the keyed hash
 `md5( wp_hash( … ) )`, a time and a flag. Every query goes through
 `$wpdb->prepare()`; the only interpolated parts are `$wpdb->prefix` + a
@@ -422,3 +425,12 @@ with an upper-case table prefix (L1), treat a failed table read as an error
 instead of "not remembered" (L2), keep one guest's session prices out of
 the shared feed cache (L3), and keep a variation's sale to one queued row
 (CQ L1). Erkki decides whether to close them before 3.32.0.
+
+## Disposition (2026-12-17, Erkki)
+
+| # | Disposition |
+|---|---|
+| L1 (Low) | **Fixed in `856f913`** (PR #491) — `Migrator::table_present()` compares the name with `strcasecmp()`; `OptOutTableMove::run()` calls `Migrator::forget_schema_check()` and answers false (migration 016 `DEFERRED`, nothing copied or deleted) unless `OptOutStore::ready()` is true. `MigratorTest::test_a_table_listed_in_lower_case_is_found` and `OptOutTableMoveTest::test_nothing_is_moved_while_the_reader_cannot_see_the_table` (both fail without the change). DECISIONS "CON-523" addendum; CLAUDE.md CON-520 / CON-523 note. |
+| L2 (Low) | **Fixed in `d21b34c`** (PR #491), Erkki's decision "wait and retry" — `OptOutStore::row()` answers `false` when `$wpdb->last_error` is set; `OptOutMemory::remembers()` / `holds_back()` throw `OptOutReadException` (the CON-480 rule: a failed read sends nothing). The Flusher and the CartFlusher retry the row through `RetryPolicy` (`opt_out_read_failed`: the contact sync, the first-order email, the cart reminder); the contact import stops failed with that reason, as for a failed Smaily read, and Start import or the next daily refresh walks the contact again. The exporter's reads and `erase()` keep reading a failed row as none. `OptOutMemoryTest::test_a_failed_read_of_the_table_throws_instead_of_letting_the_send_through` and integration `SmailyOptOutReadFailureTest` (4 tests; all fail without the change). DECISIONS "CON-523" addendum; CLAUDE.md CON-520 note. |
+| L3 (Low) | **Fixed in `c811bac`** (PR #491) — `ShopPriceBasis::as_guest()` (the CON-518 context moved out of `shown()`: no `WC()->customer`, tax location pinned to the store's base) wraps a guest's `Helper::price_parts()` in `Rss::build_items()`, and `Rss::cached_items()` stores the feed only when `WC()->session->has_session()` is false; a signed-in request is unchanged. `RssFeedItemsTest::test_the_stored_feed_carries_the_guest_price_whatever_the_shopper` (a VAT-exempt Finnish shopper, with and without a session; fails without the change). DECISIONS "CON-526" addendum; CLAUDE.md CON-526 note. |
+| CQ L1 (Low) | **Fixed in `224dea6`** (PR #491) — `woocommerce_update_product_variation` → `CatalogHookHandler::on_update_variation()`, which queues that variation's own row (the variable product's trash, auto-draft and publish checks; the canonical variation through the detector; no `expand()`); `woocommerce_update_product` of the variable product still queues every variation. `CatalogHookHandlerTest` (a sale run over three variations: three rows, no expand) and `RecEngineCatalogSaleStateTest::test_a_sold_variation_queues_only_its_own_row` (`wc_update_product_stock()`; fails without the change). DECISIONS "CON-527" (the sale-prices bullet edited, an addendum); CLAUDE.md CON-527 note. |

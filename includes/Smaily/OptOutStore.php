@@ -41,9 +41,10 @@ final class OptOutStore {
 	/**
 	 * The address's row, by its primary key.
 	 *
-	 * @return array{opted_out_at: int, suppressed: bool}|null Null when there is none (or the read failed).
+	 * @return array{opted_out_at: int, suppressed: bool}|null|false Null when there is none,
+	 *                                                                false when the read failed (3.32.0 audit L2).
 	 */
-	public static function row( string $hash ): ?array {
+	public static function row( string $hash ) {
 		global $wpdb;
 		$table = self::table();
 
@@ -52,7 +53,7 @@ final class OptOutStore {
 			ARRAY_A
 		);
 		if ( ! is_array( $row ) ) {
-			return null;
+			return (string) ( $wpdb->last_error ?? '' ) !== '' ? false : null;
 		}
 
 		return array(

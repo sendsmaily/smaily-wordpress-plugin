@@ -248,6 +248,81 @@ final class RssFeedItemsTest extends TestCase {
 	}
 
 	/**
+	 * 3.32.0 audit L3: the stored feed carries the prices a guest sees on
+	 * the store's base location — never a shopper's VAT exemption or
+	 * address — and a request with a WooCommerce session (whose cart can
+	 * meet a Discount Rules condition) stores nothing. Prices are entered
+	 * without VAT and shown with it; the store is in Estonia (24 %).
+	 */
+	public function test_the_stored_feed_carries_the_guest_price_whatever_the_shopper(): void {
+		$options = array( 'woocommerce_calc_taxes', 'woocommerce_prices_include_tax', 'woocommerce_tax_display_shop', 'woocommerce_default_country' );
+		$saved   = array();
+		foreach ( $options as $option ) {
+			$saved[ $option ] = get_option( $option );
+		}
+		$customer = WC()->customer;
+		$session  = WC()->session;
+		$rate     = \WC_Tax::_insert_tax_rate(
+			array(
+				'tax_rate_country'  => 'EE',
+				'tax_rate'          => '24.0000',
+				'tax_rate_name'     => 'VAT',
+				'tax_rate_priority' => 1,
+				'tax_rate_order'    => 0,
+				'tax_rate_class'    => '',
+			)
+		);
+
+		try {
+			update_option( 'woocommerce_calc_taxes', 'yes' );
+			update_option( 'woocommerce_prices_include_tax', 'no' );
+			update_option( 'woocommerce_tax_display_shop', 'incl' );
+			update_option( 'woocommerce_default_country', 'EE' );
+			$slug = $this->category( 'audit-l3-guest-price' );
+			$this->product( $slug, 'Audit L3 product' );
+
+			// A VAT-exempt shopper in another country, no session.
+			$shopper = new \WC_Customer();
+			$shopper->set_is_vat_exempt( true );
+			$shopper->set_billing_country( 'FI' );
+			$shopper->set_shipping_country( 'FI' );
+			WC()->customer = $shopper;
+
+			self::assertSame( '12.40', $this->first_price( $this->render_feed( array( 'category' => $slug ) ) ) );
+			self::assertCount( 1, $this->stored );
+			$name   = (string) array_key_first( $this->stored );
+			$stored = get_transient( $name );
+			self::assertIsArray( $stored );
+			self::assertEquals( 12.4, $stored[0]['prices']['current'], 'The base-location guest price is stored.' );
+			self::assertSame( $shopper, WC()->customer, 'The shopper is put back.' );
+			delete_transient( $name );
+			$this->stored = array();
+
+			// The same shopper with a WooCommerce session.
+			WC()->session = new class() extends \WC_Session_Handler {
+				/** A shopper whose session cookie came with the request. */
+				public function has_session() {
+					return true;
+				}
+			};
+			self::assertSame( '12.40', $this->first_price( $this->render_feed( array( 'category' => $slug ) ) ) );
+			self::assertSame( array(), $this->stored, 'A request with a session stores nothing.' );
+			self::assertFalse( get_transient( $name ) );
+		} finally {
+			WC()->customer = $customer;
+			WC()->session  = $session;
+			\WC_Tax::_delete_tax_rate( $rate );
+			foreach ( $saved as $option => $value ) {
+				if ( $value === false ) {
+					delete_option( $option );
+				} else {
+					update_option( $option, $value );
+				}
+			}
+		}
+	}
+
+	/**
 	 * Smaily renders the description as HTML and shows the title as text:
 	 * an escaped description reached the email as visible tags, and a
 	 * title with the store's entities in it as `&quot;` (customer report,

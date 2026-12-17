@@ -521,7 +521,23 @@ class BackfillJob implements BackfillJobInterface {
 			// An unsubscribe or delete in Smaily the store remembers
 			// (CON-520): this send carries no status, so Smaily would create
 			// the contact subscribed. Not synced, nor counted as synced.
-			if ( OptOutMemory::remembers( (string) $user->user_email ) ) {
+			try {
+				$held_back = OptOutMemory::remembers( (string) $user->user_email );
+			} catch ( OptOutReadException $e ) {
+				// The record could not be read (3.32.0 audit L2): stop here
+				// with nothing sent, like a failed Smaily read below — the
+				// run is failed and Start import (or the next daily refresh)
+				// walks this contact again.
+				\Smaily\Connect\Support\DebugLog::write( sprintf( '[smaily-connect backfill.batch] user_id=%d %s', (int) $user->ID, $e->getMessage() ) );
+				$this->count_run( $synced, $opt_out_skips );
+				$this->record_error( (int) $state['id'], $e->getMessage(), $status );
+				return array(
+					'processed' => $synced,
+					'remaining' => max( 0, (int) $state['total_count'] - (int) $state['processed_count'] ),
+					'completed' => true,
+				);
+			}
+			if ( $held_back ) {
 				++$opt_out_skips;
 				continue;
 			}

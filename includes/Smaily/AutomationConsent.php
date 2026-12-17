@@ -56,8 +56,10 @@ final class AutomationConsent {
 	 * @param UnsubscribeCarryOver|null $carry_over  Reads the store's other accounts (CON-482); null: none.
 	 * @param string                    $account_key The account $client belongs to.
 	 *
-	 * @throws ApiException When Smaily cannot be read — the caller retries the
-	 *                      row, so nothing is sent blind.
+	 * @throws ApiException        When Smaily cannot be read — the caller retries the
+	 *                             row, so nothing is sent blind.
+	 * @throws OptOutReadException When the store's opt-out record cannot be read —
+	 *                             the same (3.32.0 audit L2).
 	 */
 	public static function refusal( Client $client, string $email, array $payload, ContactSyncMode $mode, ?UnsubscribeCarryOver $carry_over = null, string $account_key = 'default' ): string {
 		if ( OptOutMemory::remembers( $email ) ) {

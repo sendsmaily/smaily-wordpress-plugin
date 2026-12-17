@@ -423,6 +423,38 @@ final class MigratorTest extends TestCase {
 	}
 
 	/**
+	 * 3.32.0 audit L1: a server with `lower_case_table_names=1` lists a
+	 * table of the prefix `WP_` in lower case; the table is still there.
+	 */
+	public function test_a_table_listed_in_lower_case_is_found(): void {
+		$GLOBALS['wpdb'] = new class() {
+			/** @var string */
+			public $prefix = 'WP_';
+
+			/** @var string */
+			public $last_error = '';
+
+			public function esc_like( string $text ): string {
+				return $text;
+			}
+
+			/** @param mixed ...$args */
+			public function prepare( string $sql, ...$args ): string {
+				return (string) $args[0];
+			}
+
+			/** The server folds the name it lists. */
+			public function get_var( string $table ): string {
+				return strtolower( $table );
+			}
+		};
+		Functions\when( 'get_option' )->justReturn( 15 );
+
+		self::assertTrue( Migrator::table_ready( 15, 'smly_plus_opt_out' ) );
+		unset( $GLOBALS['wpdb'] );
+	}
+
+	/**
 	 * A `.php` migration that records its call and answers $result.
 	 */
 	private function seed_php_step( string $name, int $id, bool $result ): void {

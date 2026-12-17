@@ -16,6 +16,7 @@ use PHPUnit\Framework\TestCase;
 use Smaily\Connect\Constants;
 use Smaily\Connect\DB\Migrator;
 use Smaily\Connect\Smaily\OptOutMemory;
+use Smaily\Connect\Smaily\OptOutReadException;
 use Smaily\Connect\Smaily\OptOutStore;
 
 final class OptOutMemoryTest extends TestCase {
@@ -328,5 +329,48 @@ final class OptOutMemoryTest extends TestCase {
 		}
 
 		self::assertSame( array( "SHOW TABLES LIKE 'wp_smly_plus_opt_out'" ), $statements, 'Schema 015 without its table: one look, remembered for the request.' );
+	}
+
+	/**
+	 * 3.32.0 audit L2: a read of the table that fails is not "not
+	 * remembered" — the send rule throws, so its caller sends nothing now
+	 * and tries again; the exporter's reads still answer from what they find.
+	 */
+	public function test_a_failed_read_of_the_table_throws_instead_of_letting_the_send_through(): void {
+		$GLOBALS['wpdb'] = new class() {
+			/** @var string */
+			public $prefix = 'wp_';
+
+			/** @var string */
+			public $last_error = '';
+
+			public function esc_like( string $text ): string {
+				return $text;
+			}
+
+			/** @param mixed ...$args */
+			public function prepare( string $query, ...$args ): string {
+				return $query;
+			}
+
+			/** The table is there. */
+			public function get_var( string $query ): string {
+				return 'wp_smly_plus_opt_out';
+			}
+
+			/** Its read fails. */
+			public function get_row(): ?array {
+				$this->last_error = 'Lost connection to server';
+				return null;
+			}
+		};
+		$this->options = array( Constants::OPTION_SCHEMA_VERSION => OptOutStore::SCHEMA_VERSION );
+
+		self::assertFalse( OptOutStore::row( md5( 'keyed:guest@example.test' ) ), 'A failed read is told apart from no row.' );
+		self::assertFalse( OptOutMemory::holds_back( array( 'email' => 'guest@example.test', 'is_unsubscribed' => 1 ) ), 'An unsubscribe reads nothing and still goes.' );
+		self::assertSame( 0, OptOutMemory::remembered_at( 'guest@example.test' ) );
+
+		$this->expectException( OptOutReadException::class );
+		OptOutMemory::holds_back( array( 'email' => 'guest@example.test' ) );
 	}
 }

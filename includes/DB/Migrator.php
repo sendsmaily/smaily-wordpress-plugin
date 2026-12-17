@@ -207,7 +207,9 @@ final class Migrator {
 
 	/**
 	 * Whether the table exists, read once a request; null when the database
-	 * could not answer (not remembered — the next call asks again).
+	 * could not answer (not remembered — the next call asks again). The name
+	 * is compared without case: a server with `lower_case_table_names=1`
+	 * lists a prefix such as `WP_` in lower case (3.32.0 audit L1).
 	 */
 	private static function table_present( string $suffix ): ?bool {
 		if ( isset( self::$table_present[ $suffix ] ) ) {
@@ -221,7 +223,7 @@ final class Migrator {
 		if ( $found === null && (string) ( $wpdb->last_error ?? '' ) !== '' ) {
 			return null;
 		}
-		self::$table_present[ $suffix ] = $found === $table;
+		self::$table_present[ $suffix ] = is_string( $found ) && strcasecmp( $found, $table ) === 0;
 
 		return self::$table_present[ $suffix ];
 	}
