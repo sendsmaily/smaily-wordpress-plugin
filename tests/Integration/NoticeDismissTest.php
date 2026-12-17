@@ -26,11 +26,13 @@ final class NoticeDismissTest extends TestCase {
 		Notice_Registry::add_notice( self::NOTICE_ID, 'con346-test', array( 'capability' => 'manage_options' ) );
 		add_filter( 'wp_doing_ajax', '__return_true' );
 		add_filter( 'wp_die_ajax_handler', array( $this, 'die_handler' ) );
+		add_filter( 'doing_it_wrong_trigger_error', array( $this, 'quiet_send_json_in_rest' ), 10, 2 );
 	}
 
 	protected function tearDown(): void {
 		remove_filter( 'wp_doing_ajax', '__return_true' );
 		remove_filter( 'wp_die_ajax_handler', array( $this, 'die_handler' ) );
+		remove_filter( 'doing_it_wrong_trigger_error', array( $this, 'quiet_send_json_in_rest' ), 10 );
 		Notice_Registry::remove_notice( self::NOTICE_ID );
 		unset( $_POST['id'], $_REQUEST['nonce'] );
 		wp_set_current_user( 0 );
@@ -69,6 +71,17 @@ final class NoticeDismissTest extends TestCase {
 
 		self::assertFalse( $answer['success'] );
 		self::assertSame( '', get_user_meta( $admin, 'smaily_connect_notice_dismissed', true ) );
+	}
+
+	/**
+	 * RestRequestHelper defines REST_REQUEST for the rest of the suite
+	 * process, and a constant cannot be undefined. With it set,
+	 * wp_send_json() reports a _doing_it_wrong notice, which WP_DEBUG
+	 * prints into the AJAX answer this test reads as JSON. A real
+	 * admin-ajax request never has REST_REQUEST, so keep that notice out.
+	 */
+	public function quiet_send_json_in_rest( bool $trigger, string $function_name ): bool {
+		return 'wp_send_json' === $function_name ? false : $trigger;
 	}
 
 	/**
