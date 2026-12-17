@@ -99,6 +99,63 @@ final class CatalogHookHandlerTest extends TestCase {
 		self::assertCount( 1, $queue->enqueued, 'Repeated save_post_product in one request collapses to a single row.' );
 	}
 
+	public function test_a_price_only_update_enqueues_the_upsert(): void {
+		// CON-527: a scheduled sale start/end saves only the price — no
+		// save_post_product, only woocommerce_update_product.
+		$queue   = $this->fake_queue();
+		$product = $this->fake_product( 100, 'SALE-1' );
+		$handler = $this->handler( $queue, true, array( 100 => $product ), array( $product ) );
+
+		$handler->on_update_product( 100, $product );
+
+		self::assertSame( array( CatalogHookHandler::EVENT_CATALOG_UPSERT ), array_column( $queue->enqueued, 'type' ) );
+		self::assertSame( array( '100' ), array_column( $queue->enqueued, 'entity_id' ) );
+	}
+
+	public function test_an_admin_save_that_fires_both_hooks_queues_one_row(): void {
+		$queue   = $this->fake_queue();
+		$product = $this->fake_product( 100, 'SALE-1' );
+		$handler = $this->handler( $queue, true, array( 100 => $product ), array( $product ) );
+
+		$handler->on_save_product( 100 );
+		$handler->on_update_product( 100, $product );
+
+		self::assertCount( 1, $queue->enqueued );
+	}
+
+	public function test_a_variation_update_queues_what_a_save_of_its_product_queues(): void {
+		$queue   = $this->fake_queue();
+		$parent  = $this->fake_product( 50, '' );
+		$v1      = $this->fake_product( 101, 'V-1', 'food/dry', 'https://shop.test/p', 50 );
+		$v2      = $this->fake_product( 102, 'V-2', 'food/dry', 'https://shop.test/p', 50 );
+		$handler = $this->handler( $queue, true, array( 50 => $parent ), array( $v1, $v2 ) );
+
+		$handler->on_update_product( 101, $v1 );
+
+		self::assertSame( array( CatalogHookHandler::EVENT_CATALOG_UPSERT, CatalogHookHandler::EVENT_CATALOG_UPSERT ), array_column( $queue->enqueued, 'type' ) );
+		self::assertSame( array( '101', '102' ), array_column( $queue->enqueued, 'entity_id' ) );
+	}
+
+	public function test_an_update_of_an_unpublished_product_enqueues_the_removal(): void {
+		$queue   = $this->fake_queue();
+		$product = $this->fake_product( 100, 'SALE-1' );
+		$handler = $this->handler( $queue, true, array( 100 => $product ), array( $product ), null, array( 100 => 'draft' ) );
+
+		$handler->on_update_product( 100, $product );
+
+		self::assertSame( array( CatalogHookHandler::EVENT_CATALOG_DELETE ), array_column( $queue->enqueued, 'type' ) );
+	}
+
+	public function test_an_update_of_a_trashed_product_enqueues_nothing(): void {
+		$queue   = $this->fake_queue();
+		$product = $this->fake_product( 100, 'SALE-1' );
+		$handler = $this->handler( $queue, true, array( 100 => $product ), array( $product ), null, array( 100 => 'trash' ) );
+
+		$handler->on_update_product( 100, $product );
+
+		self::assertSame( array(), $queue->enqueued, 'A trashed product is never upserted back to in_stock=true.' );
+	}
+
 	public function test_save_during_trashing_is_skipped_so_it_does_not_clobber_the_removal(): void {
 		// Trashing fires wp_trash_post (→ catalog.delete, in_stock=false) AND then
 		// save_post (wp_update_post → status=trash). on_save_product must skip the

@@ -147,6 +147,27 @@ class CatalogHookHandler {
 	}
 
 	/**
+	 * woocommerce_update_product / woocommerce_update_product_variation fire
+	 * ($id, $product) on every WooCommerce save of a product, also one that
+	 * writes no post fields and so fires no save_post_product — a scheduled
+	 * sale starting or ending sets only the price (CON-527). It queues what a
+	 * save of the product queues: a variation counts as a save of its
+	 * variable product. An admin save fires both hooks; the per-request
+	 * dedupe keeps it at one row per unit, and the trash guard in
+	 * on_save_product still holds.
+	 *
+	 * @param int|string             $product_id
+	 * @param \WC_Product|null|mixed $product
+	 */
+	public function on_update_product( $product_id, $product = null ): void {
+		$id = (int) $product_id;
+		if ( $product instanceof \WC_Product && $product->is_type( 'variation' ) && (int) $product->get_parent_id() > 0 ) {
+			$id = (int) $product->get_parent_id();
+		}
+		$this->on_save_product( $id );
+	}
+
+	/**
 	 * woocommerce_product_set_stock_status fires ($product_id, $stock_status,
 	 * $product). A stock flip is just a re-sync of the product.
 	 *
