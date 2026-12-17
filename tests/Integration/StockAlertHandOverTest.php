@@ -329,6 +329,46 @@ final class StockAlertHandOverTest extends TestCase {
 		self::assertSame( array( (string) $this->user_id, (string) $this->more_users[0] ), $sent, 'Only the first pass reached the engine.' );
 	}
 
+	public function test_a_pass_stops_at_the_first_request_the_queue_does_not_take_and_the_next_resumes_after_the_last_queued(): void {
+		// 3.33.0 audit CQ L2: the second signed-in request cannot be queued.
+		$this->add_requests();
+		$this->connect( 'tok_handover_failed_enqueue' );
+		$ids       = $this->request_ids();
+		$bootstrap = Bootstrap::instance();
+		$failing   = new class() extends IngestQueue {
+			private int $calls = 0;
+
+			public function enqueue( string $event_type, string $entity_id, array $payload, ?string $event_uuid = null, ?string $flush_hook = null, ?string $flush_group = null ): ?int {
+				return ++$this->calls === 2 ? null : parent::enqueue( $event_type, $entity_id, $payload, $event_uuid, $flush_hook, $flush_group );
+			}
+		};
+
+		( new StockAlertHandOver( $bootstrap->rec_engine_settings(), $failing, new StockAlertRequests() ) )->run();
+
+		self::assertSame( 1, $this->queue_rows( StockAlertFlusher::EVENT_REQUEST ), 'Nothing after the failed request is queued.' );
+		self::assertSame( 0, $this->queue_rows( StockAlertFlusher::EVENT_GUEST_REQUEST ), 'Nor any guest.' );
+		self::assertSame( $ids[0], $this->hand_over_state()['handed_over_through'] ?? null, 'Progress stops at the last request queued.' );
+		self::assertArrayNotHasKey( 'handed_over_at', $this->hand_over_state() );
+		self::assertTrue( ScheduledActions::pending( StockAlertHandOver::HOOK, StockAlertEmail::AS_GROUP, array() ), 'It runs again later.' );
+		self::assertCount( 1, StockAlertGuests::when_ready()->all_for_address( self::GUEST ), 'The guests keep their rows.' );
+
+		$this->run_hand_over();
+		$this->flush_engine();
+
+		$signed_in = array();
+		foreach ( self::$engine->stock_alert_items() as $item ) {
+			if ( $item['requester'] !== 'guest' ) {
+				$signed_in[] = (int) $item['external_id'];
+			}
+		}
+		$expected = array_merge( array( $this->user_id ), $this->more_users );
+		sort( $expected );
+		sort( $signed_in );
+		self::assertSame( $expected, $signed_in, 'Each signed-in request once.' );
+		self::assertCount( 5, self::$engine->stock_alert_items(), 'The guests too, once each.' );
+		self::assertArrayHasKey( 'handed_over_at', $this->hand_over_state() );
+	}
+
 	public function test_a_restock_bigger_than_one_pass_goes_in_passes_and_each_request_gets_one_email(): void {
 		// 3.33.0 audit CQ L1: not connected, 3 signed-in + 2 guest requests,
 		// passes of 2 — each pass inside the lock, a full one queues the next.

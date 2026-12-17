@@ -49,7 +49,9 @@ use Smaily\Connect\Support\ScheduledActions;
  *     and the guests' rows are deleted — the engine path keeps no copy of a
  *     typed address (rule 8). StockAlertFlusher sends them as any other. A
  *     full pass queues the next pass as a new job, so a run stays well
- *     inside the lock's TTL. The pass that finds fewer: when the store's own
+ *     inside the lock's TTL. A request the queue does not take stops the
+ *     pass there; the next job, a minute later, starts after the last one
+ *     queued. The pass that finds fewer: when the store's own
  *     email was switched on, the Campaign Intelligence button switch
  *     (StockAlerts::OPTION_ENABLED) is switched on, and OPTION records the
  *     hand-over — once per connection.
@@ -189,8 +191,11 @@ final class StockAlertHandOver {
 			}
 			$through = self::handed_over_through( $this->settings );
 
+			// A request the queue does not take stops the pass: nothing after it
+			// is queued, so `handed_over_through` is always the last request
+			// queued and the retry starts right after it (3.33.0 audit CQ L2).
 			$sent   = 0;
-			$failed = 0;
+			$failed = false;
 			$users  = $this->requests->open_before( gmdate( 'Y-m-d H:i:s', $until ), $through, $this->pass_limit );
 			foreach ( $users as $request ) {
 				$queued = StockAlertFlusher::enqueue_row(
@@ -206,18 +211,16 @@ final class StockAlertHandOver {
 					)
 				);
 				if ( ! $queued ) {
-					++$failed;
-					continue;
+					$failed = true;
+					break;
 				}
 				++$sent;
-				if ( $failed === 0 ) {
-					// The next pass, or a retry, starts after it.
-					$through = (int) $request['id'];
-				}
+				// The next pass, or a retry, starts after it.
+				$through = (int) $request['id'];
 			}
 
 			$read   = count( $users );
-			$guests = $read < $this->pass_limit ? StockAlertGuests::when_ready() : null;
+			$guests = ! $failed && $read < $this->pass_limit ? StockAlertGuests::when_ready() : null;
 			$handed = array();
 			foreach ( $guests !== null ? $guests->open_all( $this->pass_limit - $read ) : array() as $request ) {
 				++$read;
@@ -228,19 +231,19 @@ final class StockAlertHandOver {
 					PrivacyRequests::anonymous_id( $email ),
 					StockAlertFlusher::guest_request_payload( $email, (int) $request['product_id'], self::time_z( (string) $request['requested_at'] ), self::SOURCE_IMPORT )
 				);
-				if ( $queued ) {
-					$handed[] = (int) $request['id'];
-				} else {
-					++$failed;
+				if ( ! $queued ) {
+					$failed = true;
+					break;
 				}
+				$handed[] = (int) $request['id'];
 			}
 			if ( $guests !== null && $handed !== array() ) {
 				$guests->delete_open( $handed );
 				$sent += count( $handed );
 			}
 
-			DebugLog::write( sprintf( '[smaily-connect stock-alerts] hand-over: %d requests queued for Campaign Intelligence, %d not queued', $sent, $failed ) );
-			if ( $failed > 0 || $read >= $this->pass_limit ) {
+			DebugLog::write( sprintf( '[smaily-connect stock-alerts] hand-over: %d requests queued for Campaign Intelligence%s', $sent, $failed ? ', stopped at one the queue did not take' : '' ) );
+			if ( $failed || $read >= $this->pass_limit ) {
 				// The queue could not take them (the next job tries again), or
 				// more may wait (the next pass, in a new job).
 				update_option(
@@ -251,7 +254,7 @@ final class StockAlertHandOver {
 					),
 					false
 				);
-				self::schedule( $failed > 0 ? self::RETRY_SECONDS : 0 );
+				self::schedule( $failed ? self::RETRY_SECONDS : 0 );
 				return;
 			}
 
