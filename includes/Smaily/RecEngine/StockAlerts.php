@@ -125,6 +125,19 @@ class StockAlerts {
 	private ?EventQueue $email_queue;
 
 	/**
+	 * Whether a workflow is chosen for the store's own email, remembered for
+	 * the request (enabled() runs once per sold-out stock line); null: not
+	 * asked yet. forget_workflow_memo() clears it.
+	 */
+	private ?bool $workflow_chosen = null;
+
+	/** The workflow lookup of the store's own email; null: built when first needed. */
+	private ?Router $router = null;
+
+	/** The shoppers' contact language; null: built when first needed. */
+	private ?ContactLanguageResolver $language_resolver = null;
+
+	/**
 	 * @param callable(): Client $client_factory A single-attempt client with a short timeout.
 	 */
 	public function __construct( RecEngineSettings $settings, IngestQueue $queue, StockAlertRequests $requests, CustomerScope $scope, callable $client_factory, ?EventQueue $email_queue = null ) {
@@ -203,17 +216,44 @@ class StockAlerts {
 	 * backorder can be ordered, so it is in stock here. Null otherwise.
 	 */
 	public function product( int $product_id ): ?\WC_Product {
-		$product = $this->load_product( $product_id );
+		$product = self::eligible_product( $product_id, fn ( int $id ): ?\WC_Product => $this->load_product( $id ) );
+		return $product === null || $product->is_in_stock() ? null : $product;
+	}
+
+	/**
+	 * A published simple product or variation (of a published product) — the
+	 * products a back-in-stock request can be about; null otherwise. Its
+	 * stock is the caller's test: product() wants it sold out, the store's
+	 * own email (StockAlertEmail::product()) back in stock.
+	 *
+	 * @param (callable(int): ?\WC_Product)|null $load The product lookup; null: wc_get_product().
+	 */
+	public static function eligible_product( int $product_id, ?callable $load = null ): ?\WC_Product {
+		$load    = $load ?? static fn ( int $id ): ?\WC_Product => self::wc_product( $id );
+		$product = $load( $product_id );
 		if ( $product === null || ! $product->is_type( array( 'simple', 'variation' ) ) || $product->get_status() !== 'publish' ) {
 			return null;
 		}
 		if ( $product->is_type( 'variation' ) ) {
-			$parent = $this->load_product( (int) $product->get_parent_id() );
+			$parent = $load( (int) $product->get_parent_id() );
 			if ( $parent === null || $parent->get_status() !== 'publish' ) {
 				return null;
 			}
 		}
-		return $product->is_in_stock() ? null : $product;
+		return $product;
+	}
+
+	/** The store's own email's switch (OPTION_OWN) is on. */
+	public static function own_switch_on(): bool {
+		return get_option( self::OPTION_OWN, '' ) === '1';
+	}
+
+	/**
+	 * Forget the remembered workflow answer — for a test that changes the
+	 * automation mapping on the process's StockAlerts.
+	 */
+	public function forget_workflow_memo(): void {
+		$this->workflow_chosen = null;
 	}
 
 	/**
@@ -327,7 +367,7 @@ class StockAlerts {
 		}
 
 		$id = (int) $product->get_id();
-		if ( $this->own() && $this->own_enabled() ) {
+		if ( $this->own_sending() ) {
 			// CON-515: the emails are queued in a job, never in this request.
 			if ( $this->requests->open_for_product( $id ) !== array() ) {
 				$this->schedule_restock( $id );
@@ -355,7 +395,7 @@ class StockAlerts {
 			return;
 		}
 
-		$send      = $this->own() && $this->own_enabled();
+		$send      = $this->own_sending();
 		$closed_at = gmdate( 'Y-m-d H:i:s', $this->now() );
 		foreach ( $this->requests->open_for_product( (int) $product->get_id() ) as $request ) {
 			if ( ! $this->requests->close_one_restocked( (int) $request['id'], $closed_at ) || ! $send ) {
@@ -422,7 +462,18 @@ class StockAlerts {
 	 * marketing account is connected and a workflow is chosen for it.
 	 */
 	private function own_enabled(): bool {
-		return get_option( self::OPTION_OWN, '' ) === '1' && $this->smaily_account_connected() && $this->own_workflow_chosen();
+		if ( ! self::own_switch_on() || ! $this->smaily_account_connected() ) {
+			return false;
+		}
+		if ( $this->workflow_chosen === null ) {
+			$this->workflow_chosen = $this->own_workflow_chosen();
+		}
+		return $this->workflow_chosen;
+	}
+
+	/** Not connected to Campaign Intelligence and the store's own email can go out. */
+	private function own_sending(): bool {
+		return $this->own() && $this->own_enabled();
 	}
 
 	/** Schedule the restock job once per product. Protected for unit tests. */
@@ -442,7 +493,7 @@ class StockAlerts {
 
 	/** A workflow is chosen for the `stock_alert` automation in some language. Protected for unit tests. */
 	protected function own_workflow_chosen(): bool {
-		foreach ( ( new Router() )->mapped_triggers_by_account() as $triggers ) {
+		foreach ( $this->router()->mapped_triggers_by_account() as $triggers ) {
 			if ( in_array( StockAlertEmail::TRIGGER, $triggers, true ) ) {
 				return true;
 			}
@@ -453,12 +504,22 @@ class StockAlerts {
 	/** A workflow takes the email in the shopper's language (or the fallback). Protected for unit tests. */
 	protected function own_workflow_for_user( int $user_id ): bool {
 		$user = $this->user( $user_id );
-		return $user !== null && ( new Router() )->resolve_workflow( StockAlertEmail::TRIGGER, $this->language( $user ) ) !== null;
+		return $user !== null && $this->router()->resolve_workflow( StockAlertEmail::TRIGGER, $this->language( $user ) ) !== null;
 	}
 
 	/** The shopper's contact language (ContactLanguageResolver). Protected for unit tests. */
 	protected function language( \WP_User $user ): string {
-		return ( new ContactLanguageResolver() )->for_user( $user );
+		if ( $this->language_resolver === null ) {
+			$this->language_resolver = new ContactLanguageResolver();
+		}
+		return $this->language_resolver->for_user( $user );
+	}
+
+	private function router(): Router {
+		if ( $this->router === null ) {
+			$this->router = new Router();
+		}
+		return $this->router;
 	}
 
 	/** A WordPress user. Protected for unit tests. */
@@ -476,6 +537,11 @@ class StockAlerts {
 
 	/** Load a product. Protected so unit tests can answer it without WooCommerce. */
 	protected function load_product( int $product_id ): ?\WC_Product {
+		return self::wc_product( $product_id );
+	}
+
+	/** A WooCommerce product by id; null when there is none. */
+	private static function wc_product( int $product_id ): ?\WC_Product {
 		if ( $product_id <= 0 || ! function_exists( 'wc_get_product' ) ) {
 			return null;
 		}
