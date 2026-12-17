@@ -13,14 +13,14 @@ defined( 'ABSPATH' ) || exit;
 
 // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Custom plugin table: the interpolated name is $wpdb->prefix + a class constant; every value goes through $wpdb->prepare(), the batched statements' %s / %d placeholders built per row beside their arguments. One primary-key row per read; object cache N/A for a write-through record.
 
-use Smaily\Connect\Constants;
+use Smaily\Connect\DB\Migrator;
 
 /**
  * Rows of `smly_plus_opt_out` (migration 015): one per address the store
  * keeps out of Smaily without a WP user — keyed hash, the time the store
  * read the unsubscribe or delete (NULL after an erasure) and the
  * suppression flag an erasure leaves. Only OptOutMemory calls it, and only
- * once table_ready() is true; before that OptOutMemory keeps the CON-520
+ * once ready() is true; before that OptOutMemory keeps the CON-520
  * options, and no query names the table.
  */
 final class OptOutStore {
@@ -31,24 +31,11 @@ final class OptOutStore {
 	public const SCHEMA_VERSION = 15;
 
 	/** Rows per INSERT or DELETE statement, so a 10,000-row page is not one giant statement. */
-	public const CHUNK = 500;
+	public const CHUNK = 2000;
 
-	/** Whether the table exists, read once a request; null = not read yet. */
-	private static ?bool $table_present = null;
-
-	/**
-	 * Whether the update reached migration 015 and the table is there. A
-	 * background job can run the new code before the update did (CON-282),
-	 * and dbDelta() reports nothing, so a refused CREATE is recorded as
-	 * applied (CON-291) — hence both checks.
-	 */
-	public static function table_ready(): bool {
-		return (int) get_option( Constants::OPTION_SCHEMA_VERSION, 0 ) >= self::SCHEMA_VERSION && self::table_present() === true;
-	}
-
-	/** Read the table's presence again on the next check (Migrator::migrate(), tests). */
-	public static function forget_table_check(): void {
-		self::$table_present = null;
+	/** Whether the update reached migration 015 and the table is there (Migrator::table_ready()). */
+	public static function ready(): bool {
+		return Migrator::table_ready( self::SCHEMA_VERSION, self::TABLE_SUFFIX );
 	}
 
 	/**
@@ -84,33 +71,26 @@ final class OptOutStore {
 	 * @return bool False when a statement failed.
 	 */
 	public static function upsert( array $rows ): bool {
-		global $wpdb;
-		$table = self::table();
-		$ok    = true;
+		$ok     = true;
+		$values = array();
+		$args   = array();
 
-		foreach ( array_chunk( $rows, self::CHUNK, true ) as $chunk ) {
-			$values = array();
-			$args   = array();
-			foreach ( $chunk as $hash => $row ) {
-				$values[] = $row[0] === null ? '(%s, NULL, %d)' : '(%s, %d, %d)';
-				$args[]   = (string) $hash;
-				if ( $row[0] !== null ) {
-					$args[] = $row[0];
-				}
-				$args[] = $row[1] ? 1 : 0;
+		foreach ( $rows as $hash => $row ) {
+			$values[] = $row[0] === null ? '(%s, NULL, %d)' : '(%s, %d, %d)';
+			$args[]   = (string) $hash;
+			if ( $row[0] !== null ) {
+				$args[] = $row[0];
 			}
+			$args[] = $row[1] ? 1 : 0;
 
-			$result = $wpdb->query(
-				$wpdb->prepare(
-					"INSERT INTO {$table} (address_hash, opted_out_at, suppressed) VALUES " . implode( ', ', $values ) . '
-						ON DUPLICATE KEY UPDATE opted_out_at = COALESCE(opted_out_at, VALUES(opted_out_at)),
-							suppressed = GREATEST(suppressed, VALUES(suppressed))',
-					...$args
-				)
-			);
-			if ( $result === false ) {
-				$ok = false;
+			if ( count( $values ) === self::CHUNK ) {
+				$ok     = self::insert( $values, $args ) && $ok;
+				$values = array();
+				$args   = array();
 			}
+		}
+		if ( $values !== array() ) {
+			$ok = self::insert( $values, $args ) && $ok;
 		}
 
 		return $ok;
@@ -151,29 +131,34 @@ final class OptOutStore {
 		return $deleted;
 	}
 
-	/**
-	 * Whether the table exists, read once a request; null when the database
-	 * could not answer (not remembered — the next call asks again).
-	 */
-	private static function table_present(): ?bool {
-		if ( self::$table_present !== null ) {
-			return self::$table_present;
-		}
-
-		global $wpdb;
-		$table = self::table();
-		$found = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) );
-		if ( $found === null && (string) ( $wpdb->last_error ?? '' ) !== '' ) {
-			return null;
-		}
-		self::$table_present = $found === $table;
-
-		return self::$table_present;
-	}
-
-	private static function table(): string {
+	/** The table's name on this site. */
+	public static function table(): string {
 		global $wpdb;
 
 		return $wpdb->prefix . self::TABLE_SUFFIX;
+	}
+
+	/**
+	 * One batched INSERT of upsert()'s rows.
+	 *
+	 * @param string[]               $values A placeholder group per row.
+	 * @param array<int, int|string> $args   Their arguments, in order.
+	 *
+	 * @return bool False when the statement failed.
+	 */
+	private static function insert( array $values, array $args ): bool {
+		global $wpdb;
+		$table = self::table();
+
+		$result = $wpdb->query(
+			$wpdb->prepare(
+				"INSERT INTO {$table} (address_hash, opted_out_at, suppressed) VALUES " . implode( ', ', $values ) . '
+					ON DUPLICATE KEY UPDATE opted_out_at = COALESCE(opted_out_at, VALUES(opted_out_at)),
+						suppressed = GREATEST(suppressed, VALUES(suppressed))',
+				...$args
+			)
+		);
+
+		return $result !== false;
 	}
 }

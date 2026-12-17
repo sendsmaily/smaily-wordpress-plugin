@@ -1046,16 +1046,23 @@ accepted (DECISIONS "CON-520" addendum). **Unit-test trap:** it reads
 of a flusher, the import or `HookHandler` stubs them (`FlusherTest::setUp()`).
 **One row, never the whole list (CON-523):** a page of the action log is one
 batched `DELETE … IN ()` and one batched `INSERT … ON DUPLICATE KEY UPDATE`
-(500 rows a statement, an existing row keeps its date), a check is one
+(2,000 rows a statement, an existing row keeps its date), a check is one
 primary-key read. Never load the whole table, and never put the list back
-into an option. **The table has its own gate:** `OptOutStore::table_ready()`
-(schema ≥ 15 AND `SHOW TABLES LIKE`, remembered per request, an error not
-remembered; `Migrator::forget_schema_check()` clears it too). Until it is
+into an option. **The table has its own gate:** `OptOutStore::ready()` =
+`Migrator::table_ready( 15, OptOutStore::TABLE_SUFFIX )` (schema ≥ 15 AND
+`SHOW TABLES LIKE`, remembered per request and per table, an error not
+remembered; `Migrator::forget_schema_check()` clears it). A new table that
+code must not query before the update created it uses the same
+`Migrator::table_ready()` — Migrator never calls a domain class. Until it is
 true the CON-520 options `smly_plus_smaily_opt_outs` /
 `smly_plus_smaily_suppressed` are used as before and no query names the
-table; migration 016 (`Migration\OptOutTableMove`) copies them in and
-deletes them, `DEFERRED` on a database error, and while they exist the reads
-still look in them and `forget()` / `erase()` / an opt-in take the hash out.
+table; migration 016 (`Migration\OptOutTableMove`) copies them in, one
+option in memory at a time, and deletes them, `DEFERRED` on a database
+error, and while they may exist the reads still look in them and `forget()`
+/ `erase()` / an opt-in take the hash out. Once the table is ready AND
+`Migrator::applied( 16 )` (recorded, not deferred) OptOutMemory stops
+reading the options for the request (`OptOutMemory::forget_options_check()`
+clears that; `EnvScrub::reset()` calls it).
 The background imports' `schema_ready()` does not wait for this table. A
 unit test's `get_option` stub that answers no schema version keeps the
 option path — that is the seam; the table path is pinned in integration

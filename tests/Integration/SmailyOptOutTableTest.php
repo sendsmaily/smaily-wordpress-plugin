@@ -14,7 +14,6 @@ use PHPUnit\Framework\TestCase;
 use Smaily\Connect\Bootstrap;
 use Smaily\Connect\Constants;
 use Smaily\Connect\DB\Migrator;
-use Smaily\Connect\Migration\OptOutTableMove;
 use Smaily\Connect\Privacy\GdprHandler;
 use Smaily\Connect\Settings\RecEngineSettings;
 use Smaily\Connect\Smaily\CartSessionStore;
@@ -22,6 +21,7 @@ use Smaily\Connect\Smaily\OptOutMemory;
 use Smaily\Connect\Smaily\OptOutStore;
 use Smaily\Connect\Smaily\RecEngine\IngestQueue;
 use Smaily\Connect\Tests\Integration\Support\EnvScrub;
+use Smaily\Connect\Tests\Integration\Support\OptOutRows;
 
 /**
  * Against the real MariaDB table, the real Migrator and the real migrations
@@ -42,7 +42,7 @@ final class SmailyOptOutTableTest extends TestCase {
 		parent::setUp();
 		EnvScrub::reset();
 		Migrator::forget_schema_check();
-		self::assertTrue( OptOutStore::table_ready(), 'The suite runs on the current schema.' );
+		self::assertTrue( OptOutStore::ready(), 'The suite runs on the current schema.' );
 	}
 
 	protected function tearDown(): void {
@@ -71,11 +71,11 @@ final class SmailyOptOutTableTest extends TestCase {
 
 		$writes = $this->writes( $statements );
 		self::assertCount( 1, $writes, 'One statement writes: ' . implode( ' | ', $writes ) );
-		self::assertStringStartsWith( 'INSERT INTO ' . $this->table(), $writes[0] );
+		self::assertStringStartsWith( 'INSERT INTO ' . OptOutStore::table(), $writes[0] );
 		self::assertSame( 1, preg_match_all( "/\\('[0-9a-f]{32}'/", $writes[0] ), 'One row in it.' );
-		self::assertStringContainsString( "'" . $this->key( $email ) . "'", $writes[0] );
+		self::assertStringContainsString( "'" . OptOutRows::key( $email ) . "'", $writes[0] );
 		self::assertSame( 1, $this->rows_affected(), 'The database wrote one row.' );
-		self::assertSame( self::SEEDED_ROWS + 1, $this->count_rows() );
+		self::assertSame( self::SEEDED_ROWS + 1, OptOutRows::count() );
 
 		// The same address again: the row keeps its first date, nothing changes.
 		$at         = OptOutMemory::remembered_at( $email );
@@ -88,8 +88,8 @@ final class SmailyOptOutTableTest extends TestCase {
 		$statements = $this->statements( static fn () => OptOutMemory::record( array( $email => false ) ) );
 		$writes     = $this->writes( $statements );
 		self::assertCount( 1, $writes );
-		self::assertStringStartsWith( 'DELETE FROM ' . $this->table() . " WHERE address_hash IN ('", $writes[0] );
-		self::assertSame( self::SEEDED_ROWS, $this->count_rows() );
+		self::assertStringStartsWith( 'DELETE FROM ' . OptOutStore::table() . " WHERE address_hash IN ('", $writes[0] );
+		self::assertSame( self::SEEDED_ROWS, OptOutRows::count() );
 	}
 
 	/**
@@ -110,10 +110,32 @@ final class SmailyOptOutTableTest extends TestCase {
 		);
 
 		self::assertTrue( $held );
-		self::assertSame(
-			array( 'SELECT opted_out_at, suppressed FROM ' . $this->table() . " WHERE address_hash = '" . $this->key( $email ) . "'" ),
-			$statements
+		$this->assert_one_row_read( $statements, $email );
+	}
+
+	/**
+	 * The common case: with 50,000 addresses remembered, checking an address
+	 * the store does not remember is one primary-key read of the table and
+	 * no option read — after the move nothing looks for the 3.31.0 options.
+	 * The WP user lookup by address is the other statement it sends.
+	 */
+	public function test_checking_an_address_not_remembered_reads_only_its_row(): void {
+		$this->seed_rows( self::SEEDED_ROWS );
+		$email = 'not-remembered@example.test';
+		OptOutMemory::holds_back( array( 'email' => 'warm-up@example.test' ) );
+
+		$held       = null;
+		$statements = $this->statements(
+			static function () use ( $email, &$held ): void {
+				$held = OptOutMemory::holds_back( array( 'email' => $email ) );
+			}
 		);
+
+		self::assertFalse( $held );
+		global $wpdb;
+		$store = array_values( preg_grep( '/' . preg_quote( $wpdb->options, '/' ) . '|' . preg_quote( OptOutStore::table(), '/' ) . '/', $statements ) );
+		self::assertCount( 1, $store, 'One option or table statement: ' . implode( ' | ', $store ) );
+		$this->assert_one_row_read( $store, $email );
 	}
 
 	/**
@@ -127,7 +149,7 @@ final class SmailyOptOutTableTest extends TestCase {
 
 		$erased = $this->eraser( $email );
 		self::assertTrue( $erased['items_removed'] );
-		self::assertSame( array( null, '1' ), $this->row_of( $email ), 'Only the hash stays, on the suppression list.' );
+		self::assertSame( array( null, '1' ), OptOutRows::of( $email ), 'Only the hash stays, on the suppression list.' );
 
 		$held       = null;
 		$statements = $this->statements(
@@ -137,10 +159,7 @@ final class SmailyOptOutTableTest extends TestCase {
 		);
 
 		self::assertTrue( $held );
-		self::assertSame(
-			array( 'SELECT opted_out_at, suppressed FROM ' . $this->table() . " WHERE address_hash = '" . $this->key( $email ) . "'" ),
-			$statements
-		);
+		$this->assert_one_row_read( $statements, $email );
 	}
 
 	/**
@@ -151,15 +170,14 @@ final class SmailyOptOutTableTest extends TestCase {
 	public function test_the_update_from_3_31_0_keeps_every_record(): void {
 		global $wpdb;
 		$this->drop_table();
-		update_option( Constants::OPTION_SCHEMA_VERSION, self::SCHEMA_3_31_0, false );
-		Migrator::forget_schema_check();
+		$this->set_schema( self::SCHEMA_3_31_0 );
 		list( $dated, $suppressed ) = $this->seed_options( 5000, 4990, 5010 );
 
 		$answers    = array();
 		$statements = $this->statements(
 			static function () use ( &$answers ): void {
 				$answers = array(
-					OptOutStore::table_ready(),
+					OptOutStore::ready(),
 					OptOutMemory::remembered_at( 'moved-0@example.test' ),
 					OptOutMemory::suppressed( 'moved-4995@example.test' ),
 					OptOutMemory::remembers( 'moved-5009@example.test' ),
@@ -168,11 +186,11 @@ final class SmailyOptOutTableTest extends TestCase {
 			}
 		);
 		self::assertSame( array( false, 1700000000, true, true, false ), $answers, 'Before the update the options answer.' );
-		self::assertSame( array(), preg_grep( '/' . preg_quote( $this->table(), '/' ) . '/', $statements ), 'No query names the table before the update.' );
+		self::assertSame( array(), preg_grep( '/' . preg_quote( OptOutStore::table(), '/' ) . '/', $statements ), 'No query names the table before the update.' );
 
 		self::assertSame( array( 15, 16 ), ( new Migrator() )->migrate() );
 
-		self::assertTrue( OptOutStore::table_ready() );
+		self::assertTrue( OptOutStore::ready() );
 		$this->assert_moved( $dated, $suppressed );
 		self::assertSame( 1700000000, OptOutMemory::remembered_at( 'moved-0@example.test' ) );
 		self::assertTrue( OptOutMemory::suppressed( 'moved-4995@example.test' ) );
@@ -184,26 +202,29 @@ final class SmailyOptOutTableTest extends TestCase {
 
 	/**
 	 * Criterion 3, a re-run: a copy cut off after its first chunk is run
-	 * again by the next update — nothing twice, nothing lost — and a run
-	 * over rows already in the table adds nothing.
+	 * again by the next update (migration 016 deferred) — nothing twice,
+	 * nothing lost — and a run over rows already in the table adds nothing.
 	 */
 	public function test_a_copy_cut_off_part_way_finishes_on_the_next_run(): void {
-		update_option( Constants::OPTION_SCHEMA_VERSION, OptOutStore::SCHEMA_VERSION, false );
-		list( $dated, $suppressed ) = $this->seed_options( 1200, 1190, 1220 );
-		$first_chunk                = array();
+		list( $dated, $suppressed ) = $this->seed_options( OptOutStore::CHUNK + 500, OptOutStore::CHUNK - 10, OptOutStore::CHUNK + 520 );
+		// What the copy leaves when it stops after its first statement.
+		$first_chunk = array();
 		foreach ( array_slice( $dated, 0, OptOutStore::CHUNK, true ) as $hash => $at ) {
-			$first_chunk[ $hash ] = array( $at, isset( $suppressed[ $hash ] ) );
+			$first_chunk[ $hash ] = array( $at, false );
 		}
-		self::assertTrue( OptOutStore::upsert( $first_chunk ) );
+		OptOutRows::insert( $first_chunk );
 
+		$this->defer_the_move();
 		self::assertSame( array( 16 ), ( new Migrator() )->migrate() );
 
 		$this->assert_moved( $dated, $suppressed );
+		self::assertFalse( get_option( Migrator::OPTION_DEFERRED ), 'The move is no longer deferred.' );
 
 		// The same options again (as a second run would read them): no duplicates, no change.
 		update_option( OptOutMemory::OPTION, $dated, false );
 		update_option( OptOutMemory::OPTION_SUPPRESSED, $suppressed, false );
-		self::assertTrue( ( new OptOutTableMove() )->run() );
+		$this->defer_the_move();
+		self::assertSame( array( 16 ), ( new Migrator() )->migrate() );
 		$this->assert_moved( $dated, $suppressed );
 	}
 
@@ -214,8 +235,7 @@ final class SmailyOptOutTableTest extends TestCase {
 	public function test_a_failed_copy_keeps_the_options_until_a_later_update(): void {
 		global $wpdb;
 		$this->drop_table();
-		update_option( Constants::OPTION_SCHEMA_VERSION, OptOutStore::SCHEMA_VERSION, false );
-		Migrator::forget_schema_check();
+		$this->set_schema( OptOutStore::SCHEMA_VERSION );
 		list( $dated, $suppressed ) = $this->seed_options( 30, 20, 40 );
 
 		$was = $wpdb->suppress_errors( true );
@@ -225,12 +245,12 @@ final class SmailyOptOutTableTest extends TestCase {
 		self::assertSame( array( 16 ), get_option( Migrator::OPTION_DEFERRED ) );
 		self::assertSame( $dated, get_option( OptOutMemory::OPTION ) );
 		self::assertSame( $suppressed, get_option( OptOutMemory::OPTION_SUPPRESSED ) );
-		self::assertFalse( OptOutStore::table_ready() );
+		self::assertFalse( OptOutStore::ready() );
 		self::assertTrue( OptOutMemory::remembers( 'moved-0@example.test' ) );
 		self::assertTrue( OptOutMemory::suppressed( 'moved-35@example.test' ) );
 
 		// A later update that has the table (here: 015 run again) moves them.
-		update_option( Constants::OPTION_SCHEMA_VERSION, self::SCHEMA_3_31_0, false );
+		$this->set_schema( self::SCHEMA_3_31_0 );
 		$was = $wpdb->suppress_errors( true );
 		( new Migrator() )->migrate();
 		$wpdb->suppress_errors( $was );
@@ -249,10 +269,10 @@ final class SmailyOptOutTableTest extends TestCase {
 		$dated      = array();
 		$suppressed = array();
 		for ( $i = 0; $i < $n; $i++ ) {
-			$dated[ $this->key( "moved-{$i}@example.test" ) ] = 1700000000 + $i;
+			$dated[ OptOutRows::key( "moved-{$i}@example.test" ) ] = 1700000000 + $i;
 		}
 		for ( $i = $from; $i < $to; $i++ ) {
-			$suppressed[ $this->key( "moved-{$i}@example.test" ) ] = true;
+			$suppressed[ OptOutRows::key( "moved-{$i}@example.test" ) ] = true;
 		}
 		update_option( OptOutMemory::OPTION, $dated, false );
 		update_option( OptOutMemory::OPTION_SUPPRESSED, $suppressed, false );
@@ -268,10 +288,7 @@ final class SmailyOptOutTableTest extends TestCase {
 	 */
 	private function assert_moved( array $dated, array $suppressed ): void {
 		global $wpdb;
-		$rows = array();
-		foreach ( (array) $wpdb->get_results( 'SELECT address_hash, opted_out_at, suppressed FROM ' . $this->table(), ARRAY_A ) as $row ) {
-			$rows[ $row['address_hash'] ] = array( $row['opted_out_at'] === null ? null : (int) $row['opted_out_at'], (int) $row['suppressed'] );
-		}
+		$rows = OptOutRows::all();
 
 		$expected = array();
 		foreach ( $dated as $hash => $at ) {
@@ -296,15 +313,38 @@ final class SmailyOptOutTableTest extends TestCase {
 
 	/** Insert $n rows of other addresses straight into the table. */
 	private function seed_rows( int $n ): void {
-		global $wpdb;
-		for ( $start = 0; $start < $n; $start += 5000 ) {
-			$values = array();
-			for ( $i = $start; $i < min( $n, $start + 5000 ); $i++ ) {
-				$values[] = "('" . md5( 'seed-' . $i ) . "', " . ( 1700000000 + $i ) . ', 0)';
-			}
-			$wpdb->query( 'INSERT INTO ' . $this->table() . ' (address_hash, opted_out_at, suppressed) VALUES ' . implode( ', ', $values ) );
+		$rows = array();
+		for ( $i = 0; $i < $n; $i++ ) {
+			$rows[ md5( 'seed-' . $i ) ] = array( 1700000000 + $i, false );
 		}
-		self::assertSame( $n, $this->count_rows() );
+		OptOutRows::insert( $rows );
+		self::assertSame( $n, OptOutRows::count() );
+	}
+
+	/**
+	 * One statement, and it reads the address's row of the table by its key.
+	 *
+	 * @param string[] $statements
+	 */
+	private function assert_one_row_read( array $statements, string $email ): void {
+		self::assertCount( 1, $statements, implode( ' | ', $statements ) );
+		self::assertMatchesRegularExpression(
+			'/^SELECT .* FROM ' . preg_quote( OptOutStore::table(), '/' ) . " WHERE address_hash = '" . OptOutRows::key( $email ) . "'$/",
+			$statements[0]
+		);
+	}
+
+	/** Store schema version $version and read the opt-out state afresh. */
+	private function set_schema( int $version ): void {
+		update_option( Constants::OPTION_SCHEMA_VERSION, $version, false );
+		Migrator::forget_schema_check();
+		OptOutMemory::forget_options_check();
+	}
+
+	/** The update recorded 016 but deferred it: the next migrate() runs it again first. */
+	private function defer_the_move(): void {
+		$this->set_schema( 16 );
+		update_option( Migrator::OPTION_DEFERRED, array( 16 ), false );
 	}
 
 	/**
@@ -345,39 +385,11 @@ final class SmailyOptOutTableTest extends TestCase {
 		return (int) $wpdb->rows_affected;
 	}
 
-	private function count_rows(): int {
-		global $wpdb;
-
-		return (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . $this->table() );
-	}
-
-	/**
-	 * @return array{0: string|null, 1: string}|null
-	 */
-	private function row_of( string $email ): ?array {
-		global $wpdb;
-		$row = $wpdb->get_row(
-			$wpdb->prepare( 'SELECT opted_out_at, suppressed FROM ' . $this->table() . ' WHERE address_hash = %s', $this->key( $email ) ),
-			ARRAY_N
-		);
-
-		return is_array( $row ) ? array( $row[0], (string) $row[1] ) : null;
-	}
-
 	private function drop_table(): void {
 		global $wpdb;
-		$wpdb->query( 'DROP TABLE IF EXISTS ' . $this->table() );
+		$wpdb->query( 'DROP TABLE IF EXISTS ' . OptOutStore::table() );
 		Migrator::forget_schema_check();
-	}
-
-	private function table(): string {
-		global $wpdb;
-
-		return $wpdb->prefix . OptOutStore::TABLE_SUFFIX;
-	}
-
-	private function key( string $email ): string {
-		return md5( wp_hash( strtolower( trim( $email ) ) ) );
+		OptOutMemory::forget_options_check();
 	}
 
 	/**

@@ -237,6 +237,11 @@ final class EnvScrub {
 		// The Smaily account answer is kept for the request; the scrub has
 		// just deleted the credentials it was read from.
 		\Smaily\Connect\Notifications\NotificationManager::forget_smaily_account();
+
+		// OptOutMemory remembers for the request that migration 016 left no
+		// options (CON-523); the scrub has just deleted the deferred list
+		// that answer reads, and a test may seed the options again.
+		\Smaily\Connect\Smaily\OptOutMemory::forget_options_check();
 	}
 
 	private function __construct() {

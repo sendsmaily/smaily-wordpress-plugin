@@ -14,6 +14,7 @@ use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
 use Smaily\Connect\Constants;
+use Smaily\Connect\DB\Migrator;
 use Smaily\Connect\Smaily\OptOutMemory;
 use Smaily\Connect\Smaily\OptOutStore;
 
@@ -142,7 +143,8 @@ final class OptOutMemoryTest extends TestCase {
 
 	protected function tearDown(): void {
 		unset( $GLOBALS['wpdb'] );
-		OptOutStore::forget_table_check();
+		Migrator::forget_schema_check();
+		OptOutMemory::forget_options_check();
 		Monkey\tearDown();
 		parent::tearDown();
 	}
@@ -314,7 +316,7 @@ final class OptOutMemoryTest extends TestCase {
 
 		foreach ( array( OptOutStore::SCHEMA_VERSION - 1, OptOutStore::SCHEMA_VERSION ) as $version ) {
 			$this->options = array( Constants::OPTION_SCHEMA_VERSION => $version );
-			OptOutStore::forget_table_check();
+			Migrator::forget_schema_check();
 
 			OptOutMemory::record( array( 'guest@example.test' => true ) );
 			self::assertCount( 1, $this->options[ OptOutMemory::OPTION ], (string) $version );

@@ -14646,8 +14646,8 @@ whole list.
   drops it.
 - **Writes** (`Smaily\OptOutStore`, called only by `OptOutMemory`): an
   action-log page is one batched `DELETE … IN ()` for its opt-ins and one
-  batched `INSERT … ON DUPLICATE KEY UPDATE` for its opt-outs, 500 rows a
-  statement; an existing row keeps its date (`COALESCE`, the first time
+  batched `INSERT … ON DUPLICATE KEY UPDATE` for its opt-outs, 2,000 rows
+  a statement; an existing row keeps its date (`COALESCE`, the first time
   the store read it, as before) and the suppression flag only turns on
   (`GREATEST`). The deletes run first, so an address forgotten and then
   remembered in one page ends as the options left it. A single address is
@@ -14656,18 +14656,24 @@ whole list.
   answers both questions (a date or the flag); the exporter and the eraser
   read the same one row.
 - **The move** (migration 016, `Migration\OptOutTableMove`): copies both
-  options in 500-row statements — a hash in both becomes one row — and
-  deletes the options only after every statement succeeded. A re-run adds
+  options in 2,000-row statements, one option in memory at a time — the
+  dated hashes first, then the suppressed ones; a hash in both becomes one
+  row — and deletes the options only after every statement succeeded. A re-run adds
   nothing twice (the same upsert). A database error keeps the options and
   answers `Migrator::DEFERRED`, so the next update retries it.
-- **Before the table exists:** `OptOutStore::table_ready()` — schema
+- **Before the table exists:** `OptOutStore::ready()` =
+  `Migrator::table_ready( 15, OptOutStore::TABLE_SUFFIX )` — schema
   version ≥ 15 AND `SHOW TABLES LIKE` finds the table, remembered per
-  request, a read error not remembered — gates every table query. Until it
+  request, a read error not remembered — gates every table query. The
+  check lives in Migrator, generic by version and table suffix, so the
+  Migrator calls no domain class. Until it
   is true the option code runs unchanged (a background job can run the new
   code before the update, CON-282; dbDelta reports nothing, CON-291). Once
   it is true, writes go to the table; `forget()`, `erase()` and an opt-in in
   `record()` also take the hash out of an option 016 has not copied yet, and
-  the reads still look in the options while they exist.
+  the reads still look in the options until `Migrator::applied( 16 )`
+  (recorded, not deferred) — then OptOutMemory stops reading them for the
+  request.
 - **The background-import gate is unchanged:** `Migrator::REQUIRED_VERSION`
   moves to 16 (it stays pinned to the highest migration file), but
   `schema_ready()` keeps checking 013's `sent_count` column. The imports
@@ -14689,6 +14695,7 @@ the address is held back).
 rules (what is remembered, the send rule, what forgets it, the erasure and
 its salt addendum) are unchanged. Pinned by `tests/Unit/Smaily/OptOutMemoryTest.php`
 (no table query before the table exists), `tests/Integration/SmailyOptOutTableTest.php`
-(one-row write and read on 50,000 rows, the erased address, the move from
-3.31.0's options, a re-run, a failed copy) and `SmailyOptOutMemoryTest`
+(one-row write and read on 50,000 rows, an address not remembered, the
+erased address, the move from 3.31.0's options, a deferred re-run, a failed
+copy) and `SmailyOptOutMemoryTest`
 (its three asserts on the options now read the table).

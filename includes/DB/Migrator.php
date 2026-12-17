@@ -61,7 +61,7 @@ final class Migrator {
 	 * the stock alert table (CON-360), 015 and 016 the opt-out table and its
 	 * copy (CON-523); the column check below stays on 013's column, which the
 	 * imports need. OptOutMemory gates on its own table instead
-	 * (OptOutStore::table_ready()).
+	 * (table_ready()).
 	 */
 	public const REQUIRED_VERSION = 16;
 
@@ -78,6 +78,14 @@ final class Migrator {
 
 	/** Whether REQUIRED_COLUMN exists, read once a request; null = not read yet. */
 	private static ?bool $column_present = null;
+
+	/**
+	 * Whether each table table_ready() asked about exists, read once a
+	 * request, keyed by table suffix; a missing key = not read yet.
+	 *
+	 * @var array<string, bool>
+	 */
+	private static array $table_present = array();
 
 	private string $migrations_dir;
 
@@ -130,7 +138,7 @@ final class Migrator {
 			update_option( Constants::OPTION_SCHEMA_VERSION, $version, false );
 		}
 
-		// A step of this call may have added the column.
+		// A step of this call may have added the column or a table.
 		self::forget_schema_check();
 
 		return $applied;
@@ -145,7 +153,7 @@ final class Migrator {
 	 * so a `.sql` step the database refused is recorded as applied.
 	 */
 	public static function schema_ready(): bool {
-		return self::version_reached() && self::column_present() === true;
+		return self::version_reached( self::REQUIRED_VERSION ) && self::column_present() === true;
 	}
 
 	/**
@@ -155,20 +163,67 @@ final class Migrator {
 	 * column cannot be read (a database error decides nothing).
 	 */
 	public static function schema_failed(): bool {
-		return self::version_reached() && self::column_present() === false;
+		return self::version_reached( self::REQUIRED_VERSION ) && self::column_present() === false;
 	}
 
 	/**
-	 * Read the column again on the next check — after a migration run, and
-	 * in tests that change the table. The opt-out table's check too.
+	 * Whether the update reached migration $version and the table it creates
+	 * ($wpdb->prefix . $suffix) is there — for code that must not query a
+	 * table before it exists (CON-523). Both checks, as schema_ready(): a
+	 * background job can run the new code before the update did (CON-282),
+	 * and dbDelta() reports nothing, so a refused CREATE is recorded as
+	 * applied (CON-291). The table is looked for once a request; a read
+	 * error is not remembered and answers false.
+	 */
+	public static function table_ready( int $version, string $suffix ): bool {
+		return self::version_reached( $version ) && self::table_present( $suffix ) === true;
+	}
+
+	/**
+	 * Whether migration $version has run to the end: the stored schema
+	 * version reached it and it is not waiting in OPTION_DEFERRED. A step
+	 * that answered DEFERRED is recorded there before its version is
+	 * stored, so a step still running reads as not applied.
+	 */
+	public static function applied( int $version ): bool {
+		$deferred = get_option( self::OPTION_DEFERRED, array() );
+
+		return self::version_reached( $version )
+			&& ! ( is_array( $deferred ) && in_array( $version, array_map( 'intval', $deferred ), true ) );
+	}
+
+	/**
+	 * Read the column and the tables again on the next check — after a
+	 * migration run, and in tests that change them.
 	 */
 	public static function forget_schema_check(): void {
 		self::$column_present = null;
-		\Smaily\Connect\Smaily\OptOutStore::forget_table_check();
+		self::$table_present  = array();
 	}
 
-	private static function version_reached(): bool {
-		return (int) get_option( Constants::OPTION_SCHEMA_VERSION, 0 ) >= self::REQUIRED_VERSION;
+	private static function version_reached( int $version ): bool {
+		return (int) get_option( Constants::OPTION_SCHEMA_VERSION, 0 ) >= $version;
+	}
+
+	/**
+	 * Whether the table exists, read once a request; null when the database
+	 * could not answer (not remembered — the next call asks again).
+	 */
+	private static function table_present( string $suffix ): ?bool {
+		if ( isset( self::$table_present[ $suffix ] ) ) {
+			return self::$table_present[ $suffix ];
+		}
+
+		global $wpdb;
+		$table = $wpdb->prefix . $suffix;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- a schema check, remembered for the request above.
+		$found = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) );
+		if ( $found === null && (string) ( $wpdb->last_error ?? '' ) !== '' ) {
+			return null;
+		}
+		self::$table_present[ $suffix ] = $found === $table;
+
+		return self::$table_present[ $suffix ];
 	}
 
 	/**

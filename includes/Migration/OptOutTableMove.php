@@ -16,11 +16,12 @@ use Smaily\Connect\Smaily\OptOutMemory;
 use Smaily\Connect\Smaily\OptOutStore;
 
 /**
- * Copies `smly_plus_smaily_opt_outs` (keyed hash => time) and
+ * Copies `smly_plus_smaily_opt_outs` (keyed hash => time) and then
  * `smly_plus_smaily_suppressed` (keyed hash => true) into
- * `smly_plus_opt_out`, OptOutStore::CHUNK rows a statement, and deletes the
- * two options only once every row is in. A hash in both options becomes one
- * row with its time and the suppression flag.
+ * `smly_plus_opt_out`, OptOutStore::CHUNK rows a statement, one option in
+ * memory at a time, and deletes the two options only once every row is in.
+ * A hash in both becomes one row with its time and the suppression flag
+ * (the second upsert keeps the date and turns the flag on).
  *
  * Safe to run again: a row already in the table keeps its date and only
  * gains the flag (OptOutStore::upsert()), so a run after a partial copy adds
@@ -30,24 +31,23 @@ use Smaily\Connect\Smaily\OptOutStore;
  */
 class OptOutTableMove {
 
+	/** The migration that runs it. */
+	public const VERSION = 16;
+
 	/**
 	 * @return bool False when the copy must be retried on the next update.
 	 */
 	public function run(): bool {
-		$rows = array();
+		$ok = self::copy(
+			OptOutMemory::OPTION,
+			static fn ( $at ): ?array => (int) $at > 0 ? array( (int) $at, false ) : null
+		);
+		$ok = self::copy(
+			OptOutMemory::OPTION_SUPPRESSED,
+			static fn (): array => array( null, true )
+		) && $ok;
 
-		foreach ( self::option( OptOutMemory::OPTION ) as $hash => $at ) {
-			if ( self::is_hash( $hash ) && (int) $at > 0 ) {
-				$rows[ $hash ] = array( (int) $at, false );
-			}
-		}
-		foreach ( array_keys( self::option( OptOutMemory::OPTION_SUPPRESSED ) ) as $hash ) {
-			if ( self::is_hash( $hash ) ) {
-				$rows[ $hash ] = array( $rows[ $hash ][0] ?? null, true );
-			}
-		}
-
-		if ( $rows !== array() && ! OptOutStore::upsert( $rows ) ) {
+		if ( ! $ok ) {
 			return false;
 		}
 
@@ -58,12 +58,34 @@ class OptOutTableMove {
 	}
 
 	/**
-	 * @return array<mixed, mixed>
+	 * Upsert one option's hashes, CHUNK at a time.
+	 *
+	 * @param callable(mixed): (array{0: int|null, 1: bool}|null) $row The row of an entry's value; null skips it.
+	 *
+	 * @return bool False when a statement failed.
 	 */
-	private static function option( string $name ): array {
-		$value = get_option( $name, array() );
+	private static function copy( string $option, callable $row ): bool {
+		$ok    = true;
+		$piece = array();
+		$map   = OptOutMemory::map( $option );
 
-		return is_array( $value ) ? $value : array();
+		foreach ( $map as $hash => $value ) {
+			$entry = self::is_hash( $hash ) ? $row( $value ) : null;
+			if ( $entry === null ) {
+				continue;
+			}
+			$piece[ $hash ] = $entry;
+			if ( count( $piece ) === OptOutStore::CHUNK ) {
+				$ok    = OptOutStore::upsert( $piece ) && $ok;
+				$piece = array();
+			}
+		}
+		unset( $map );
+		if ( $piece !== array() ) {
+			$ok = OptOutStore::upsert( $piece ) && $ok;
+		}
+
+		return $ok;
 	}
 
 	/**
